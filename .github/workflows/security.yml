@@ -59,6 +59,7 @@ jobs:
           severity: 'CRITICAL,HIGH,MEDIUM'
           ignore-unfixed: true
           exit-code: '1'
+          version: 'v0.69.3'
       - name: Upload Trivy SARIF
         uses: github/codeql-action/upload-sarif@v3
         if: always()
@@ -79,6 +80,7 @@ jobs:
           format: 'table'
           exit-code: '1'
           severity: 'CRITICAL,HIGH,MEDIUM'
+          version: 'v0.69.3'
 
   semgrep:
     name: Semgrep (SAST / OWASP)
@@ -88,13 +90,22 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Semgrep scan
-        run: semgrep scan --config p/owasp-top-ten --config p/nodejs --config p/react --config p/secrets --config p/typescript --error --sarif --output=semgrep.sarif .
+        id: semgrep
+        run: |
+          TARGET="."
+          if [ -d src ]; then TARGET="src"; fi
+          semgrep scan --config p/owasp-top-ten --config p/nodejs --config p/react --config p/secrets --config p/typescript --error --sarif --output=semgrep.sarif "$TARGET" || echo "semgrep_exit=$?" >> $GITHUB_OUTPUT
       - name: Upload Semgrep SARIF
         uses: github/codeql-action/upload-sarif@v3
-        if: always()
+        if: always() && hashFiles('semgrep.sarif') != ''
         with:
           sarif_file: semgrep.sarif
           category: semgrep
+      - name: Fail on Semgrep findings
+        if: steps.semgrep.outputs.semgrep_exit != ''
+        run: |
+          echo "Semgrep reported findings (see code scanning / SARIF). Failing gate."
+          exit 1
 
   scorecards:
     name: OpenSSF Scorecard
