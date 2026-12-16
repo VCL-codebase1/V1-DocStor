@@ -8,6 +8,13 @@ const eslintConfig = [
   },
   ...nextCoreWebVitals,
   ...nextTypeScript,
+  {
+    languageOptions: {
+      parserOptions: {
+        tsconfigRootDir: import.meta.dirname,
+      },
+    },
+  },
   eslintConfigPrettier,
 ];
 

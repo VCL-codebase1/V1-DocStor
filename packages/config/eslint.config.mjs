@@ -1,3 +1,3 @@
 import { createBaseEslintConfig } from './eslint.base.mjs';
 
-export default createBaseEslintConfig();
+export default createBaseEslintConfig({ tsconfigRootDir: import.meta.dirname });
