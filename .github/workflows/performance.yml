@@ -18,9 +18,11 @@ jobs:
     name: k6 performance smoke
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - name: Run k6 smoke (local script / mock)
-        uses: grafana/k6-action@v0.3.1
+        uses: grafana/k6-action@e4714b734f2b0afaabeb7b4a69142745548ab9ec # v0.3.1
         with:
           filename: security/k6/smoke.js
           flags: --vus 1 --duration 10s
@@ -31,7 +33,9 @@ jobs:
     name: Performance gate (thresholds)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - name: Verify performance budget config exists
         run: |
           test -f security/k6/smoke.js
