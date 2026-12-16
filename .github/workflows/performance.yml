@@ -25,7 +25,7 @@ jobs:
           filename: security/k6/smoke.js
           flags: --vus 1 --duration 10s
         env:
-          TARGET_URL: ${{ inputs.target_url || 'http://localhost:3000' }}
+          TARGET_URL: ${{ inputs.target_url || 'https://test.k6.io' }}
 
   perf_notes:
     name: Performance gate (thresholds)
