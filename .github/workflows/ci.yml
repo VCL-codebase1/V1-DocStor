@@ -1,0 +1,168 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [dev, main]
+  push:
+    branches: [dev, main]
+  merge_group:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  detect:
+    name: Detect project
+    runs-on: ubuntu-latest
+    outputs:
+      node: ${{ steps.detect.outputs.node }}
+      frontend: ${{ steps.detect.outputs.frontend }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: detect
+        shell: bash
+        run: |
+          node=false
+          frontend=false
+          if [ -f package.json ]; then node=true; fi
+          if [ -f package.json ] && grep -Eq '"(next|react|vue|vite|nuxt|svelte)"' package.json; then frontend=true; fi
+          if [ -f pnpm-lock.yaml ] || [ -f yarn.lock ] || [ -f package-lock.json ]; then node=true; fi
+          echo "node=$node" >> "$GITHUB_OUTPUT"
+          echo "frontend=$frontend" >> "$GITHUB_OUTPUT"
+
+  lint_syntax:
+    name: Lint / Syntax
+    runs-on: ubuntu-latest
+    needs: detect
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        if: needs.detect.outputs.node == 'true' && hashFiles('package-lock.json', 'pnpm-lock.yaml', 'yarn.lock') != ''
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - uses: actions/setup-node@v4
+        if: needs.detect.outputs.node == 'true' && hashFiles('package-lock.json', 'pnpm-lock.yaml', 'yarn.lock') == ''
+        with:
+          node-version: '22'
+      - name: Install (if Node project)
+        if: needs.detect.outputs.node == 'true' && hashFiles('package.json') != ''
+        run: |
+          if [ -f package-lock.json ]; then npm ci; elif [ -f pnpm-lock.yaml ]; then corepack enable && pnpm i --frozen-lockfile; elif [ -f yarn.lock ]; then corepack enable && yarn install --frozen-lockfile; else npm install; fi
+      - name: Lint
+        if: needs.detect.outputs.node == 'true' && hashFiles('package.json') != ''
+        run: npm run lint --if-present
+      - name: Typecheck / syntax
+        if: needs.detect.outputs.node == 'true' && hashFiles('package.json') != ''
+        run: npm run typecheck --if-present
+      - name: No-op (no Node project detected yet)
+        if: needs.detect.outputs.node != 'true'
+        run: echo "No package.json detected; lint/syntax will enforce once the app scaffold lands."
+
+  unit_tests:
+    name: Unit tests (Jest)
+    runs-on: ubuntu-latest
+    needs: detect
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        if: needs.detect.outputs.node == 'true' && hashFiles('package-lock.json', 'pnpm-lock.yaml', 'yarn.lock') != ''
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - uses: actions/setup-node@v4
+        if: needs.detect.outputs.node == 'true' && hashFiles('package-lock.json', 'pnpm-lock.yaml', 'yarn.lock') == ''
+        with:
+          node-version: '22'
+      - name: Install
+        if: needs.detect.outputs.node == 'true' && hashFiles('package.json') != ''
+        run: |
+          if [ -f package-lock.json ]; then npm ci; elif [ -f pnpm-lock.yaml ]; then corepack enable && pnpm i --frozen-lockfile; elif [ -f yarn.lock ]; then corepack enable && yarn install --frozen-lockfile; else npm install; fi
+      - name: Run unit tests
+        if: needs.detect.outputs.node == 'true' && hashFiles('package.json') != ''
+        run: npm run test:unit --if-present
+      - name: No-op (no Node project detected yet)
+        if: needs.detect.outputs.node != 'true'
+        run: echo "No package.json detected; Jest unit tests will enforce once scaffolded."
+
+  integration_tests:
+    name: Integration / API tests (Supertest)
+    runs-on: ubuntu-latest
+    needs: detect
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        if: needs.detect.outputs.node == 'true' && hashFiles('package-lock.json', 'pnpm-lock.yaml', 'yarn.lock') != ''
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - uses: actions/setup-node@v4
+        if: needs.detect.outputs.node == 'true' && hashFiles('package-lock.json', 'pnpm-lock.yaml', 'yarn.lock') == ''
+        with:
+          node-version: '22'
+      - name: Install
+        if: needs.detect.outputs.node == 'true' && hashFiles('package.json') != ''
+        run: |
+          if [ -f package-lock.json ]; then npm ci; elif [ -f pnpm-lock.yaml ]; then corepack enable && pnpm i --frozen-lockfile; elif [ -f yarn.lock ]; then corepack enable && yarn install --frozen-lockfile; else npm install; fi
+      - name: Run integration tests
+        if: needs.detect.outputs.node == 'true' && hashFiles('package.json') != ''
+        run: npm run test:integration --if-present
+      - name: No-op (no Node project detected yet)
+        if: needs.detect.outputs.node != 'true'
+        run: echo "No package.json detected; Supertest integration tests will enforce once scaffolded."
+
+  security_tests:
+    name: Security tests (Auth/AuthZ/API/Frontend)
+    runs-on: ubuntu-latest
+    needs: detect
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        if: needs.detect.outputs.node == 'true' && hashFiles('package-lock.json', 'pnpm-lock.yaml', 'yarn.lock') != ''
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - uses: actions/setup-node@v4
+        if: needs.detect.outputs.node == 'true' && hashFiles('package-lock.json', 'pnpm-lock.yaml', 'yarn.lock') == ''
+        with:
+          node-version: '22'
+      - name: Install
+        if: needs.detect.outputs.node == 'true' && hashFiles('package.json') != ''
+        run: |
+          if [ -f package-lock.json ]; then npm ci; elif [ -f pnpm-lock.yaml ]; then corepack enable && pnpm i --frozen-lockfile; elif [ -f yarn.lock ]; then corepack enable && yarn install --frozen-lockfile; else npm install; fi
+      - name: Run security tests
+        if: needs.detect.outputs.node == 'true' && hashFiles('package.json') != ''
+        run: npm run test:security --if-present
+      - name: No-op (no Node project detected yet)
+        if: needs.detect.outputs.node != 'true'
+        run: echo "No package.json detected; security tests will enforce once scaffolded."
+
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    needs: detect
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        if: needs.detect.outputs.node == 'true' && hashFiles('package-lock.json', 'pnpm-lock.yaml', 'yarn.lock') != ''
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - uses: actions/setup-node@v4
+        if: needs.detect.outputs.node == 'true' && hashFiles('package-lock.json', 'pnpm-lock.yaml', 'yarn.lock') == ''
+        with:
+          node-version: '22'
+      - name: Install
+        if: needs.detect.outputs.node == 'true' && hashFiles('package.json') != ''
+        run: |
+          if [ -f package-lock.json ]; then npm ci; elif [ -f pnpm-lock.yaml ]; then corepack enable && pnpm i --frozen-lockfile; elif [ -f yarn.lock ]; then corepack enable && yarn install --frozen-lockfile; else npm install; fi
+      - name: Build
+        if: needs.detect.outputs.node == 'true' && hashFiles('package.json') != ''
+        run: npm run build --if-present
+      - name: No-op (no Node project detected yet)
+        if: needs.detect.outputs.node != 'true'
+        run: echo "No package.json detected; build will enforce once scaffolded."

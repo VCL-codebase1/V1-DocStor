@@ -1,0 +1,38 @@
+name: Performance
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_url:
+        description: 'Base URL to load test (staging/preview).'
+        required: false
+        type: string
+  pull_request:
+    branches: [dev, main]
+
+permissions:
+  contents: read
+
+jobs:
+  k6_smoke:
+    name: k6 performance smoke
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run k6 smoke (local script / mock)
+        uses: grafana/k6-action@v0.3.1
+        with:
+          filename: security/k6/smoke.js
+          flags: --vus 1 --duration 10s
+        env:
+          TARGET_URL: ${{ inputs.target_url || 'http://localhost:3000' }}
+
+  perf_notes:
+    name: Performance gate (thresholds)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify performance budget config exists
+        run: |
+          test -f security/k6/smoke.js
+          echo "k6 smoke script present. Configure TARGET_URL via workflow_dispatch for real environment load tests."
