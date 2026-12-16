@@ -1,6 +1,6 @@
 {
   "$schema": "https://json.schemastore.org/tsconfig",
-  "extends": "@v1-docstor/config/tsconfig/nextjs",
+  "extends": "../../packages/config/tsconfig.nextjs.json",
   "compilerOptions": {
     "plugins": [
       {
