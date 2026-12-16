@@ -1,0 +1,20 @@
+@layer theme, base, antd, components, utilities;
+@import 'tailwindcss';
+
+:root {
+  --v1-brand-primary: #764e01;
+  --v1-brand-secondary: #ce962f;
+  --v1-brand-secondary-ink: #2b1b00;
+  --v1-brand-neutral: #5f5f5f;
+  --v1-bg-layout: #f8fafc;
+  --v1-bg-surface: #ffffff;
+  --v1-border: #e5e7eb;
+  --v1-text-primary: #1f2937;
+}
+
+html,
+body {
+  min-height: 100%;
+  background-color: var(--v1-bg-layout);
+  color: var(--v1-text-primary);
+}

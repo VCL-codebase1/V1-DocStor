@@ -1,0 +1,12 @@
+pnpm-lock.yaml
+node_modules
+.next
+next-env.d.ts
+dist
+out
+coverage
+playwright-report
+test-results
+CONTRIBUTING.md
+.github/CODEOWNERS
+.github/pull_request_template.md
