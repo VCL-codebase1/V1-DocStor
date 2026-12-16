@@ -1,0 +1,23 @@
+{
+  "name": "v1-docstor",
+  "version": "0.1.0",
+  "private": true,
+  "description": "V1 DocStor - secure multitenant document storage and intelligence platform",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "lint": "echo \"lint: configure eslint for the chosen stack\" && exit 0",
+    "typecheck": "echo \"typecheck: configure tsconfig for the chosen stack\" && exit 0",
+    "build": "echo \"build: configure build for the chosen stack\" && exit 0",
+    "test": "jest --passWithNoTests",
+    "test:unit": "jest --passWithNoTests --selectProjects unit",
+    "test:integration": "jest --passWithNoTests --selectProjects integration",
+    "test:security": "jest --passWithNoTests --selectProjects security",
+    "test:ci": "jest --passWithNoTests --ci --coverage"
+  },
+  "devDependencies": {
+    "jest": "^29.7.0",
+    "supertest": "^7.1.0"
+  }
+}
