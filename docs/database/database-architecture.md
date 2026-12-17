@@ -73,52 +73,39 @@ erDiagram
 
 ## 4. Database Roles & Privilege Separation
 
-| Role                  | Attributes                                                        | Table Ownership              | Privileges                                                                                                                                                                                           |
-| --------------------- | ----------------------------------------------------------------- | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `v1_docstor_migrator` | `LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT`             | Owns `app` & `audit` objects | Runs Drizzle migrations and dev seeding; never used by NestJS HTTP runtime                                                                                                                           |
-| `v1_docstor_app`      | `LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS` | None                         | `SELECT/UPDATE` on `tenants`, `user_profiles`; `SELECT` on `permissions`, `platform_admin_assignments`; `SELECT/INSERT/UPDATE/DELETE` on tenant-owned tables; `SELECT/INSERT` ONLY on `audit.events` |
+| Role                                                                 | Attributes                                                        | Table Ownership              | Privileges                                                                                                                                                                                                                                                                                                                                                                 |
+| -------------------------------------------------------------------- | ----------------------------------------------------------------- | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Migration owner (`postgres` in dev Supabase / `v1_docstor_migrator`) | Non-superuser owner (`rolbypassrls: true` in Supabase)            | Owns `app` & `audit` objects | Runs Drizzle migrations and dev seeds; never used as NestJS HTTP runtime `DATABASE_URL`                                                                                                                                                                                                                                                                                    |
+| `v1_docstor_app`                                                     | `LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS` | None                         | `SELECT/UPDATE` on `tenants`; `SELECT` + column-scoped `UPDATE (display_name, first_name, last_name, avatar_reference, locale, timezone, updated_at)` on `user_profiles`; `SELECT` only on `permissions`, `platform_admin_assignments`; `SELECT/INSERT/UPDATE/DELETE` on tenant-owned tables; `SELECT/INSERT` ONLY on `audit.events` with actor anti-impersonation `CHECK` |
 
 Provisioning template lives at [provision-roles.sql](../../packages/database/sql/provision-roles.sql).
 
 ## 5. Tenant Isolation & Trust Boundary
 
-1. **Row-Level Security (`ENABLE` + `FORCE ROW LEVEL SECURITY`):** Enabled across every table in `app` and `audit.events`.
-2. **Transaction-Local Context (`set_config(..., true)`):** `withTenantContext(pool, { tenantId, userId }, callback)` in `packages/database/src/context.ts` validates UUIDs, starts a transaction (`BEGIN`), executes parameterised `SELECT set_config('app.current_tenant_id', $1, true)`, and commits or rolls back before releasing pooled connections.
+1. **Row-Level Security (`ENABLE` + `FORCE ROW LEVEL SECURITY`):** Enabled and forced across all `20` tables (`19` in `app`, `audit.events`).
+2. **Transaction-Local Context (`set_config(..., true)`):** `withTenantContext(pool, { tenantId, userId }, callback)` in `packages/database/src/context.ts` validates UUIDs, starts a transaction (`BEGIN`), executes parameterised `SELECT set_config('app.current_tenant_id', $1, true)`, and commits or rolls back before releasing pooled connections—verified compatible with Supabase Supavisor Transaction Pooler (`:6543`).
 3. **Fail-Closed PostgreSQL Helpers:** `app.current_tenant_id()` and `app.current_user_id()` return `NULL` when missing, empty, or malformed—causing all tenant policies (`tenant_id = app.current_tenant_id()`) to deny access by default.
-4. **Trust Boundary:** Custom PostgreSQL session settings are not independently authenticated credentials. NestJS guards (PROMPT-004+) must derive `tenantId` and `userId` solely from verified authentication tokens and active tenant memberships—never from raw client headers or request bodies—and must never pass raw SQL from untrusted input.
-5. **Narrow Identity Bootstrap:** `app.lookup_user_profile_by_auth_id(uuid)` is a `SECURITY DEFINER` function with `SET search_path = pg_catalog, app`, `REVOKE ALL FROM PUBLIC`, and `GRANT EXECUTE ... TO v1_docstor_app` so login bootstrap can resolve a `user_profile` before tenant selection without granting blanket RLS bypass.
+4. **Trust Boundary (Database vs Application RBAC):** PostgreSQL RLS guarantees **cross-tenant isolation** and **anti-escalation protections** (immutability of `audit.events`, actor check on `audit.events` inserts, column-scoped `user_profiles` updates, read-only `platform_admin_assignments` and `permissions`). Custom session settings are not self-authenticating credentials, and tenant-level RLS does **not** enforce intra-tenant permissions or company/department role boundaries—NestJS JWT + RBAC guards (PROMPT-004+) must derive `tenantId` and `userId` from verified tokens/memberships and enforce resource/action permissions.
+5. **Data API Isolation:** Migrations `0001` and `0002` explicitly `REVOKE ALL` on `app` and `audit` schemas, tables, sequences, and functions from `PUBLIC`, `anon`, `authenticated`, and `authenticator`. PostgREST rejects `/rest/v1/*` profile headers for `app` and `audit` (`HTTP 406 PGRST106`), while `has_schema_privilege(..., 'USAGE')` evaluates `false` for all Supabase Data API roles.
+6. **Narrow Identity Bootstrap:** `app.lookup_user_profile_by_auth_id(uuid)` is a `SECURITY DEFINER` function with `SET search_path = pg_catalog, app`, `REVOKE ALL FROM PUBLIC`, and `GRANT EXECUTE ... TO v1_docstor_app` so login bootstrap can resolve a `user_profile` before tenant selection without granting blanket RLS bypass.
 
-## 6. Secret Management & Local Development Workflow
+## 6. Secret Management & Development Environment
 
-Keep actual credentials strictly **outside OneDrive** (for example `%LOCALAPPDATA%\v1-docstor\dev.env` on Windows) and reference it via `V1_DOCSTOR_ENV_FILE`.
-
-### Local PostgreSQL 18 Development Cluster Commands
+- Under approved development exception **ADR-008**, real local development credentials are kept in gitignored root `.env` and `%LOCALAPPDATA%\v1-docstor\supabase-dev.env` (`V1_DOCSTOR_ENV_FILE`), while `.env.example` contains placeholders only. This exception must be reviewed and replaced with managed secret vaults + key/password rotation before staging or production deployment.
+- **Verified Supabase Development Target:** `aws-0-eu-north-1.pooler.supabase.com` (PostgreSQL `17.12`, TLS `on`, Supavisor Transaction Pooler `:6543` for restricted `v1_docstor_app`, Session Pooler `:5432` for `DATABASE_MIGRATION_URL`). Migrations `0000`, `0001`, and `0002` are applied and verified via `31` security/isolation scenarios.
 
 ```powershell
-$env:V1_DOCSTOR_ENV_FILE = "$env:LOCALAPPDATA\v1-docstor\dev.env"
 pnpm db:migrate
 pnpm db:seed
 pnpm test:db
 ```
 
 - `db:generate` creates versioned SQL in `packages/database/drizzle/` via Drizzle Kit (`drizzle.config.ts`).
-- Always inspect generated SQL before running `db:migrate`.
 - `db:migrate` refuses to run automatically when `APP_ENV=production` without `ALLOW_PROD_MIGRATIONS=true`.
-- `db:seed` refuses to run in `production`, seeds two independent synthetic tenants (`Meridian Holdings (Demo)` and `Helios Infrastructure Group (Demo)`), creates zero usable login passwords, and creates zero default Platform Administrator accounts.
+- `db:seed` refuses to run in `production`, idempotently seeds `19` permissions and two synthetic tenants (`Meridian Holdings (Demo)` and `Helios Infrastructure Group (Demo)`), creates zero usable login passwords, and creates zero Platform Administrator accounts.
 
-## 7. Supabase `v1-docstor-dev` Provisioning Checklist
+## 7. Supabase Authentication & Configuration-Driven Standard
 
-External cloud provisioning requires authenticated company organisation access:
-
-1. Create Supabase development project `v1-docstor-dev` under the authorised company organisation (never a personal account).
-2. Run role provisioning (`packages/database/sql/provision-roles.sql` adapted with vault-managed secrets) before running `pnpm db:migrate`.
-3. Configure `DATABASE_URL` with the restricted `v1_docstor_app` Transaction Pooler (`:6543`) URI and `DATABASE_MIGRATION_URL` with the migration owner Direct (`:5432`) URI in external secret storage.
-4. Keep `app` and `audit` schemas excluded from exposed Supabase Data API schemas in project API settings.
-
-## 8. Configuration-Driven Standard & Deferred Security Decisions
-
-- All tenant names, companies, departments, branches, settings, storage quotas, role definitions, and assignments reside in database tables. Only system permission codes (`SYSTEM_PERMISSIONS`) and generic onboarding templates (`DEFAULT_ROLE_TEMPLATES`) exist in code.
-- **Open Decisions Deferred to PROMPT-004+:**
-  - Explicit permission delegation workflows (`delegations` / temporary acting approvals).
-  - Document confidentiality entitlement mapping (`public|internal|confidential|restricted` clearance vs role permissions).
-  - Resource-level grants/denials overriding company/department scope for individual controlled documents.
+- **Supabase Auth Settings Verified:** Public self-registration disabled (`disable_signup: true`), anonymous sign-ins disabled (`anonymous_users: false`), and email authentication enabled (`email: true`) to support administrator-led invitations in PROMPT-004.
+- All tenant names, companies, departments, branches, settings, storage quotas, role definitions, and assignments reside in database tables. Only system permission codes (`SYSTEM_PERMISSIONS`), generic onboarding templates (`DEFAULT_ROLE_TEMPLATES`), and database invariants exist in code.
+- Open security & authorisation decisions are tracked in [decision-register.md](../architecture/decision-register.md) (`OPEN-001` through `OPEN-006`).

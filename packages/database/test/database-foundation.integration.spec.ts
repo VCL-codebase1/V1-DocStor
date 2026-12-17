@@ -535,4 +535,206 @@ describe('V1-DocStor PostgreSQL Multi-Tenant Security & Integrity (Real DB)', ()
       await deadPool.end();
     }
   });
+
+  it('26. blocks runtime modification of auth_user_id while permitting own display field updates', async () => {
+    const profileId = SEED_IDS.users.fixtureUserA.profileId;
+
+    await expect(
+      withTenantContext(
+        appPoolSingle,
+        { tenantId: SEED_IDS.tenantA.id, userId: profileId },
+        async (db) =>
+          db
+            .update(userProfiles)
+            .set({ authUserId: randomUUID() })
+            .where(eq(userProfiles.id, profileId)),
+      ),
+    ).rejects.toThrow();
+
+    // Permitted display field update works and is reverted inside a rolled-back transaction.
+    const client = await appPoolSingle.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query("SELECT set_config('app.current_tenant_id', $1, true)", [
+        SEED_IDS.tenantA.id,
+      ]);
+      await client.query("SELECT set_config('app.current_user_id', $1, true)", [profileId]);
+      const res = await client.query<{ display_name: string }>(
+        "UPDATE app.user_profiles SET display_name = 'Temporarily Renamed' WHERE id = $1 RETURNING display_name",
+        [profileId],
+      );
+      expect(res.rows[0]?.display_name).toBe('Temporarily Renamed');
+      await client.query('ROLLBACK');
+    } finally {
+      client.release();
+    }
+  });
+
+  it('27. blocks runtime modification of user account lifecycle status', async () => {
+    const profileId = SEED_IDS.users.fixtureUserA.profileId;
+
+    await expect(
+      withTenantContext(
+        appPoolSingle,
+        { tenantId: SEED_IDS.tenantA.id, userId: profileId },
+        async (db) =>
+          db.update(userProfiles).set({ status: 'active' }).where(eq(userProfiles.id, profileId)),
+      ),
+    ).rejects.toThrow();
+  });
+
+  it('28. blocks runtime INSERT, UPDATE, and DELETE on platform_admin_assignments', async () => {
+    const profileId = SEED_IDS.users.fixtureUserA.profileId;
+
+    await expect(
+      withTenantContext(
+        appPoolSingle,
+        { tenantId: SEED_IDS.tenantA.id, userId: profileId },
+        async (db) =>
+          db.insert(platformAdminAssignments).values({
+            userProfileId: profileId,
+            platformRole: 'platform_super_admin',
+            status: 'active',
+          }),
+      ),
+    ).rejects.toThrow();
+
+    await expect(
+      withTenantContext(
+        appPoolSingle,
+        { tenantId: SEED_IDS.tenantA.id, userId: profileId },
+        async (db) =>
+          db
+            .update(platformAdminAssignments)
+            .set({ status: 'revoked' })
+            .where(eq(platformAdminAssignments.userProfileId, profileId)),
+      ),
+    ).rejects.toThrow();
+
+    await expect(
+      withTenantContext(
+        appPoolSingle,
+        { tenantId: SEED_IDS.tenantA.id, userId: profileId },
+        async (db) =>
+          db
+            .delete(platformAdminAssignments)
+            .where(eq(platformAdminAssignments.userProfileId, profileId)),
+      ),
+    ).rejects.toThrow();
+  });
+
+  it('29. blocks runtime database privilege escalation attempts', async () => {
+    await expect(
+      withTransaction(appPoolSingle, async (db) => db.execute(sql`SET ROLE postgres`)),
+    ).rejects.toThrow();
+
+    await expect(
+      withTransaction(appPoolSingle, async (db) =>
+        db.execute(sql`CREATE ROLE escalated_role LOGIN`),
+      ),
+    ).rejects.toThrow();
+
+    await expect(
+      withTransaction(appPoolSingle, async (db) =>
+        db.execute(sql`ALTER ROLE v1_docstor_app BYPASSRLS`),
+      ),
+    ).rejects.toThrow();
+  });
+
+  it('30. blocks audit actor impersonation while permitting genuine self-attributed events', async () => {
+    const realActor = SEED_IDS.users.fixtureUserA.profileId;
+    const spoofedActor = SEED_IDS.users.fixtureUserB.profileId;
+
+    // Spoofing another user's actor_user_id must fail RLS WITH CHECK.
+    await expect(
+      withTenantContext(
+        appPoolSingle,
+        { tenantId: SEED_IDS.tenantA.id, userId: realActor },
+        async (db) =>
+          db.insert(auditEvents).values({
+            tenantId: SEED_IDS.tenantA.id,
+            actorUserId: spoofedActor,
+            actorType: 'user',
+            eventType: 'security.impersonation_attempt',
+            targetEntityType: 'tenant',
+            targetEntityId: SEED_IDS.tenantA.id,
+            outcome: 'denied',
+          }),
+      ),
+    ).rejects.toThrow();
+
+    // Claiming platform_admin actor_type from normal runtime role must fail RLS WITH CHECK.
+    await expect(
+      withTenantContext(
+        appPoolSingle,
+        { tenantId: SEED_IDS.tenantA.id, userId: realActor },
+        async (db) =>
+          db.insert(auditEvents).values({
+            tenantId: SEED_IDS.tenantA.id,
+            actorUserId: realActor,
+            actorType: 'platform_admin',
+            eventType: 'security.impersonation_attempt',
+            targetEntityType: 'tenant',
+            targetEntityId: SEED_IDS.tenantA.id,
+            outcome: 'denied',
+          }),
+      ),
+    ).rejects.toThrow();
+
+    // Genuine self-attributed event succeeds cleanly (rolled back so no test clutter remains).
+    const client = await appPoolSingle.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query("SELECT set_config('app.current_tenant_id', $1, true)", [
+        SEED_IDS.tenantA.id,
+      ]);
+      await client.query("SELECT set_config('app.current_user_id', $1, true)", [realActor]);
+      const inserted = await client.query<{ actor_user_id: string }>(
+        `INSERT INTO audit.events (tenant_id, actor_user_id, actor_type, event_type, target_entity_type, outcome)
+         VALUES ($1, $2, 'user', 'security.self_event_verified', 'user_profile', 'success')
+         RETURNING actor_user_id`,
+        [SEED_IDS.tenantA.id, realActor],
+      );
+      expect(inserted.rows[0]?.actor_user_id).toBe(realActor);
+      await client.query('ROLLBACK');
+    } finally {
+      client.release();
+    }
+  });
+
+  it('31. verifies runtime connection identity and Data API schema isolation at privilege level', async () => {
+    const client = await appPoolSingle.connect();
+    try {
+      const idRes = await client.query<{ current_user: string; session_user: string }>(
+        'SELECT current_user, session_user',
+      );
+      expect(idRes.rows[0]?.current_user).toBe('v1_docstor_app');
+      expect(idRes.rows[0]?.session_user).toBe('v1_docstor_app');
+    } finally {
+      client.release();
+    }
+
+    const adminDb = createDrizzleClient(adminPool);
+    const publicPriv = await adminDb.execute<{ app_usage: boolean; audit_usage: boolean }>(
+      sql`SELECT has_schema_privilege('public', 'app', 'USAGE') AS app_usage, has_schema_privilege('public', 'audit', 'USAGE') AS audit_usage`,
+    );
+    expect(publicPriv.rows[0]).toEqual({ app_usage: false, audit_usage: false });
+
+    const apiRolePrivs = await adminDb.execute<{
+      rolname: string;
+      app_usage: boolean;
+      audit_usage: boolean;
+    }>(
+      sql`SELECT rolname,
+                 has_schema_privilege(rolname, 'app', 'USAGE') AS app_usage,
+                 has_schema_privilege(rolname, 'audit', 'USAGE') AS audit_usage
+          FROM pg_roles
+          WHERE rolname IN ('anon', 'authenticated', 'authenticator')
+          ORDER BY rolname`,
+    );
+    for (const row of apiRolePrivs.rows) {
+      expect(row.app_usage).toBe(false);
+      expect(row.audit_usage).toBe(false);
+    }
+  });
 });

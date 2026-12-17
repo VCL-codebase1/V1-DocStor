@@ -6,19 +6,19 @@ V1-DocStor is a secure, multi-tenant enterprise document management, document co
 
 ## Current Implementation Status
 
-**Stage: Database Foundation & Multi-Tenant Architecture (PROMPT-003)**
+**Stage: Database Foundation & Supabase Dev Integration Verified (PROMPT-003 / PROMPT-003A)**
 
 - Monorepo initialised with `pnpm` workspaces, strict TypeScript (`~6.0.3`), ESLint 9 flat config, and Prettier.
 - Frontend (`apps/web`): Next.js 16 App Router, React 19, Ant Design v6 with `@ant-design/nextjs-registry`, Tailwind CSS v4 cascade layers, official V1-DocStor brand theme, responsive application shell, synthetic demonstration Master Tenant Dashboard, Document Library (folders, breadcrumbs, list/grid views, client-side demo filtering), and split-screen Sign-In preview.
-- Backend (`apps/api`): NestJS 12 modular monolith with `/api/v1` prefix, Zod environment validation, optional external env file loading (`V1_DOCSTOR_ENV_FILE`), Pino structured logging, explicit CORS, global exception handling, Swagger/OpenAPI at `/api/v1/docs`, `GET /api/v1/health`, and `GET /api/v1/health/ready`.
-- Database (`packages/database`): Drizzle ORM PostgreSQL schema across dedicated `app` (`19` tables) and `audit` (`events`) schemas, tenant-aware composite FKs, advisory-locked hierarchy cycle triggers, immutable audit trigger, `FORCE ROW LEVEL SECURITY`, restricted runtime role (`v1_docstor_app`, `NOBYPASSRLS`), transaction-local context helper (`withTenantContext`), idempotent two-tenant dev seed, and 25 real PostgreSQL security/isolation tests.
+- Backend (`apps/api`): NestJS 12 modular monolith with `/api/v1` prefix, Zod environment validation, root `.env` / external `V1_DOCSTOR_ENV_FILE` loading, Pino structured logging, explicit CORS, global exception handling, Swagger/OpenAPI at `/api/v1/docs`, `GET /api/v1/health`, and `GET /api/v1/health/ready`.
+- Database (`packages/database`): Drizzle ORM PostgreSQL schema across dedicated `app` (`19` tables) and `audit` (`events`) schemas, tenant-aware composite FKs, advisory-locked hierarchy cycle triggers, immutable audit trigger, `FORCE ROW LEVEL SECURITY`, migration `0002` privilege hardening, restricted runtime role (`v1_docstor_app`, `NOBYPASSRLS`) connected via Supabase Transaction Pooler (`:6543`), Data API isolation (`anon`/`authenticated`/`authenticator` revoked), idempotent two-tenant dev seed, and `31` real Supabase security/isolation test scenarios.
 - Shared packages (`packages/config`, `packages/contracts`): Shared TypeScript/ESLint/Prettier presets and browser-safe Zod schemas.
 
 ### Known Limitations (Current Stage)
 
-- **No authentication or RBAC engine yet:** Supabase Auth JWT verification and permission evaluation will activate in PROMPT-004; the UI operates in explicitly labelled Demonstration Preview Mode.
-- **Cloud `v1-docstor-dev` provisioning pending external approval:** Local verification ran against an isolated PostgreSQL 18.7 cluster outside OneDrive; Supabase cloud project creation requires authorised organisation credentials.
+- **No authentication or RBAC engine yet:** Supabase Auth JWT verification, administrator-led invitations, and intra-tenant RBAC guards activate in PROMPT-004; the UI operates in explicitly labelled Demonstration Preview Mode.
 - **Synthetic fixtures only:** Dashboard metrics and Document Library records are demonstration fixtures; document upload, signed storage URLs, and workflows follow in PROMPT-004+.
+- **Dev secret-storage exception (ADR-008):** Root gitignored `.env` + external `supabase-dev.env` are approved for local development only and must be replaced by managed secret vaults before staging/production.
 
 ## Technology Stack
 
@@ -42,15 +42,9 @@ V1-DocStor is a secure, multi-tenant enterprise document management, document co
 pnpm install
 ```
 
-### 2. Configure local environment (keep real secrets outside OneDrive)
+### 2. Configure local environment
 
-Copy placeholder keys from [.env.example](./.env.example) into an external file such as `%LOCALAPPDATA%\v1-docstor\dev.env` and set:
-
-```powershell
-$env:V1_DOCSTOR_ENV_FILE = "$env:LOCALAPPDATA\v1-docstor\dev.env"
-```
-
-Never commit `.env` files or place server credentials in `NEXT_PUBLIC_*` variables.
+Copy placeholder keys from [.env.example](./.env.example) into a gitignored `.env` file (or external path referenced via `V1_DOCSTOR_ENV_FILE`). Never commit `.env` files or place server credentials in `NEXT_PUBLIC_*` variables.
 
 ### 3. Migrate, seed, and test database (requires local PG or dev Supabase)
 

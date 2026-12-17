@@ -15,6 +15,13 @@
       "when": 1797522690134,
       "tag": "0001_security_integrity_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797534897587,
+      "tag": "0002_privilege_hardening",
+      "breakpoints": true
     }
   ]
 }
