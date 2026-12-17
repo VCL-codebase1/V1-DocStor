@@ -148,7 +148,9 @@ export function SidebarPanel({ collapsed, activeKey, onNavigate }: SidebarPanelP
         >
           <Link
             href="/login"
-            className="flex items-center gap-2.5 rounded-lg px-1.5 py-1 text-white no-underline transition hover:bg-white/10"
+            className={`flex items-center rounded-lg py-1 text-white no-underline transition hover:bg-white/10 ${
+              collapsed ? 'justify-center px-0' : 'gap-2.5 px-1.5'
+            }`}
           >
             <Avatar
               size={32}

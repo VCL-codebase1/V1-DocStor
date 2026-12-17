@@ -96,13 +96,54 @@ button:focus-visible,
   margin-inline-end: 10px;
 }
 
+.v1-sidebar-menu.ant-menu-inline-collapsed {
+  width: 100% !important;
+}
+
+.v1-sidebar-menu.ant-menu-inline-collapsed .ant-menu-item-group-title {
+  height: 1px;
+  padding: 0;
+  margin: 10px 18px;
+  background-color: rgba(255, 255, 255, 0.16);
+  overflow: hidden;
+}
+
+.v1-sidebar-menu.ant-menu-inline-collapsed
+  .ant-menu-item-group:first-child
+  .ant-menu-item-group-title {
+  display: none;
+}
+
+.v1-sidebar-menu.ant-menu-inline-collapsed {
+  width: 100% !important;
+}
+
+.v1-sidebar-menu.ant-menu-inline-collapsed .ant-menu-item-group-title {
+  height: 1px;
+  padding: 0;
+  margin: 10px 18px;
+  background-color: rgba(255, 255, 255, 0.16);
+  overflow: hidden;
+}
+
+.v1-sidebar-menu.ant-menu-inline-collapsed .ant-menu-item-group:first-child .ant-menu-item-group-title {
+  display: none;
+}
+
 .v1-sidebar-menu.ant-menu-inline-collapsed .ant-menu-item {
   display: flex;
   align-items: center;
   justify-content: center;
+  height: 36px;
+  line-height: 36px;
+  margin-block: 4px;
   margin-inline: 12px;
   width: calc(100% - 24px);
   padding-inline: 0 !important;
+}
+
+.v1-sidebar-menu.ant-menu-inline-collapsed .ant-menu-title-content {
+  display: none;
 }
 
 .v1-sidebar-menu.ant-menu-inline-collapsed .ant-menu-item .anticon {
