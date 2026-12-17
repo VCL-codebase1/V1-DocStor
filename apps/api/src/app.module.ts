@@ -10,6 +10,8 @@ import { HealthModule } from './modules/health/health.module.js';
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
+      ignoreEnvFile: process.env.NODE_ENV === 'test',
+      envFilePath: ['.env', '../../.env'],
       validate: validateEnv,
     }),
     DatabaseModule,

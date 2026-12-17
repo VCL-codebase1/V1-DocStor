@@ -1,4 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 
 const postgresUrlSchema = z
@@ -27,11 +29,19 @@ export function validatePostgresUrl(url: string): string {
 }
 
 /**
- * Loads key=value pairs from an external env file (e.g. stored outside OneDrive)
+ * Loads key=value pairs from an external env file or workspace root .env
  * into process.env without overwriting already-defined environment variables.
  */
 export function loadExternalEnvFile(explicitPath?: string): boolean {
-  const targetPath = explicitPath ?? process.env.V1_DOCSTOR_ENV_FILE;
+  const workspaceEnvPath = resolve(dirname(fileURLToPath(import.meta.url)), '../../../.env');
+  const candidatePath = explicitPath ?? process.env.V1_DOCSTOR_ENV_FILE;
+  const targetPath =
+    candidatePath && existsSync(candidatePath)
+      ? candidatePath
+      : !explicitPath && !process.env.V1_DOCSTOR_ENV_FILE && existsSync(workspaceEnvPath)
+        ? workspaceEnvPath
+        : undefined;
+
   if (!targetPath || !existsSync(targetPath)) {
     return false;
   }
