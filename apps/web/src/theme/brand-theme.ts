@@ -1,31 +1,37 @@
 import type { ThemeConfig } from 'antd';
 
-/**
- * Official V1-DocStor brand identity colours.
- */
+/** Official V1-DocStor brand identity colours. */
 export const BRAND_COLORS = {
   brownPrimary: '#764E01',
   brownPrimaryHover: '#5E3E01',
-  brownPrimarySoft: '#FDF8EE',
-  sunsetYellowSecondary: '#CE962F',
-  sunsetYellowSoft: '#FEF7E6',
+  brownDark: '#5A3A00',
+  brownDeep: '#3D2700',
+  sunsetYellow: '#CE962F',
+  sunsetYellowSoft: '#F5ECD9',
   sunsetYellowInk: '#2B1B00',
   greyNeutral: '#5F5F5F',
 } as const;
 
-/**
- * Supporting UI & semantic status colours (kept distinct from decorative brand accents).
- */
+/** Supporting interface and semantic tokens paired with the design references. */
 export const UI_COLORS = {
-  background: '#F8FAFC',
+  background: '#F8F7F4',
   surface: '#FFFFFF',
-  border: '#E5E7EB',
-  textPrimary: '#1F2937',
+  surfaceWarm: '#FCF9F2',
+  surfaceSelected: '#FDF8EE',
+  trackBg: '#F1EDE5',
+  border: '#E8E4DD',
+  textPrimary: '#29251F',
   textSecondary: BRAND_COLORS.greyNeutral,
-  success: '#16A34A',
-  warning: '#D97706',
-  error: '#DC2626',
-  info: '#2563EB',
+  textMuted: '#8A8175',
+  success: '#15803D',
+  successBg: '#DCFCE7',
+  warning: '#B45309',
+  warningBg: '#FEF3C7',
+  error: '#B91C1C',
+  errorBg: '#FEE2E2',
+  info: '#1D4ED8',
+  infoBg: '#DBEAFE',
+  bulkBarBg: '#2A2118',
 } as const;
 
 export const v1DocStorTheme: ThemeConfig = {
@@ -34,6 +40,7 @@ export const v1DocStorTheme: ThemeConfig = {
   },
   token: {
     colorPrimary: BRAND_COLORS.brownPrimary,
+    colorPrimaryHover: BRAND_COLORS.brownPrimaryHover,
     colorLink: BRAND_COLORS.brownPrimary,
     colorLinkHover: BRAND_COLORS.brownPrimaryHover,
     colorText: UI_COLORS.textPrimary,
@@ -46,38 +53,54 @@ export const v1DocStorTheme: ThemeConfig = {
     colorWarning: UI_COLORS.warning,
     colorError: UI_COLORS.error,
     colorInfo: UI_COLORS.info,
-    borderRadius: 8,
+    borderRadius: 10,
+    borderRadiusLG: 14,
+    controlHeight: 38,
+    boxShadowSecondary: '0 1px 2px rgba(41, 37, 31, 0.04)',
     fontFamily:
-      'var(--font-inter), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
+      'var(--font-geist), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
   },
   components: {
     Layout: {
       bodyBg: UI_COLORS.background,
       headerBg: UI_COLORS.surface,
-      siderBg: UI_COLORS.surface,
+      siderBg: BRAND_COLORS.brownPrimary,
       headerPadding: '0 24px',
-      headerHeight: 64,
-    },
-    Menu: {
-      itemBg: 'transparent',
-      itemSelectedBg: BRAND_COLORS.brownPrimarySoft,
-      itemSelectedColor: BRAND_COLORS.brownPrimary,
-      itemHoverBg: '#F3F4F6',
-      itemHoverColor: UI_COLORS.textPrimary,
-      itemColor: BRAND_COLORS.greyNeutral,
-      groupTitleColor: BRAND_COLORS.greyNeutral,
+      headerHeight: 60,
     },
     Button: {
       primaryColor: '#FFFFFF',
       colorPrimaryHover: BRAND_COLORS.brownPrimaryHover,
+      defaultBorderColor: UI_COLORS.border,
+      defaultColor: UI_COLORS.textPrimary,
+      borderRadius: 8,
+    },
+    Input: {
+      activeBorderColor: BRAND_COLORS.brownPrimary,
+      hoverBorderColor: BRAND_COLORS.sunsetYellow,
+      borderRadius: 8,
+    },
+    Select: {
+      optionSelectedBg: BRAND_COLORS.sunsetYellowSoft,
+      borderRadius: 8,
     },
     Card: {
       colorBorderSecondary: UI_COLORS.border,
+      borderRadiusLG: 14,
+      paddingLG: 20,
     },
     Table: {
-      headerBg: '#F9FAFB',
-      headerColor: UI_COLORS.textPrimary,
+      headerBg: UI_COLORS.surfaceWarm,
+      headerColor: UI_COLORS.textSecondary,
       borderColor: UI_COLORS.border,
+      rowSelectedBg: UI_COLORS.surfaceSelected,
+      rowSelectedHoverBg: BRAND_COLORS.sunsetYellowSoft,
+    },
+    Tag: {
+      borderRadiusSM: 999,
+    },
+    Dropdown: {
+      borderRadiusLG: 10,
     },
   },
 };

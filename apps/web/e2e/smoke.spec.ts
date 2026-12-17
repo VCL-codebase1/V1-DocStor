@@ -4,117 +4,161 @@ import { expect, test } from '@playwright/test';
 
 const screenshotDir = process.env.PLAYWRIGHT_SCREENSHOT_DIR;
 
-async function captureScreenshot(
-  page: import('@playwright/test').Page,
-  filename: string,
-): Promise<void> {
+async function capture(page: import('@playwright/test').Page, fileName: string): Promise<void> {
   if (!screenshotDir) return;
   mkdirSync(screenshotDir, { recursive: true });
-  await page.screenshot({ path: join(screenshotDir, filename), fullPage: true });
+  await page.screenshot({ path: join(screenshotDir, fileName), fullPage: true });
 }
 
-test.describe('V1-DocStor Foundation Smoke Tests', () => {
-  test('renders dashboard, brand theme, sidebar collapse, document library search, and responsive mobile layout without console errors', async ({
+test.describe('V1-DocStor PROMPT-002A UI/UX Refinement Suite', () => {
+  test('verifies shell, dashboard, document library, sign-in, responsive viewports, and zero console errors', async ({
     page,
   }) => {
     const consoleErrors: string[] = [];
     const pageErrors: string[] = [];
-
     page.on('console', (msg) => {
-      if (msg.type() === 'error') {
-        consoleErrors.push(msg.text());
-      }
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
     });
+    page.on('pageerror', (err) => pageErrors.push(err.message));
 
-    page.on('pageerror', (err) => {
-      pageErrors.push(err.message);
-    });
-
-    // 1. Desktop dashboard rendering & brand theme check
+    // 1. Dashboard — expanded sidebar (1440px)
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/dashboard', { waitUntil: 'networkidle' });
 
-    await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
-    await expect(page.getByText('Demonstration Preview Mode')).toBeVisible();
-    await expect(page.getByText('Total Documents')).toBeVisible();
-    await expect(page.getByText('Recent Document Activity')).toBeVisible();
-    await expect(page.getByText('Documents by Category')).toBeVisible();
+    const logo = page.getByAltText('Docstor').first();
+    await expect(logo).toBeVisible();
+    expect(await logo.evaluate((el) => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
 
-    // Verify sidebar groups
     const sider = page.getByTestId('desktop-sider');
     await expect(sider.getByText('Workspace', { exact: true })).toBeVisible();
     await expect(sider.getByText('Governance', { exact: true })).toBeVisible();
     await expect(sider.getByText('Administration', { exact: true })).toBeVisible();
+    await expect(sider.getByText('Register Document')).toBeVisible();
 
-    // Verify official primary brand colour (#764E01 -> rgb(118, 78, 1)) is applied on primary CTA
-    const primaryButton = page.getByRole('button', { name: /Open Document Library/i });
-    await expect(primaryButton).toBeVisible();
-    const bgColor = await primaryButton.evaluate(
-      (el) => window.getComputedStyle(el).backgroundColor,
-    );
-    expect(bgColor).toBe('rgb(118, 78, 1)');
+    await expect(page.getByText('Total documents')).toBeVisible();
+    await expect(page.getByText('Pending approvals')).toBeVisible();
+    await expect(page.getByText('Expiring / expired')).toBeVisible();
+    await expect(page.getByText('Overdue reviews')).toBeVisible();
+    await expect(page.getByText('Documents by company')).toBeVisible();
+    await expect(page.getByText('Document lifecycle')).toBeVisible();
+    await expect(page.getByText('Effective', { exact: true })).toBeVisible();
+    await expect(page.getByText(/Approved \(/)).toBeVisible();
 
-    await captureScreenshot(page, 'dashboard-expanded.png');
+    const newDocBtn = page.getByRole('button', { name: /New document/i });
+    await expect(newDocBtn).toBeDisabled();
 
-    // 2. Sidebar collapse
+    // Verify mathematical consistency & dynamic company scoping via sidebar selector
+    await expect(page.getByText('Status distribution across 12 controlled records')).toBeVisible();
+    const companySelect = page.getByLabel('Company scope selector (Demo)');
+    await companySelect.click();
+    await page.locator('.ant-select-item-option[title="Meridian Holdings"]').click();
+    await expect(page.getByText('Status distribution across 5 controlled records')).toBeVisible();
+    await companySelect.click();
+    await page.locator('.ant-select-item-option[title="All companies"]').click();
+    await expect(page.getByText('Status distribution across 12 controlled records')).toBeVisible();
+
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await capture(page, '01-dashboard-expanded.png');
+
+    // 2. Dashboard — collapsed sidebar
     const toggleBtn = page.getByTestId('sidebar-toggle');
     await toggleBtn.click();
     await expect(sider).toHaveClass(/ant-layout-sider-collapsed/);
-    await captureScreenshot(page, 'sidebar-collapsed.png');
-
-    // Re-expand sidebar
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await capture(page, '02-dashboard-collapsed.png');
     await toggleBtn.click();
     await expect(sider).not.toHaveClass(/ant-layout-sider-collapsed/);
 
-    // 3. Navigate via sidebar to Document Library & verify columns + search
-    await page.getByRole('menuitem', { name: /Document Library/i }).click();
-    await page.waitForURL('**/documents');
+    // 3. Dashboard — empty state
+    await page.goto('/dashboard?state=empty', { waitUntil: 'networkidle' });
+    await expect(page.getByText('No dashboard activity yet')).toBeVisible();
+    await capture(page, '03-dashboard-empty.png');
+
+    // 4. Document Library — populated
+    await page.goto('/documents', { waitUntil: 'networkidle' });
     await expect(page.getByRole('heading', { name: 'Document Library' })).toBeVisible();
-
-    const expectedColumns = [
-      'Document Reference',
-      'Document Title',
-      'Category',
+    await expect(page.getByText('Recent folders')).toBeVisible();
+    for (const col of [
+      'Document name',
       'Company',
-      'Department',
+      'Owner',
       'Revision',
-      'Classification',
       'Status',
-      'Last Updated',
-    ];
-    for (const columnTitle of expectedColumns) {
-      await expect(page.getByRole('columnheader', { name: columnTitle })).toBeVisible();
+      'Classification',
+      'Last modified',
+      'Actions',
+    ]) {
+      await expect(page.getByRole('columnheader', { name: col })).toBeVisible();
     }
+    await capture(page, '04-document-library-populated.png');
 
-    await captureScreenshot(page, 'document-library.png');
+    // Switch to Grid view and back to List view
+    await page.getByLabel('Grid view').click();
+    await expect(page.getByText('MHL-POL-0001 · Rev. 2.0')).toBeVisible();
+    await page.getByLabel('List view').click();
 
-    // Search filtering
+    // 5. Document Library — selected documents + bulk toolbar
+    const rowCheckboxes = page.locator('tbody tr[data-row-key] .ant-checkbox-wrapper');
+    await rowCheckboxes.nth(0).click();
+    await rowCheckboxes.nth(1).click();
+    const bulkBar = page.getByTestId('bulk-action-bar');
+    await expect(bulkBar).toBeVisible();
+    await expect(bulkBar.getByText('2 files selected')).toBeVisible();
+    await capture(page, '05-document-library-selected.png');
+    await bulkBar.getByRole('button', { name: 'Clear selection' }).click();
+    await expect(bulkBar).toHaveCount(0);
+
+    // 6. Document Library — empty state via search
     const searchInput = page.getByLabel('Search documents');
-    await searchInput.fill('VHL-POL-001');
-    await expect(page.getByText('VHL-POL-001')).toBeVisible();
-    await expect(page.getByText('VES-SOP-012')).toHaveCount(0);
-
-    // Empty state on unmatched query
     await searchInput.fill('NON-EXISTENT-DOC-999');
     await expect(page.getByText('No matching documents found')).toBeVisible();
+    await capture(page, '06-document-library-empty.png');
+    await page.getByRole('button', { name: 'Reset Library View' }).click();
+    await expect(page.getByText('MHL-POL-0001')).toBeVisible();
 
-    // Reset filters
-    await page.getByRole('button', { name: 'Reset Filters' }).click();
-    await expect(page.getByText('VES-SOP-012')).toBeVisible();
+    // Check unavailable route handling
+    await page.goto('/documents/register', { waitUntil: 'networkidle' });
+    await expect(page.getByText('Register Document is not yet enabled')).toBeVisible();
 
-    // 4. Responsive mobile layout check
+    // 7. Sign-in — desktop (1440px)
+    await page.goto('/login', { waitUntil: 'networkidle' });
+    await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
+    await expect(page.getByText('Store. Control. Secure. Retrieve. Comply.')).toBeVisible();
+    await expect(page.getByText(/VCGL/i)).toHaveCount(0);
+    await expect(page.getByText(/company SSO/i)).toHaveCount(0);
+    await expect(page.getByText(/Keep me signed in/i)).toHaveCount(0);
+
+    // Trigger validation
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await expect(page.getByText('Enter your work email address.')).toBeVisible();
+
+    // Submit valid format -> honest pending notice, no fake redirect
+    await page.getByPlaceholder('name@company.com').fill('user@example.com');
+    await page.getByPlaceholder('Enter your password').fill('placeholder-check');
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await expect(page.getByText('Authentication pending integration')).toBeVisible();
+    expect(page.url()).toContain('/login');
+
+    await capture(page, '07-signin-desktop.png');
+
+    // 8. Sign-in — mobile (390px)
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto('/dashboard', { waitUntil: 'networkidle' });
-    await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
-    await expect(page.getByTestId('desktop-sider')).toHaveCount(0);
-    await expect(page.getByTestId('sidebar-toggle')).toBeVisible();
-
-    const hasHorizontalOverflow = await page.evaluate(
+    await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
+    const loginOverflow = await page.evaluate(
       () => document.documentElement.scrollWidth > window.innerWidth,
     );
-    expect(hasHorizontalOverflow).toBe(false);
+    expect(loginOverflow).toBe(false);
+    await capture(page, '08-signin-mobile.png');
 
-    await captureScreenshot(page, 'responsive-mobile.png');
+    // 9. Responsive viewports check on /dashboard (1280, 1024, 768, 390)
+    for (const width of [1280, 1024, 768, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto('/dashboard', { waitUntil: 'networkidle' });
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth > window.innerWidth,
+      );
+      expect(overflow).toBe(false);
+    }
 
     expect(pageErrors).toEqual([]);
     expect(consoleErrors).toEqual([]);

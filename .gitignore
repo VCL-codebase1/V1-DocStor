@@ -43,3 +43,6 @@ Thumbs.db
 .idea/
 .vscode/*
 !.vscode/extensions.json
+
+# Auto-generated Next.js agent rules
+apps/web/AGENTS.md
