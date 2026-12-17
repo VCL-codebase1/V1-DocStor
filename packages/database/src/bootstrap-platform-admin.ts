@@ -455,9 +455,8 @@ async function runCli(): Promise<void> {
   }
 
   const cliArgs = parseCliArgs(process.argv.slice(2));
-  const redirectTo = appUrl
-    ? `${appUrl.replace(/\/$/, '')}/auth/callback?next=${encodeURIComponent('/auth/activate')}`
-    : undefined;
+  const resolvedAppUrl = (appUrl?.trim() || 'http://localhost:3000').replace(/\/$/, '');
+  const redirectTo = `${resolvedAppUrl}/auth/activate`;
 
   const supabase = createClient(supabaseUrl, supabaseSecretKey, {
     auth: { autoRefreshToken: false, persistSession: false },

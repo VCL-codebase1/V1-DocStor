@@ -81,6 +81,7 @@ export function useMfaEnrol() {
         return;
       }
 
+      await supabase.auth.refreshSession();
       router.replace(nextTarget);
       router.refresh();
     } catch {

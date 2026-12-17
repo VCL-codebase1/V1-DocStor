@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { passwordPolicySchema, sanitizeRedirectPath } from '@v1-docstor/contracts';
+import type { EmailOtpType } from '@supabase/supabase-js';
 import {
   acceptInvitationRequest,
   activateProfileRequest,
@@ -16,6 +17,8 @@ export interface ActivateAccountValues {
   password: string;
   confirmPassword: string;
 }
+
+const VALID_OTP_TYPES = new Set<string>(['invite', 'signup', 'recovery', 'magiclink', 'email']);
 
 export function useActivateAccount() {
   const router = useRouter();
@@ -32,6 +35,7 @@ export function useActivateAccount() {
 
   useEffect(() => {
     let cancelled = false;
+
     async function inspect() {
       const supabase = getSupabaseBrowserClient();
       if (!supabase) {
@@ -40,6 +44,37 @@ export function useActivateAccount() {
           setHasSession(false);
         }
         return;
+      }
+
+      // 1. Handle implicit/hash invite redirect (#access_token=...&refresh_token=...) safely.
+      if (typeof window !== 'undefined' && window.location.hash.length > 1) {
+        const hashParams = new URLSearchParams(window.location.hash.slice(1));
+        const accessToken = hashParams.get('access_token');
+        const refreshToken = hashParams.get('refresh_token');
+        if (accessToken && refreshToken) {
+          await supabase.auth.setSession({
+            access_token: accessToken,
+            refresh_token: refreshToken,
+          });
+        }
+        // Always strip auth tokens from browser address bar immediately.
+        window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      }
+
+      // 2. Handle OTP token_hash query parameters (?token_hash=...&type=invite).
+      const tokenHash = searchParams.get('token_hash');
+      const otpType = searchParams.get('type');
+      if (tokenHash && otpType && VALID_OTP_TYPES.has(otpType)) {
+        await supabase.auth.verifyOtp({
+          token_hash: tokenHash,
+          type: otpType as EmailOtpType,
+        });
+      }
+
+      // 3. Handle PKCE authorization code (?code=...).
+      const code = searchParams.get('code');
+      if (code) {
+        await supabase.auth.exchangeCodeForSession(code);
       }
 
       const {
@@ -52,11 +87,12 @@ export function useActivateAccount() {
         setLoadingSession(false);
       }
     }
+
     void inspect();
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [searchParams]);
 
   const handleSubmit = async (values: ActivateAccountValues) => {
     setSubmitting(true);
@@ -99,13 +135,18 @@ export function useActivateAccount() {
         return;
       }
 
+      const {
+        data: { session: activeSession },
+      } = await supabase.auth.getSession();
+      const accessToken = activeSession?.access_token ?? session.access_token;
+
       try {
-        await activateProfileRequest(session.access_token, {
+        await activateProfileRequest(accessToken, {
           displayName: values.displayName.trim(),
         });
       } catch (err) {
         if (err instanceof ApiRequestError && err.code === 'IDENTITY_UNLINKED') {
-          await acceptInvitationRequest(session.access_token, {
+          await acceptInvitationRequest(accessToken, {
             invitationId,
             displayName: values.displayName.trim(),
           });
@@ -114,7 +155,7 @@ export function useActivateAccount() {
         }
       }
 
-      const context = await fetchCurrentUserContext(session.access_token);
+      const context = await fetchCurrentUserContext(accessToken);
       setActivated(true);
 
       if (

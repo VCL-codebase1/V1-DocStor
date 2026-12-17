@@ -69,6 +69,7 @@ export function useMfaVerify() {
         return;
       }
 
+      await supabase.auth.refreshSession();
       const {
         data: { session },
       } = await supabase.auth.getSession();

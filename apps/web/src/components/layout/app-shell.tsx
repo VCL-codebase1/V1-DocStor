@@ -1,11 +1,14 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import Link from 'next/link';
+import { useEffect, type ReactNode } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import { Drawer, Layout } from 'antd';
+import { LogoutOutlined, SafetyCertificateOutlined, SwapOutlined } from '@ant-design/icons';
+import { Button, Drawer, Layout, Result, Spin } from 'antd';
 import { AppHeader } from '@/components/layout/app-header';
 import { findNavItemByPath } from '@/components/layout/navigation';
 import { SidebarPanel } from '@/components/layout/sidebar-panel';
+import { useAuthSession } from '@/hooks/use-auth-session';
 import { useSidebarState, WorkspaceScopeProvider } from '@/hooks/use-sidebar-state';
 import { BRAND_COLORS } from '@/theme/brand-theme';
 
@@ -18,10 +21,17 @@ interface AppShellProps {
 export function AppShell({ children }: AppShellProps) {
   const pathname = usePathname();
   const router = useRouter();
+  const { userContext, loading: authLoading, signOut } = useAuthSession();
   const { isDesktop, collapsed, mobileDrawerOpen, setMobileDrawerOpen, toggleSidebar, scopeValue } =
     useSidebarState();
 
   const activeItem = findNavItemByPath(pathname);
+
+  useEffect(() => {
+    if (userContext?.accountStatus === 'pending_activation') {
+      router.replace('/auth/activate');
+    }
+  }, [router, userContext?.accountStatus]);
 
   const handleNavigate = (href: string) => {
     router.push(href);
@@ -29,6 +39,53 @@ export function AppShell({ children }: AppShellProps) {
       setMobileDrawerOpen(false);
     }
   };
+
+  const hasTenantWorkspace = Boolean(
+    userContext?.availableWorkspaces.some((w) => w.workspaceType === 'tenant'),
+  );
+  const isPlatformAdmin = userContext?.platformAssignment?.platformRole === 'platform_super_admin';
+
+  if (authLoading) {
+    return (
+      <div className="flex min-h-dvh items-center justify-center bg-[#F8F7F4]">
+        <Spin size="large" />
+      </div>
+    );
+  }
+
+  if (userContext && !hasTenantWorkspace) {
+    return (
+      <div className="flex min-h-dvh items-center justify-center bg-[#F8F7F4] p-6">
+        <Result
+          status="403"
+          title="Tenant workspace membership required"
+          subTitle="Platform Administration authority does not automatically grant access to tenant dashboards, controlled documents, or tenant workspaces."
+          extra={[
+            isPlatformAdmin ? (
+              <Link key="platform" href="/platform">
+                <Button
+                  type="primary"
+                  icon={<SafetyCertificateOutlined />}
+                  style={{
+                    backgroundColor: BRAND_COLORS.brownPrimary,
+                    borderColor: BRAND_COLORS.brownPrimary,
+                  }}
+                >
+                  Open Platform Console
+                </Button>
+              </Link>
+            ) : null,
+            <Link key="switch" href="/auth/select-workspace">
+              <Button icon={<SwapOutlined />}>Switch workspace</Button>
+            </Link>,
+            <Button key="logout" icon={<LogoutOutlined />} onClick={() => void signOut()}>
+              Sign out
+            </Button>,
+          ].filter(Boolean)}
+        />
+      </div>
+    );
+  }
 
   return (
     <WorkspaceScopeProvider value={scopeValue}>
