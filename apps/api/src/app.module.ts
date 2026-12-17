@@ -3,6 +3,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { LoggerModule } from 'nestjs-pino';
 import type { ApiEnv } from './config/env.schema.js';
 import { validateEnv } from './config/env.validation.js';
+import { DatabaseModule } from './modules/database/database.module.js';
 import { HealthModule } from './modules/health/health.module.js';
 
 @Module({
@@ -11,6 +12,7 @@ import { HealthModule } from './modules/health/health.module.js';
       isGlobal: true,
       validate: validateEnv,
     }),
+    DatabaseModule,
     LoggerModule.forRootAsync({
       inject: [ConfigService],
       useFactory: (configService: ConfigService<ApiEnv, true>) => {

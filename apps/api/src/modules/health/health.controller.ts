@@ -1,6 +1,12 @@
-import { Controller, Get, Inject } from '@nestjs/common';
-import { ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
-import type { HealthResponse } from '@v1-docstor/contracts';
+import { Controller, Get, HttpStatus, Inject, Res } from '@nestjs/common';
+import {
+  ApiOkResponse,
+  ApiOperation,
+  ApiServiceUnavailableResponse,
+  ApiTags,
+} from '@nestjs/swagger';
+import type { HealthResponse, ReadinessResponse } from '@v1-docstor/contracts';
+import type { Response } from 'express';
 import { HealthService } from './health.service.js';
 
 @ApiTags('Health')
@@ -12,7 +18,7 @@ export class HealthController {
   ) {}
 
   @Get()
-  @ApiOperation({ summary: 'Check API service health' })
+  @ApiOperation({ summary: 'Check API service liveness and honest database status' })
   @ApiOkResponse({
     description: 'Service health payload without internal secrets or environment details.',
     schema: {
@@ -30,7 +36,23 @@ export class HealthController {
       },
     },
   })
-  getHealth(): HealthResponse {
+  getHealth(): Promise<HealthResponse> {
     return this.healthService.getHealth();
+  }
+
+  @Get('ready')
+  @ApiOperation({ summary: 'Check API and database readiness' })
+  @ApiOkResponse({
+    description: 'API and PostgreSQL runtime pool are configured and reachable.',
+  })
+  @ApiServiceUnavailableResponse({
+    description: 'Database is not configured or cannot be reached.',
+  })
+  async getReadiness(@Res({ passthrough: true }) response: Response): Promise<ReadinessResponse> {
+    const readiness = await this.healthService.getReadiness();
+    if (readiness.status !== 'ready') {
+      response.status(HttpStatus.SERVICE_UNAVAILABLE);
+    }
+    return readiness;
   }
 }

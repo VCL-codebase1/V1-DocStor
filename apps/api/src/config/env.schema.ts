@@ -10,6 +10,47 @@ const booleanStringSchema = z
     return undefined;
   });
 
+const optionalTrimmedString = z
+  .string()
+  .optional()
+  .transform((value) => {
+    const trimmed = value?.trim();
+    return trimmed && trimmed.length > 0 ? trimmed : undefined;
+  });
+
+const optionalPostgresUrlSchema = optionalTrimmedString.refine(
+  (value) => {
+    if (!value) return true;
+    try {
+      const parsed = new URL(value);
+      return (
+        (parsed.protocol === 'postgresql:' || parsed.protocol === 'postgres:') &&
+        parsed.pathname.length > 1
+      );
+    } catch {
+      return false;
+    }
+  },
+  {
+    message: 'Must be a valid postgresql:// or postgres:// URL including database name',
+  },
+);
+
+const optionalHttpUrlSchema = optionalTrimmedString.refine(
+  (value) => {
+    if (!value) return true;
+    try {
+      const parsed = new URL(value);
+      return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+    } catch {
+      return false;
+    }
+  },
+  {
+    message: 'Must be a valid http:// or https:// URL',
+  },
+);
+
 const originListSchema = z
   .string()
   .default('http://localhost:3000')
@@ -40,6 +81,7 @@ const originListSchema = z
 export const apiEnvSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    APP_ENV: z.enum(['development', 'staging', 'production', 'test']).optional(),
     PORT: z.coerce.number().int().min(1).max(65535).default(3001),
     CORS_ORIGIN: originListSchema,
     APP_VERSION: z.string().trim().min(1).default('0.1.0'),
@@ -47,9 +89,17 @@ export const apiEnvSchema = z
       .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
       .default('info'),
     SWAGGER_ENABLED: booleanStringSchema,
+    DATABASE_URL: optionalPostgresUrlSchema,
+    DATABASE_MIGRATION_URL: optionalPostgresUrlSchema,
+    DB_POOL_MAX: z.coerce.number().int().min(1).max(50).default(10),
+    DB_CONNECT_TIMEOUT_MS: z.coerce.number().int().min(500).max(30000).default(5000),
+    SUPABASE_URL: optionalHttpUrlSchema,
+    SUPABASE_PUBLISHABLE_KEY: optionalTrimmedString,
+    SUPABASE_SECRET_KEY: optionalTrimmedString,
   })
   .transform((env) => ({
     ...env,
+    APP_ENV: env.APP_ENV ?? env.NODE_ENV,
     SWAGGER_ENABLED: env.SWAGGER_ENABLED ?? env.NODE_ENV !== 'production',
   }));
 

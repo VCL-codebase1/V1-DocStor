@@ -1,9 +1,10 @@
 # Implementation Roadmap
 
-| Stage              | Scope                                                                                                                                             | Status          |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
-| **PROMPT-001**     | Read-only environment preflight, dependency compatibility verification, security & risk audit                                                     | Completed       |
-| **PROMPT-002**     | Monorepo foundation, Next.js + Ant Design v6 brand shell, NestJS 12 API + health endpoint, shared packages, CI & smoke tests                      | **In Progress** |
-| **PROMPT-003**     | Supabase provisioning, `packages/database` (Drizzle `app` & `audit` schemas, composite FKs, RLS), Supabase Auth & tenant RBAC foundation          | Planned         |
-| **PROMPT-004**     | Company/department CRUD, controlled document metadata & numbering, private Storage upload/signed retrieval, audit trail, FTS & Recharts dashboard | Planned         |
-| **Post-Prototype** | `apps/worker` (`pg-boss`), approval workflows, retention & legal holds, Resend emails, Sentry monitoring                                          | Deferred        |
+| Stage              | Scope                                                                                                                                                                  | Status                                                               |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| **PROMPT-001**     | Read-only environment preflight, dependency compatibility verification, security & risk audit                                                                          | Completed                                                            |
+| **PROMPT-002**     | Monorepo foundation, Next.js + Ant Design v6 brand shell, NestJS 12 API + health endpoint, shared packages, CI & smoke tests                                           | Completed                                                            |
+| **PROMPT-002A**    | Designer-aligned Dashboard, Document Library, Split-Screen Sign-In, Docstor symbol/logo branding & UI contrast refinements                                             | Completed                                                            |
+| **PROMPT-003**     | `packages/database` (Drizzle `app` & `audit` schemas, composite FKs, RLS, restricted runtime role, local PG18 verified, idempotent 2-tenant seed, API `/health/ready`) | **Completed (Local PG18 Verified; Awaiting Cloud `v1-docstor-dev`)** |
+| **PROMPT-004**     | Supabase Auth SSR/JWT verification, Platform/Tenant Admin bootstrap, Company/Department CRUD, controlled document upload/signed retrieval & audit logging              | Planned                                                              |
+| **Post-Prototype** | `apps/worker` (`pg-boss`), approval workflows, retention & legal holds, Resend emails, Sentry monitoring                                                               | Deferred                                                             |
