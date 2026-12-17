@@ -35,6 +35,7 @@ const USERS = {
   unknownAuthId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
   pendingAuthId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
   suspendedAuthId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+  deactivatedAuthId: '77777777-7777-4777-8777-777777777777',
   companyManagerAuthId: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
   platformSuperAdminAuthId: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
   platformSupportReservedAuthId: 'ffffffff-ffff-4fff-8fff-ffffffffffff',
@@ -94,6 +95,21 @@ describe('Authentication, Identity Resolution, RBAC & Platform Boundary (e2e)', 
               firstName: null,
               lastName: null,
               accountStatus: pendingActivated ? 'active' : 'pending_activation',
+              lastLoginAt: null,
+              platformAssignment: {
+                id: '02000000-0000-4000-8000-000000000099',
+                platformRole: 'platform_super_admin',
+                status: 'active',
+              },
+            };
+          case USERS.deactivatedAuthId:
+            return {
+              userProfileId: '01000000-0000-4000-8000-000000000077',
+              authUserId,
+              displayName: 'Deactivated User',
+              firstName: null,
+              lastName: null,
+              accountStatus: 'deactivated',
               lastLoginAt: null,
               platformAssignment: null,
             };
@@ -282,11 +298,39 @@ describe('Authentication, Identity Resolution, RBAC & Platform Boundary (e2e)', 
       .expect(200);
     expect(meBefore.body.accountStatus).toBe('pending_activation');
     expect(meBefore.body.effectivePermissions).toEqual([]);
+    expect(meBefore.body.availableWorkspaces).toEqual([]);
+    expect(meBefore.body.platformAssignment).toBeNull();
+
+    // Pending activation accounts are blocked on all non-activation endpoints
+    await request(app.getHttpServer())
+      .get('/api/v1/me/workspaces')
+      .set('Authorization', `Bearer ${token}`)
+      .expect(403);
+
+    await request(app.getHttpServer())
+      .get('/api/v1/platform/overview')
+      .set('Authorization', `Bearer ${token}`)
+      .expect(403);
 
     await request(app.getHttpServer())
       .get('/api/v1/test-protected/approve-document')
       .set('Authorization', `Bearer ${token}`)
       .expect(403);
+
+    // Deactivated account is rejected completely
+    const deactivatedToken = await signToken({ sub: USERS.deactivatedAuthId });
+    const deactivatedRes = await request(app.getHttpServer())
+      .get('/api/v1/me')
+      .set('Authorization', `Bearer ${deactivatedToken}`)
+      .expect(403);
+    expect(deactivatedRes.body.code).toBe('ACCOUNT_DEACTIVATED');
+
+    // Audit logout works safely
+    const logoutRes = await request(app.getHttpServer())
+      .post('/api/v1/auth/logout-audit')
+      .set('Authorization', `Bearer ${token}`)
+      .expect(201);
+    expect(logoutRes.body.status).toBe('recorded');
 
     const activated = await request(app.getHttpServer())
       .post('/api/v1/auth/activate')

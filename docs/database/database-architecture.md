@@ -4,7 +4,7 @@
 
 V1-DocStor uses a shared PostgreSQL database with strict logical multi-tenant isolation across two dedicated schemas:
 
-- **`app`:** Core business, tenant, organisation, identity, membership, invitation, and configurable RBAC tables (`19` tables).
+- **`app`:** Core business, tenant, organisation, identity, membership, invitation, platform bootstrap state, and configurable RBAC tables (`20` tables).
 - **`audit`:** Append-only immutable audit trail (`audit.events`).
 
 Supabase-managed `auth` and `storage` schemas remain provider-managed. Sensitive `app` and `audit` tables are revoked from `PUBLIC` and never exposed via `public` schema or unrestricted Data API access.
@@ -69,6 +69,7 @@ erDiagram
 | `app`   | `invitations`                    | Invitation-only onboarding records                   | SHA-256 `token_hash` only, normalised lowercase email                         |
 | `app`   | `invitation_company_assignments` | Pre-assigned company & department targets            | Same-tenant composite FKs                                                     |
 | `app`   | `invitation_role_assignments`    | Pre-assigned scoped roles                            | Same-tenant composite FKs + 3-way scope CHECK                                 |
+| `app`   | `platform_bootstrap_state`       | Singleton Platform Admin bootstrap lock/state        | `singleton_key = true` constraint, RLS-locked from runtime & Data API roles   |
 | `audit` | `events`                         | Immutable security & governance audit log            | `BEFORE UPDATE OR DELETE` trigger blocks mutation                             |
 
 ## 4. Database Roles & Privilege Separation
@@ -82,7 +83,7 @@ Provisioning template lives at [provision-roles.sql](../../packages/database/sql
 
 ## 5. Tenant Isolation & Trust Boundary
 
-1. **Row-Level Security (`ENABLE` + `FORCE ROW LEVEL SECURITY`):** Enabled and forced across all `20` tables (`19` in `app`, `audit.events`).
+1. **Row-Level Security (`ENABLE` + `FORCE ROW LEVEL SECURITY`):** Enabled and forced across all `21` tables (`20` in `app`, `audit.events`).
 2. **Transaction-Local Context (`set_config(..., true)`):** `withTenantContext(pool, { tenantId, userId }, callback)` in `packages/database/src/context.ts` validates UUIDs, starts a transaction (`BEGIN`), executes parameterised `SELECT set_config('app.current_tenant_id', $1, true)`, and commits or rolls back before releasing pooled connections—verified compatible with Supabase Supavisor Transaction Pooler (`:6543`).
 3. **Fail-Closed PostgreSQL Helpers:** `app.current_tenant_id()` and `app.current_user_id()` return `NULL` when missing, empty, or malformed—causing all tenant policies (`tenant_id = app.current_tenant_id()`) to deny access by default.
 4. **Trust Boundary (Database vs Application RBAC):** PostgreSQL RLS guarantees **cross-tenant isolation** and **anti-escalation protections** (immutability of `audit.events`, actor check on `audit.events` inserts, column-scoped `user_profiles` updates, read-only `platform_admin_assignments` and `permissions`). Custom session settings are not self-authenticating credentials, and tenant-level RLS does **not** enforce intra-tenant permissions or company/department role boundaries—NestJS JWT + RBAC guards (PROMPT-004+) must derive `tenantId` and `userId` from verified tokens/memberships and enforce resource/action permissions.
@@ -92,8 +93,8 @@ Provisioning template lives at [provision-roles.sql](../../packages/database/sql
 ## 6. Secret Management & Development Environment
 
 - Under approved development exception **ADR-008**, real local development credentials are kept in gitignored root `.env` and `%LOCALAPPDATA%\v1-docstor\supabase-dev.env` (`V1_DOCSTOR_ENV_FILE`), while `.env.example` contains placeholders only. This exception must be reviewed and replaced with managed secret vaults + key/password rotation before staging or production deployment.
-- **Verified Supabase Development Target:** `aws-0-eu-north-1.pooler.supabase.com` (PostgreSQL `17.12`, TLS `on`, Supavisor Transaction Pooler `:6543` for restricted `v1_docstor_app`, Session Pooler `:5432` for `DATABASE_MIGRATION_URL`). Migrations `0000`, `0001`, and `0002` are applied and verified via `31` security/isolation scenarios.
-- **Pending Additive Migration (`0003_auth_identity_bootstrap.sql`):** Authored in PROMPT-004 adding singleton `app.platform_bootstrap_state` (RLS-locked to migration role only) plus narrow `SECURITY DEFINER` helpers (`app.lookup_user_identity`, `app.list_user_workspaces`, `app.activate_user_profile`, `app.accept_pending_invitation`, `app.record_user_login`, `app.get_platform_bootstrap_status`, `audit.record_security_event`) executable exclusively by `v1_docstor_app`. Ready for explicit project owner approval to apply (`pnpm db:migrate`).
+- **Verified Supabase Development Target:** `aws-0-eu-north-1.pooler.supabase.com` (PostgreSQL `17.12`, TLS `on`, Supavisor Transaction Pooler `:6543` for restricted `v1_docstor_app`, Session Pooler `:5432` for `DATABASE_MIGRATION_URL`). Migrations `0000`, `0001`, `0002`, `0003`, and `0004` (`5` migrations total) are applied and verified via `30` live integration test calls covering all `31` baseline security/isolation scenarios plus `7` authentication/privilege suites.
+- **Applied Authentication Migrations (`0003` & `0004`):** Migration `0003_auth_identity_bootstrap.sql` (plus additive `0004_auth_function_qualification.sql` fixing PL/pgSQL `#variable_conflict use_column` output ambiguity) adds singleton `app.platform_bootstrap_state` (RLS-locked to migration owner only) and `7` `SECURITY DEFINER` helpers (`app.lookup_user_identity`, `app.list_user_workspaces`, `app.activate_user_profile`, `app.accept_pending_invitation`, `app.record_user_login`, `app.get_platform_bootstrap_status`, `audit.record_security_event`) owned by `postgres` with safe `search_path` and `EXECUTE` granted exclusively to `v1_docstor_app`.
 
 ```powershell
 pnpm db:migrate

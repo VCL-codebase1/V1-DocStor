@@ -63,6 +63,13 @@ function createInMemoryBootstrapEnv(initial?: {
     async runInBootstrapLock(fn) {
       return fn(tx);
     },
+    async recordStandaloneOutcome(params) {
+      if (params.lastError && params.email) {
+        state.status = 'in_progress';
+        state.platformSuperAdminEmail = params.email;
+      }
+      auditLog.push({ eventType: params.eventType, outcome: params.outcome });
+    },
   };
 
   const supabaseAdmin: SupabaseAdminAdapter = {

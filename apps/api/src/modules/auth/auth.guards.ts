@@ -200,9 +200,14 @@ export class JwtAuthGuard implements CanActivate {
     }
 
     if (requireMfa && claims.aal !== 'aal2') {
+      const isActiveSuperAdmin =
+        identity.accountStatus === 'active' &&
+        identity.platformAssignment?.status === 'active' &&
+        identity.platformAssignment.platformRole === 'platform_super_admin';
+
       await this.authAudit.recordSecurityEvent({
         actorUserId: identity.userProfileId,
-        actorType: identity.platformAssignment ? 'platform_admin' : 'user',
+        actorType: isActiveSuperAdmin ? 'platform_admin' : 'user',
         eventType: 'auth.mfa.required_denied',
         targetEntityType: 'route',
         targetEntityId: request.path,

@@ -55,9 +55,13 @@ export class AuthController {
       lastName: parsed.data.lastName,
     });
 
+    const isActivePlatformSuperAdmin =
+      principal.identity.platformAssignment?.status === 'active' &&
+      principal.identity.platformAssignment.platformRole === 'platform_super_admin';
+
     await this.authAudit.recordSecurityEvent({
       actorUserId: activated.id,
-      actorType: principal.identity.platformAssignment ? 'platform_admin' : 'user',
+      actorType: isActivePlatformSuperAdmin ? 'platform_admin' : 'user',
       eventType: 'auth.profile.activated',
       targetEntityType: 'user_profile',
       targetEntityId: activated.id,
@@ -199,10 +203,15 @@ export class AuthController {
     summary: 'Record an explicit sign-out security audit event before session termination',
   })
   async recordLogout(@CurrentPrincipal() principal: AuthenticatedPrincipal) {
+    const isActivePlatformSuperAdmin =
+      principal.identity.accountStatus === 'active' &&
+      principal.identity.platformAssignment?.status === 'active' &&
+      principal.identity.platformAssignment.platformRole === 'platform_super_admin';
+
     await this.authAudit.recordSecurityEvent({
       tenantId: principal.activeTenantId,
       actorUserId: principal.identity.userProfileId || null,
-      actorType: principal.identity.platformAssignment ? 'platform_admin' : 'user',
+      actorType: isActivePlatformSuperAdmin ? 'platform_admin' : 'user',
       eventType: 'auth.logout.completed',
       targetEntityType: 'session',
       targetEntityId: principal.claims.sessionId ?? principal.identity.userProfileId,

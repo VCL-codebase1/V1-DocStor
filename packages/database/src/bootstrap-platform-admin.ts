@@ -34,6 +34,15 @@ export interface SupabaseAdminAdapter {
 
 export interface BootstrapStore {
   runInBootstrapLock<T>(fn: (tx: BootstrapStoreTx) => Promise<T>): Promise<T>;
+  recordStandaloneOutcome(params: {
+    email?: string;
+    lastError?: string;
+    actorUserId: string | null;
+    outcome: 'success' | 'denied' | 'failure';
+    eventType: string;
+    targetEntityId: string;
+    metadata: Record<string, unknown>;
+  }): Promise<void>;
 }
 
 export interface BootstrapStoreTx {
@@ -89,49 +98,62 @@ export async function executePlatformAdminBootstrap(
 ): Promise<BootstrapResult> {
   const input = bootstrapInputSchema.parse(rawInput);
 
-  return deps.store.runInBootstrapLock(async (tx) => {
-    const state = await tx.getSingletonState();
+  try {
+    return await deps.store.runInBootstrapLock(async (tx) => {
+      const state = await tx.getSingletonState();
 
-    if (state.status === 'completed') {
-      await tx.recordBootstrapAudit({
-        actorUserId: null,
-        outcome: 'denied',
-        eventType: 'platform.bootstrap.rejected_already_completed',
-        targetEntityId: 'platform_bootstrap_state',
-        metadata: { attempted_email_domain: input.email.split('@')[1] ?? 'unknown' },
-      });
-      throw new Error(
-        'Platform Administrator bootstrap has already been completed. Repeat execution is blocked.',
-      );
-    }
+      if (state.status === 'completed') {
+        throw Object.assign(
+          new Error(
+            'Platform Administrator bootstrap has already been completed. Repeat execution is blocked.',
+          ),
+          {
+            auditPayload: {
+              actorUserId: null,
+              outcome: 'denied' as const,
+              eventType: 'platform.bootstrap.rejected_already_completed',
+              targetEntityId: 'platform_bootstrap_state',
+              metadata: { attempted_email_domain: input.email.split('@')[1] ?? 'unknown' },
+            },
+          },
+        );
+      }
 
-    const alreadyAssigned = await tx.hasActivePlatformSuperAdmin();
-    if (alreadyAssigned && !input.reconcile) {
-      throw new Error(
-        'An active platform_super_admin assignment already exists. Pass --reconcile only to finish an incomplete bootstrap.',
-      );
-    }
+      const alreadyAssigned = await tx.hasActivePlatformSuperAdmin();
+      if (alreadyAssigned && !input.reconcile) {
+        throw new Error(
+          'An active platform_super_admin assignment already exists. Pass --reconcile only to finish an incomplete bootstrap.',
+        );
+      }
 
-    if (state.status === 'in_progress' && !input.reconcile) {
-      throw new Error(
-        'A previous bootstrap attempt is in progress or failed midway. Re-run with --reconcile after verifying the target email.',
-      );
-    }
+      if (state.status === 'in_progress' && !input.reconcile) {
+        throw new Error(
+          'A previous bootstrap attempt is in progress or failed midway. Re-run with --reconcile after verifying the target email.',
+        );
+      }
 
-    if (
-      state.status === 'in_progress' &&
-      input.reconcile &&
-      state.platformSuperAdminEmail &&
-      state.platformSuperAdminEmail !== input.email
-    ) {
-      throw new Error(
-        'Reconciliation email does not match the previously started bootstrap email.',
-      );
-    }
+      if (
+        state.status === 'in_progress' &&
+        input.reconcile &&
+        state.platformSuperAdminEmail &&
+        state.platformSuperAdminEmail !== input.email
+      ) {
+        throw Object.assign(
+          new Error('Reconciliation email does not match the previously started bootstrap email.'),
+          {
+            auditPayload: {
+              actorUserId: null,
+              outcome: 'denied' as const,
+              eventType: 'platform.bootstrap.reconcile_email_mismatch',
+              targetEntityId: 'platform_bootstrap_state',
+              metadata: { attempted_email_domain: input.email.split('@')[1] ?? 'unknown' },
+            },
+          },
+        );
+      }
 
-    await tx.markInProgress(input.email);
+      await tx.markInProgress(input.email);
 
-    try {
       let authUser = await deps.supabaseAdmin.findAuthUserByEmail(input.email);
       if (!authUser) {
         authUser = await deps.supabaseAdmin.inviteUserByEmail(input.email, {
@@ -153,12 +175,13 @@ export async function executePlatformAdminBootstrap(
       });
 
       await tx.recordBootstrapAudit({
-        actorUserId: userProfileId,
+        actorUserId: null,
         outcome: 'success',
         eventType: 'platform.bootstrap.completed',
         targetEntityId: assignmentId,
         metadata: {
           platform_role: 'platform_super_admin',
+          target_user_profile_id: userProfileId,
           reconciled: input.reconcile,
           mfa_required_for_console: true,
         },
@@ -174,20 +197,35 @@ export async function executePlatformAdminBootstrap(
         nextStep:
           'Administrator must accept the invitation email, activate their account, and complete MFA enrolment before accessing /platform.',
       };
-    } catch (error) {
-      const safeMessage =
-        error instanceof Error ? error.message.slice(0, 240) : 'Unknown bootstrap failure';
-      await tx.markFailed(safeMessage);
-      await tx.recordBootstrapAudit({
+    });
+  } catch (error) {
+    const customPayload = (
+      error as {
+        auditPayload?: {
+          actorUserId: string | null;
+          outcome: 'denied' | 'failure';
+          eventType: string;
+          targetEntityId: string;
+          metadata: Record<string, unknown>;
+        };
+      }
+    ).auditPayload;
+    const safeMessage =
+      error instanceof Error ? error.message.slice(0, 240) : 'Unknown bootstrap failure';
+
+    await deps.store.recordStandaloneOutcome(
+      customPayload ?? {
+        email: input.email,
+        lastError: safeMessage,
         actorUserId: null,
         outcome: 'failure',
         eventType: 'platform.bootstrap.failed',
         targetEntityId: 'platform_bootstrap_state',
         metadata: { reason: safeMessage },
-      });
-      throw error;
-    }
-  });
+      },
+    );
+    throw error;
+  }
 }
 
 function createDrizzleBootstrapStore(
@@ -348,6 +386,36 @@ function createDrizzleBootstrapStore(
         return fn(tx);
       });
     },
+
+    async recordStandaloneOutcome(params) {
+      await withTransaction(pool, async (txDb) => {
+        if (params.lastError && params.email) {
+          await txDb
+            .update(platformBootstrapState)
+            .set({
+              status: 'in_progress',
+              platformSuperAdminEmail: params.email,
+              lastError: params.lastError,
+              attemptCount: sql`${platformBootstrapState.attemptCount} + 1`,
+              updatedAt: new Date(),
+            })
+            .where(
+              sql`${platformBootstrapState.singletonKey} = true AND ${platformBootstrapState.status} <> 'completed'`,
+            );
+        }
+
+        await txDb.insert(auditEvents).values({
+          tenantId: null,
+          actorUserId: params.actorUserId,
+          actorType: 'system',
+          eventType: params.eventType,
+          targetEntityType: 'platform_admin_assignment',
+          targetEntityId: params.targetEntityId,
+          outcome: params.outcome,
+          metadata: params.metadata,
+        });
+      });
+    },
   };
 }
 
@@ -387,7 +455,9 @@ async function runCli(): Promise<void> {
   }
 
   const cliArgs = parseCliArgs(process.argv.slice(2));
-  const redirectTo = appUrl ? `${appUrl.replace(/\/$/, '')}/auth/activate` : undefined;
+  const redirectTo = appUrl
+    ? `${appUrl.replace(/\/$/, '')}/auth/callback?next=${encodeURIComponent('/auth/activate')}`
+    : undefined;
 
   const supabase = createClient(supabaseUrl, supabaseSecretKey, {
     auth: { autoRefreshToken: false, persistSession: false },

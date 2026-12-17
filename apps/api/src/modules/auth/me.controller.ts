@@ -97,10 +97,15 @@ export class MeController {
         .catch(() => undefined);
     }
 
+    const isActivePlatformSuperAdmin =
+      principal.identity.accountStatus === 'active' &&
+      principal.identity.platformAssignment?.status === 'active' &&
+      principal.identity.platformAssignment.platformRole === 'platform_super_admin';
+
     await this.authAudit.recordSecurityEvent({
       tenantId: activeWorkspace?.tenantId ?? null,
       actorUserId: principal.identity.userProfileId || null,
-      actorType: principal.identity.platformAssignment ? 'platform_admin' : 'user',
+      actorType: isActivePlatformSuperAdmin ? 'platform_admin' : 'user',
       eventType: 'auth.session.resolved',
       targetEntityType: 'user_profile',
       targetEntityId: principal.identity.userProfileId,
@@ -119,7 +124,10 @@ export class MeController {
       accountStatus: principal.identity.accountStatus,
       mfaAssuranceLevel: principal.claims.aal,
       mfaVerified: principal.claims.aal === 'aal2',
-      platformAssignment: principal.identity.platformAssignment,
+      platformAssignment:
+        principal.identity.accountStatus === 'active'
+          ? principal.identity.platformAssignment
+          : null,
       activeWorkspace,
       availableWorkspaces,
       effectivePermissions,

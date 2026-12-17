@@ -108,7 +108,11 @@ AS $$
     ON paa.user_profile_id = up.id
     AND paa.status = 'active'
     AND (paa.expires_at IS NULL OR paa.expires_at > now())
-  WHERE up.auth_user_id = p_auth_user_id
+  WHERE p_auth_user_id IS NOT NULL
+    AND up.auth_user_id = p_auth_user_id
+  ORDER BY
+    CASE WHEN paa.platform_role = 'platform_super_admin' THEN 0 ELSE 1 END,
+    paa.granted_at DESC NULLS LAST
   LIMIT 1;
 $$;
 --> statement-breakpoint
@@ -131,15 +135,16 @@ AS $$
     t.id AS tenant_id,
     t.display_name AS tenant_name,
     t.slug AS tenant_slug,
-    t.lifecycle_status AS tenant_lifecycle_status,
+    t.status AS tenant_lifecycle_status,
     tm.id AS membership_id,
     tm.status AS membership_status
   FROM app.tenant_memberships tm
   INNER JOIN app.tenants t ON t.id = tm.tenant_id
-  WHERE tm.user_profile_id = p_user_profile_id
+  WHERE p_user_profile_id IS NOT NULL
+    AND tm.user_profile_id = p_user_profile_id
     AND tm.status = 'active'
     AND (tm.expires_at IS NULL OR tm.expires_at > now())
-    AND t.lifecycle_status IN ('active', 'read_only')
+    AND t.status IN ('active', 'read_only')
   ORDER BY t.display_name ASC;
 $$;
 --> statement-breakpoint
@@ -162,6 +167,11 @@ AS $$
 DECLARE
   v_profile app.user_profiles%ROWTYPE;
 BEGIN
+  IF p_auth_user_id IS NULL THEN
+    RAISE EXCEPTION 'Authentication identity UUID is required'
+      USING ERRCODE = '22023';
+  END IF;
+
   SELECT * INTO v_profile
   FROM app.user_profiles
   WHERE auth_user_id = p_auth_user_id
@@ -177,6 +187,15 @@ BEGIN
       USING ERRCODE = '42501';
   END IF;
 
+  -- Idempotent return when already active so repeated activation calls cannot overwrite display metadata.
+  IF v_profile.status = 'active' THEN
+    id := v_profile.id;
+    status := v_profile.status;
+    display_name := v_profile.display_name;
+    RETURN NEXT;
+    RETURN;
+  END IF;
+
   UPDATE app.user_profiles
   SET
     status = 'active',
@@ -186,6 +205,7 @@ BEGIN
     last_login_at = now(),
     updated_at = now()
   WHERE app.user_profiles.id = v_profile.id
+    AND app.user_profiles.status = 'pending_activation'
   RETURNING app.user_profiles.id, app.user_profiles.status, app.user_profiles.display_name
   INTO id, status, display_name;
 
@@ -232,20 +252,29 @@ DECLARE
   v_membership_id uuid;
   v_effective_display_name text;
 BEGIN
+  IF p_auth_user_id IS NULL THEN
+    RAISE EXCEPTION 'Authenticated user ID is required for invitation acceptance'
+      USING ERRCODE = '22023';
+  END IF;
+
   IF v_email IS NULL OR length(v_email) <= 3 THEN
     RAISE EXCEPTION 'Valid normalised email is required for invitation acceptance'
       USING ERRCODE = '22023';
   END IF;
 
-  SELECT * INTO v_inv
+  SELECT inv.* INTO v_inv
   FROM app.invitations inv
+  INNER JOIN app.tenants t ON t.id = inv.tenant_id
   WHERE inv.email_normalized = v_email
     AND inv.status = 'pending'
+    AND inv.revoked_at IS NULL
+    AND inv.accepted_at IS NULL
     AND inv.expires_at > now()
+    AND t.status = 'active'
     AND (p_invitation_id IS NULL OR inv.id = p_invitation_id)
   ORDER BY inv.created_at DESC
   LIMIT 1
-  FOR UPDATE;
+  FOR UPDATE OF inv;
 
   IF NOT FOUND THEN
     RAISE EXCEPTION 'No valid pending invitation found for this account'
@@ -371,6 +400,10 @@ BEGIN
     'active',
     v_inv.invited_by_user_id
   FROM app.invitation_role_assignments ira
+  INNER JOIN app.roles r
+    ON r.tenant_id = ira.tenant_id
+    AND r.id = ira.role_id
+    AND r.status = 'active'
   WHERE ira.tenant_id = v_inv.tenant_id AND ira.invitation_id = v_inv.id
   ON CONFLICT DO NOTHING;
 
@@ -425,7 +458,7 @@ CREATE OR REPLACE FUNCTION audit.record_security_event(
 RETURNS uuid
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = pg_catalog, audit
+SET search_path = pg_catalog, audit, app
 AS $$
 DECLARE
   v_event_id uuid;
@@ -435,6 +468,36 @@ BEGIN
   END IF;
   IF p_outcome NOT IN ('success', 'denied', 'failure') THEN
     RAISE EXCEPTION 'Invalid audit outcome: %', p_outcome USING ERRCODE = '22023';
+  END IF;
+  IF NULLIF(btrim(p_event_type), '') IS NULL OR NULLIF(btrim(p_target_entity_type), '') IS NULL THEN
+    RAISE EXCEPTION 'Audit event_type and target_entity_type must be non-empty' USING ERRCODE = '22023';
+  END IF;
+
+  IF p_actor_type = 'system' AND p_actor_user_id IS NOT NULL THEN
+    RAISE EXCEPTION 'System audit events must not specify actor_user_id' USING ERRCODE = '42501';
+  END IF;
+
+  IF p_actor_type = 'user' THEN
+    IF p_actor_user_id IS NULL OR NOT EXISTS (
+      SELECT 1 FROM app.user_profiles up WHERE up.id = p_actor_user_id
+    ) THEN
+      RAISE EXCEPTION 'User audit actor_user_id does not resolve to a valid application profile'
+        USING ERRCODE = '42501';
+    END IF;
+  END IF;
+
+  IF p_actor_type = 'platform_admin' THEN
+    IF p_actor_user_id IS NULL OR NOT EXISTS (
+      SELECT 1
+      FROM app.platform_admin_assignments paa
+      WHERE paa.user_profile_id = p_actor_user_id
+        AND paa.status = 'active'
+        AND paa.platform_role = 'platform_super_admin'
+        AND (paa.expires_at IS NULL OR paa.expires_at > now())
+    ) THEN
+      RAISE EXCEPTION 'Platform admin audit attribution requires an active platform_super_admin assignment'
+        USING ERRCODE = '42501';
+    END IF;
   END IF;
 
   INSERT INTO audit.events (
