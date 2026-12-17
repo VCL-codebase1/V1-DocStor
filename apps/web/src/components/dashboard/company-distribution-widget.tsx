@@ -45,7 +45,7 @@ export function CompanyDistributionWidget({ items, scopeLabel }: CompanyDistribu
             return (
               <div
                 key={item.companyId}
-                className="grid grid-cols-[135px_1fr_44px] items-center gap-3"
+                className="grid grid-cols-[minmax(96px,135px)_1fr_36px] items-center gap-3"
               >
                 <span
                   className="truncate text-[13px] font-medium text-[#29251F]"

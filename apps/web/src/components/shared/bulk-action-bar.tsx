@@ -25,7 +25,7 @@ export function BulkActionBar({ selectedCount, canModify, onClear }: BulkActionB
   return (
     <div
       data-testid="bulk-action-bar"
-      className="fixed bottom-5 left-1/2 z-30 flex -translate-x-1/2 flex-wrap items-center gap-2 rounded-xl px-4 py-2.5 text-white shadow-lg"
+      className="fixed bottom-5 left-1/2 z-30 flex max-w-[calc(100vw-24px)] -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-white shadow-lg"
       style={{ backgroundColor: UI_COLORS.bulkBarBg }}
     >
       <span className="flex items-center gap-2 pr-2 text-sm font-semibold">

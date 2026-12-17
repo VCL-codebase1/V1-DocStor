@@ -38,13 +38,13 @@ export function BrandLogo({ variant = 'sidebar' }: BrandLogoProps) {
   }
 
   return (
-    <div className="flex h-11 items-center justify-center overflow-hidden rounded-xl bg-white px-3 shadow-sm">
+    <div className="flex h-10 items-center justify-center overflow-hidden rounded-xl bg-white px-3 shadow-sm">
       <Image
         src="/brand/docstor-logo.png"
         alt="Docstor"
         width={180}
         height={120}
-        className="h-20 w-auto object-contain"
+        className="h-18 w-auto object-contain"
         priority
       />
     </div>

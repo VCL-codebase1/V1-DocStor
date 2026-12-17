@@ -94,6 +94,7 @@ export function AppHeader({ isDesktop, collapsed, onToggleSidebar, activeItem }:
         />
 
         <Breadcrumb
+          className="min-w-0 truncate"
           items={[
             {
               title: (

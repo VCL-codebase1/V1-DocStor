@@ -65,7 +65,7 @@ export function SidebarPanel({ collapsed, activeKey, onNavigate }: SidebarPanelP
         background: `linear-gradient(180deg, ${BRAND_COLORS.brownPrimary} 0%, ${BRAND_COLORS.brownDark} 100%)`,
       }}
     >
-      <div className={collapsed ? 'flex justify-center px-2 pt-3 pb-2' : 'px-3 pt-3 pb-2.5'}>
+      <div className={collapsed ? 'flex justify-center px-2 pt-2.5 pb-1.5' : 'px-3 pt-2.5 pb-1.5'}>
         <Link href="/dashboard" aria-label="Docstor Home" className="block no-underline">
           <BrandLogo variant={collapsed ? 'compact' : 'sidebar'} />
         </Link>
@@ -81,35 +81,35 @@ export function SidebarPanel({ collapsed, activeKey, onNavigate }: SidebarPanelP
             <button
               type="button"
               aria-label="Company scope selector (Demo)"
-              className="flex w-full cursor-pointer items-center gap-2.5 rounded-[10px] border border-white/10 bg-white/[0.11] px-2.5 py-2.5 text-left transition hover:bg-white/[0.16]"
+              className="flex w-full cursor-pointer items-center gap-2.5 rounded-[10px] border border-white/10 bg-white/[0.11] px-2.5 py-2 text-left transition hover:bg-white/[0.16]"
             >
               <Avatar
-                size={32}
+                size={28}
                 style={{
                   backgroundColor: BRAND_COLORS.sunsetYellow,
                   color: BRAND_COLORS.sunsetYellowInk,
                   fontWeight: 700,
-                  fontSize: 12,
+                  fontSize: 11,
                   flexShrink: 0,
                 }}
               >
                 {activeWorkspace?.initials ?? 'WS'}
               </Avatar>
               <div className="min-w-0 flex-1">
-                <div className="truncate text-[13px] font-semibold leading-tight text-white">
+                <div className="truncate text-[12.5px] font-semibold leading-tight text-white">
                   {activeWorkspace?.name ?? 'Workspace'}
                 </div>
-                <div className="mt-0.5 truncate text-[11.5px] font-normal leading-tight text-white/75">
+                <div className="mt-0.5 truncate text-[11px] font-normal leading-tight text-white/75">
                   {activeCompany?.name ?? activeWorkspace?.scopeLabel ?? 'All companies'}
                 </div>
               </div>
-              <DownOutlined className="shrink-0 text-[11px] text-white/75" />
+              <DownOutlined className="shrink-0 text-[10px] text-white/75" />
             </button>
           </Dropdown>
         </div>
       ) : null}
 
-      <div className="flex-1 overflow-y-auto py-1">
+      <div data-testid="sidebar-nav-scroll" className="flex-1 overflow-y-auto py-0.5">
         <Menu
           mode="inline"
           inlineCollapsed={collapsed}
@@ -121,10 +121,10 @@ export function SidebarPanel({ collapsed, activeKey, onNavigate }: SidebarPanelP
         />
       </div>
 
-      <div className="border-t border-white/15 px-3 py-2.5">
+      <div className="border-t border-white/15 px-3 pt-2 pb-2">
         {!collapsed ? (
-          <div className="mb-2.5 rounded-lg bg-black/15 px-2.5 py-2">
-            <div className="mb-1 flex items-center justify-between text-[11.5px] text-white/85">
+          <div className="mb-2 border-b border-white/12 pb-2">
+            <div className="mb-1 flex items-center justify-between text-[11px] text-white/85">
               <span>Storage (Demo)</span>
               <span className="font-semibold">{storagePercent}%</span>
             </div>
@@ -135,7 +135,7 @@ export function SidebarPanel({ collapsed, activeKey, onNavigate }: SidebarPanelP
               strokeColor={BRAND_COLORS.sunsetYellow}
               railColor="rgba(255,255,255,0.2)"
             />
-            <div className="mt-1 text-[11px] text-white/70">
+            <div className="mt-0.5 text-[10.5px] text-white/70">
               {storage.usedGb} GB of {storage.quotaGb} GB used
             </div>
           </div>
@@ -148,17 +148,17 @@ export function SidebarPanel({ collapsed, activeKey, onNavigate }: SidebarPanelP
         >
           <Link
             href="/login"
-            className={`flex items-center rounded-lg py-1 text-white no-underline transition hover:bg-white/10 ${
-              collapsed ? 'justify-center px-0' : 'gap-2.5 px-1.5'
+            className={`flex items-center rounded-lg py-0.5 text-white no-underline transition hover:bg-white/10 ${
+              collapsed ? 'justify-center px-0' : 'gap-2.5 px-1'
             }`}
           >
             <Avatar
-              size={32}
+              size={30}
               style={{
                 backgroundColor: BRAND_COLORS.sunsetYellow,
                 color: BRAND_COLORS.sunsetYellowInk,
                 fontWeight: 700,
-                fontSize: 12,
+                fontSize: 11.5,
                 flexShrink: 0,
               }}
             >
@@ -170,7 +170,7 @@ export function SidebarPanel({ collapsed, activeKey, onNavigate }: SidebarPanelP
                   <div className="truncate text-[12.5px] font-semibold leading-tight text-white">
                     {userProfile.displayName}
                   </div>
-                  <div className="mt-0.5 truncate text-[11px] leading-tight text-white/70">
+                  <div className="mt-0.5 truncate text-[10.5px] leading-tight text-white/70">
                     {userProfile.accessScopeLabel}
                   </div>
                 </div>

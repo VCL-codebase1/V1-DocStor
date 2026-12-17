@@ -45,8 +45,8 @@ export function AppShell({ children }: AppShellProps) {
               backgroundColor: BRAND_COLORS.brownPrimary,
               position: 'sticky',
               top: 0,
-              height: '100vh',
-              overflowY: 'auto',
+              height: '100dvh',
+              overflow: 'hidden',
             }}
           >
             <SidebarPanel

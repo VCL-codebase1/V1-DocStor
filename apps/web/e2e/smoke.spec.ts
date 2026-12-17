@@ -67,11 +67,27 @@ test.describe('V1-DocStor PROMPT-002A UI/UX Refinement Suite', () => {
     await expect(page.getByText('Status distribution across 12 controlled records')).toBeVisible();
     await page.waitForTimeout(250);
 
+    // Verify zero vertical scroll in sidebar at 1440x900 and 1366x768
+    const navScroll = page.getByTestId('sidebar-nav-scroll');
+    expect(await navScroll.evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(true);
+
     await page.evaluate(() => window.scrollTo(0, 0));
     await capture(page, '01-dashboard-expanded.png');
 
-    // 2. Dashboard — collapsed sidebar
+    // 2. Dashboard — collapsed sidebar (zero vertical scroll)
     const toggleBtn = page.getByTestId('sidebar-toggle');
+    await toggleBtn.click();
+    await expect(sider).toHaveClass(/ant-layout-sider-collapsed/);
+    expect(await navScroll.evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(true);
+
+    // Check zero vertical scroll at 1366x768 laptop height too
+    await page.setViewportSize({ width: 1366, height: 768 });
+    expect(await navScroll.evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(true);
+    await toggleBtn.click();
+    await expect(sider).not.toHaveClass(/ant-layout-sider-collapsed/);
+    expect(await navScroll.evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(true);
+
+    await page.setViewportSize({ width: 1440, height: 900 });
     await toggleBtn.click();
     await expect(sider).toHaveClass(/ant-layout-sider-collapsed/);
     await page.evaluate(() => window.scrollTo(0, 0));
@@ -179,15 +195,42 @@ test.describe('V1-DocStor PROMPT-002A UI/UX Refinement Suite', () => {
     await expect(page.getByText('Authentication pending integration')).toBeVisible();
     expect(page.url()).toContain('/login');
 
-    // 9. Responsive viewports check on /dashboard (1280, 1024, 768, 390)
-    for (const width of [1280, 1024, 768, 390]) {
-      await page.setViewportSize({ width, height: 844 });
-      await page.goto('/dashboard', { waitUntil: 'networkidle' });
-      const overflow = await page.evaluate(
-        () => document.documentElement.scrollWidth > window.innerWidth,
-      );
-      expect(overflow).toBe(false);
+    expect(pageErrors).toEqual([]);
+    expect(consoleErrors).toEqual([]);
+  });
+
+  test('verifies zero horizontal overflow and drawer navigation across all viewports (1920 to 390)', async ({
+    page,
+  }) => {
+    const consoleErrors: string[] = [];
+    const pageErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+
+    for (const width of [1920, 1440, 1280, 1024, 768, 390]) {
+      for (const route of ['/dashboard', '/documents', '/login']) {
+        await page.setViewportSize({ width, height: 844 });
+        await page.goto(route, { waitUntil: 'domcontentloaded' });
+        await page.waitForLoadState('networkidle');
+        const overflow = await page.evaluate(
+          () => document.documentElement.scrollWidth > window.innerWidth,
+        );
+        expect(overflow).toBe(false);
+      }
     }
+
+    // Tablet (768px) & mobile (390px) dashboard captures + drawer toggle
+    await page.setViewportSize({ width: 768, height: 1024 });
+    await page.goto('/dashboard', { waitUntil: 'networkidle' });
+    await capture(page, '12-dashboard-tablet-768.png');
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/dashboard', { waitUntil: 'networkidle' });
+    await capture(page, '11-dashboard-mobile-390.png');
+    await page.getByTestId('sidebar-toggle').click();
+    await expect(page.getByRole('dialog').getByText('Document Library')).toBeVisible();
 
     expect(pageErrors).toEqual([]);
     expect(consoleErrors).toEqual([]);

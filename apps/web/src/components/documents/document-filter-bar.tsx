@@ -7,7 +7,7 @@ import {
   SearchOutlined,
   UnorderedListOutlined,
 } from '@ant-design/icons';
-import { Button, Input, Popover, Segmented, Select, Space, Tag } from 'antd';
+import { Button, Input, Popover, Segmented, Select, Tag } from 'antd';
 import type { DocumentLibraryFilters } from '@/types/presentation';
 
 interface DocumentFilterBarProps {
@@ -92,7 +92,7 @@ export function DocumentFilterBar({
         <Tag style={{ marginInlineEnd: 0, fontWeight: 600 }}>{totalCount.toLocaleString()}</Tag>
       </div>
 
-      <Space wrap size="small">
+      <div className="flex w-full flex-wrap items-center gap-2 lg:w-auto lg:justify-end">
         <Input
           allowClear
           aria-label="Search documents"
@@ -100,14 +100,14 @@ export function DocumentFilterBar({
           prefix={<SearchOutlined className="text-[#8A8175]" />}
           value={filters.query}
           onChange={(e) => onFilterChange('query', e.target.value)}
-          style={{ width: 210 }}
+          className="w-full sm:w-52"
         />
 
         <Select
           aria-label="Filter by company"
           value={filters.companyId}
           onChange={(v) => onFilterChange('companyId', v)}
-          style={{ minWidth: 155 }}
+          className="min-w-36 flex-1 sm:flex-none"
           options={[
             { value: 'all', label: 'Company: All' },
             ...options.companies.map(([id, name]) => ({ value: id, label: name })),
@@ -118,7 +118,7 @@ export function DocumentFilterBar({
           aria-label="Filter by lifecycle status"
           value={filters.status}
           onChange={(v) => onFilterChange('status', v)}
-          style={{ minWidth: 150 }}
+          className="min-w-36 flex-1 sm:flex-none"
           options={[
             { value: 'all', label: 'Status: All' },
             { value: 'effective', label: 'Effective' },
@@ -134,7 +134,7 @@ export function DocumentFilterBar({
           aria-label="Filter by file type"
           value={filters.fileKind}
           onChange={(v) => onFilterChange('fileKind', v)}
-          style={{ minWidth: 115 }}
+          className="min-w-28 flex-1 sm:flex-none"
           options={[
             { value: 'all', label: 'Type: All' },
             { value: 'pdf', label: 'PDF' },
@@ -167,7 +167,7 @@ export function DocumentFilterBar({
             { value: 'grid', icon: <AppstoreOutlined aria-label="Grid view" /> },
           ]}
         />
-      </Space>
+      </div>
     </div>
   );
 }
