@@ -1,8 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { MoreOutlined } from '@ant-design/icons';
-import { Avatar, Menu, Progress, Select, Tooltip, type MenuProps } from 'antd';
+import { CheckOutlined, DownOutlined, MoreOutlined } from '@ant-design/icons';
+import { Avatar, Dropdown, Menu, Progress, Tooltip, type MenuProps } from 'antd';
 import { NAV_GROUP_LABELS, NAV_ITEMS } from '@/components/layout/navigation';
 import { BrandLogo } from '@/components/shared/brand-logo';
 import { useWorkspaceScope } from '@/hooks/use-sidebar-state';
@@ -29,7 +29,21 @@ export function SidebarPanel({ collapsed, activeKey, onNavigate }: SidebarPanelP
   } = useWorkspaceScope();
 
   const activeWorkspace = workspaces.find((w) => w.id === selectedWorkspaceId) ?? workspaces[0];
+  const activeCompany = companies.find((c) => c.id === selectedCompanyId) ?? companies[0];
   const storagePercent = Math.min(100, Math.round((storage.usedGb / storage.quotaGb) * 100));
+
+  const companyDropdownItems: MenuProps['items'] = companies.map((company) => ({
+    key: company.id,
+    label: (
+      <div className="flex min-w-44 items-center justify-between gap-3">
+        <span>{company.name}</span>
+        {company.id === selectedCompanyId ? (
+          <CheckOutlined style={{ color: BRAND_COLORS.brownPrimary, fontSize: 12 }} />
+        ) : null}
+      </div>
+    ),
+    onClick: () => setSelectedCompanyId(company.id),
+  }));
 
   const menuItems: MenuProps['items'] = GROUP_ORDER.map((groupId) => ({
     type: 'group' as const,
@@ -38,60 +52,64 @@ export function SidebarPanel({ collapsed, activeKey, onNavigate }: SidebarPanelP
     children: NAV_ITEMS.filter((item) => item.group === groupId).map((item) => ({
       key: item.key,
       icon: item.icon,
-      label: <span className={item.implemented ? 'font-medium' : 'opacity-80'}>{item.label}</span>,
+      label: (
+        <span className={item.implemented ? 'text-white' : 'text-white/85'}>{item.label}</span>
+      ),
     })),
   }));
 
   return (
     <div
-      className="flex h-full flex-col justify-between text-white"
+      className="flex h-full flex-col text-white"
       style={{
         background: `linear-gradient(180deg, ${BRAND_COLORS.brownPrimary} 0%, ${BRAND_COLORS.brownDark} 100%)`,
       }}
     >
-      <div>
-        <div className={collapsed ? 'flex justify-center px-2 pt-3 pb-2' : 'px-3 pt-3 pb-2'}>
-          <Link href="/dashboard" aria-label="Docstor Home" className="block no-underline">
-            <BrandLogo variant={collapsed ? 'compact' : 'sidebar'} />
-          </Link>
-        </div>
+      <div className={collapsed ? 'flex justify-center px-2 pt-3 pb-2' : 'px-3 pt-3 pb-2.5'}>
+        <Link href="/dashboard" aria-label="Docstor Home" className="block no-underline">
+          <BrandLogo variant={collapsed ? 'compact' : 'sidebar'} />
+        </Link>
+      </div>
 
-        {!collapsed ? (
-          <div className="px-3 pb-1">
-            <div className="rounded-xl border border-white/15 bg-black/15 p-2">
-              <div className="mb-1 flex items-center gap-2">
-                <Avatar
-                  size={28}
-                  style={{
-                    backgroundColor: BRAND_COLORS.sunsetYellow,
-                    color: BRAND_COLORS.sunsetYellowInk,
-                    fontWeight: 700,
-                    fontSize: 11,
-                  }}
-                >
-                  {activeWorkspace?.initials ?? 'WS'}
-                </Avatar>
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-xs font-semibold text-white">
-                    {activeWorkspace?.name ?? 'Workspace'}
-                  </div>
-                  <div className="truncate text-[11px] text-white/70">
-                    {activeWorkspace?.scopeLabel ?? 'Demo scope'}
-                  </div>
+      {!collapsed ? (
+        <div className="px-3 pb-1">
+          <Dropdown
+            menu={{ items: companyDropdownItems, selectedKeys: [selectedCompanyId] }}
+            trigger={['click']}
+            placement="bottomLeft"
+          >
+            <button
+              type="button"
+              aria-label="Company scope selector (Demo)"
+              className="flex w-full cursor-pointer items-center gap-2.5 rounded-[10px] border border-white/10 bg-white/[0.11] px-2.5 py-2.5 text-left transition hover:bg-white/[0.16]"
+            >
+              <Avatar
+                size={32}
+                style={{
+                  backgroundColor: BRAND_COLORS.sunsetYellow,
+                  color: BRAND_COLORS.sunsetYellowInk,
+                  fontWeight: 700,
+                  fontSize: 12,
+                  flexShrink: 0,
+                }}
+              >
+                {activeWorkspace?.initials ?? 'WS'}
+              </Avatar>
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-[13px] font-semibold leading-tight text-white">
+                  {activeWorkspace?.name ?? 'Workspace'}
+                </div>
+                <div className="mt-0.5 truncate text-[11.5px] font-normal leading-tight text-white/75">
+                  {activeCompany?.name ?? activeWorkspace?.scopeLabel ?? 'All companies'}
                 </div>
               </div>
-              <Select
-                size="small"
-                aria-label="Company scope selector (Demo)"
-                className="v1-sidebar-select w-full"
-                value={selectedCompanyId}
-                onChange={setSelectedCompanyId}
-                options={companies.map((c) => ({ value: c.id, label: c.name }))}
-              />
-            </div>
-          </div>
-        ) : null}
+              <DownOutlined className="shrink-0 text-[11px] text-white/75" />
+            </button>
+          </Dropdown>
+        </div>
+      ) : null}
 
+      <div className="flex-1 overflow-y-auto py-1">
         <Menu
           mode="inline"
           inlineCollapsed={collapsed}
@@ -105,8 +123,8 @@ export function SidebarPanel({ collapsed, activeKey, onNavigate }: SidebarPanelP
 
       <div className="border-t border-white/15 px-3 py-2.5">
         {!collapsed ? (
-          <div className="mb-2 rounded-lg bg-black/15 px-2.5 py-1.5">
-            <div className="mb-1 flex items-center justify-between text-[11px] text-white/85">
+          <div className="mb-2.5 rounded-lg bg-black/15 px-2.5 py-2">
+            <div className="mb-1 flex items-center justify-between text-[11.5px] text-white/85">
               <span>Storage (Demo)</span>
               <span className="font-semibold">{storagePercent}%</span>
             </div>
@@ -147,10 +165,10 @@ export function SidebarPanel({ collapsed, activeKey, onNavigate }: SidebarPanelP
             {!collapsed ? (
               <>
                 <div className="min-w-0 flex-1">
-                  <div className="truncate text-xs font-semibold text-white">
+                  <div className="truncate text-[12.5px] font-semibold leading-tight text-white">
                     {userProfile.displayName}
                   </div>
-                  <div className="truncate text-[11px] text-white/70">
+                  <div className="mt-0.5 truncate text-[11px] leading-tight text-white/70">
                     {userProfile.accessScopeLabel}
                   </div>
                 </div>

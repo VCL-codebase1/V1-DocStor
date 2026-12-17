@@ -61,27 +61,52 @@ button:focus-visible,
 /* Warm brown sidebar menu styling */
 .v1-sidebar-menu.ant-menu {
   background: transparent;
-  color: rgba(255, 255, 255, 0.9);
+  color: rgba(255, 255, 255, 0.92);
 }
 
 .v1-sidebar-menu .ant-menu-item-group-title {
-  color: rgba(255, 255, 255, 0.58);
-  font-size: 10px;
+  color: rgba(255, 255, 255, 0.56);
+  font-size: 10.5px;
   font-weight: 600;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
-  padding: 6px 14px 2px;
-  line-height: 16px;
+  padding: 14px 16px 6px;
+  line-height: 14px;
+}
+
+.v1-sidebar-menu .ant-menu-item-group:first-child .ant-menu-item-group-title {
+  padding-top: 8px;
 }
 
 .v1-sidebar-menu .ant-menu-item {
-  color: rgba(255, 255, 255, 0.9);
+  color: rgba(255, 255, 255, 0.92);
+  font-size: 13px;
+  font-weight: 500;
   border-radius: 8px;
-  margin-inline: 8px;
-  margin-block: 1px;
-  width: calc(100% - 16px);
-  height: 32px;
-  line-height: 32px;
+  margin-inline: 12px;
+  margin-block: 3px;
+  padding-inline: 12px !important;
+  width: calc(100% - 24px);
+  height: 36px;
+  line-height: 36px;
+}
+
+.v1-sidebar-menu .ant-menu-item .anticon {
+  font-size: 15px;
+  margin-inline-end: 10px;
+}
+
+.v1-sidebar-menu.ant-menu-inline-collapsed .ant-menu-item {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-inline: 12px;
+  width: calc(100% - 24px);
+  padding-inline: 0 !important;
+}
+
+.v1-sidebar-menu.ant-menu-inline-collapsed .ant-menu-item .anticon {
+  margin-inline-end: 0;
 }
 
 .v1-sidebar-menu .ant-menu-item:hover {
@@ -92,23 +117,15 @@ button:focus-visible,
 .v1-sidebar-menu .ant-menu-item-selected {
   background-color: var(--v1-brand-secondary) !important;
   color: var(--v1-brand-secondary-ink) !important;
-  font-weight: 600;
+  font-weight: 500;
+}
+
+.v1-sidebar-menu .ant-menu-item-selected span {
+  color: var(--v1-brand-secondary-ink) !important;
 }
 
 .v1-sidebar-menu .ant-menu-item-selected .anticon {
   color: var(--v1-brand-secondary-ink) !important;
-}
-
-/* Warm brown company selector inside sidebar */
-.v1-sidebar-select .ant-select-selector {
-  background: rgba(255, 255, 255, 0.1) !important;
-  border-color: rgba(255, 255, 255, 0.16) !important;
-  color: #ffffff !important;
-}
-
-.v1-sidebar-select .ant-select-arrow,
-.v1-sidebar-select .ant-select-selection-item {
-  color: #ffffff !important;
 }
 
 @media (prefers-reduced-motion: reduce) {

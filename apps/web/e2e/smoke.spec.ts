@@ -47,15 +47,25 @@ test.describe('V1-DocStor PROMPT-002A UI/UX Refinement Suite', () => {
     const newDocBtn = page.getByRole('button', { name: /New document/i });
     await expect(newDocBtn).toBeDisabled();
 
-    // Verify mathematical consistency & dynamic company scoping via sidebar selector
+    // Verify sidebar nav typography (13px / 500)
+    const navItem = sider.locator('.ant-menu-item').nth(1);
+    const navStyles = await navItem.evaluate((el) => {
+      const style = window.getComputedStyle(el);
+      return { fontSize: style.fontSize, fontWeight: style.fontWeight };
+    });
+    expect(navStyles.fontSize).toBe('13px');
+    expect(navStyles.fontWeight).toBe('500');
+
+    // Verify mathematical consistency & dynamic company scoping via sidebar dropdown
     await expect(page.getByText('Status distribution across 12 controlled records')).toBeVisible();
     const companySelect = page.getByLabel('Company scope selector (Demo)');
     await companySelect.click();
-    await page.locator('.ant-select-item-option[title="Meridian Holdings"]').click();
+    await page.getByRole('menuitem', { name: 'Meridian Holdings' }).click();
     await expect(page.getByText('Status distribution across 5 controlled records')).toBeVisible();
     await companySelect.click();
-    await page.locator('.ant-select-item-option[title="All companies"]').click();
+    await page.getByRole('menuitem', { name: 'All companies' }).click();
     await expect(page.getByText('Status distribution across 12 controlled records')).toBeVisible();
+    await page.waitForTimeout(250);
 
     await page.evaluate(() => window.scrollTo(0, 0));
     await capture(page, '01-dashboard-expanded.png');
