@@ -130,6 +130,10 @@ test.describe('V1-DocStor PROMPT-002A UI/UX Refinement Suite', () => {
 
     await capture(page, '07-signin-desktop.png');
 
+    // 7b. Sign-in — wide desktop (1920px)
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await capture(page, '09-signin-desktop-1920.png');
+
     // 8. Sign-in — mobile (390px)
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
