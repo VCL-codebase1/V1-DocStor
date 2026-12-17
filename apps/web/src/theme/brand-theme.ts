@@ -78,7 +78,8 @@ export const v1DocStorTheme: ThemeConfig = {
     Input: {
       activeBorderColor: BRAND_COLORS.brownPrimary,
       hoverBorderColor: BRAND_COLORS.sunsetYellow,
-      borderRadius: 8,
+      activeShadow: '0 0 0 2px rgba(118, 78, 1, 0.14)',
+      borderRadius: 10,
     },
     Select: {
       optionSelectedBg: BRAND_COLORS.sunsetYellowSoft,

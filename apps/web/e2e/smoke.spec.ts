@@ -123,12 +123,27 @@ test.describe('V1-DocStor PROMPT-002A UI/UX Refinement Suite', () => {
     // 7. Sign-in — desktop (1440px)
     await page.goto('/login', { waitUntil: 'networkidle' });
     await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
-    await expect(page.getByText('Store. Control. Secure. Retrieve. Comply.')).toBeVisible();
+    await expect(page.getByText('Powered by VethanCon Technologies Limited')).toBeVisible();
+    await expect(page.getByText('Store. Control. Secure.')).toBeVisible();
     await expect(page.getByText(/VCGL/i)).toHaveCount(0);
     await expect(page.getByText(/company SSO/i)).toHaveCount(0);
     await expect(page.getByText(/Keep me signed in/i)).toHaveCount(0);
 
     await capture(page, '07-signin-desktop.png');
+
+    // Verify clean single focus ring on email and password inputs
+    const emailInput = page.getByPlaceholder('name@company.com');
+    await emailInput.focus();
+    expect(await emailInput.evaluate((el) => window.getComputedStyle(el).outlineStyle)).toBe(
+      'none',
+    );
+
+    const passwordInput = page.getByPlaceholder('Enter your password');
+    await passwordInput.focus();
+    expect(await passwordInput.evaluate((el) => window.getComputedStyle(el).outlineStyle)).toBe(
+      'none',
+    );
+    await capture(page, '10-signin-input-focus.png');
 
     // 7b. Sign-in — wide desktop (1920px)
     await page.setViewportSize({ width: 1920, height: 1080 });

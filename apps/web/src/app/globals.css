@@ -43,10 +43,19 @@ body {
     sans-serif;
 }
 
-/* Keyboard accessibility focus ring */
-:focus-visible {
+/* Keyboard accessibility focus ring (without colliding with Ant Design input wrappers) */
+a:focus-visible,
+button:focus-visible,
+[role='button']:focus-visible,
+[tabindex]:focus-visible {
   outline: 2px solid var(--v1-brand-secondary);
   outline-offset: 2px;
+}
+
+.ant-input:focus-visible,
+.ant-input-affix-wrapper input:focus-visible,
+.ant-select-selection-search-input:focus-visible {
+  outline: none !important;
 }
 
 /* Warm brown sidebar menu styling */

@@ -13,7 +13,7 @@ export function SignInBrandPanel() {
       aria-label="Docstor product overview"
       className="hidden lg:flex lg:w-[49%] lg:flex-col lg:justify-between overflow-hidden bg-[#764E01] pt-12 pb-9 pl-9 pr-0 xl:pt-14 xl:pl-12 text-white"
     >
-      <div className="my-auto rounded-l-3xl bg-[#FDF9F0] pt-7 pb-7 pl-7 pr-0 text-[#1F1C18] shadow-xl">
+      <div className="my-auto rounded-l-3xl bg-[#FDF9F0] pt-20 pb-20 pl-7 pr-0 text-[#1F1C18] shadow-xl">
         <div className="flex items-center gap-4 pr-6">
           <div className="flex h-13 w-13 shrink-0 items-center justify-center rounded-2xl bg-[#F5ECE0]">
             <SmallFolderIcon size={26} />
@@ -63,16 +63,11 @@ export function SignInBrandPanel() {
       </div>
 
       <div className="pt-8 pr-9">
-        <h1 className="m-0 text-[36px] xl:text-[42px] font-bold leading-[1.1] tracking-[-0.025em] text-white">
-          Secure document
-          <br />
-          management.
+        <h1 className="m-0 text-[36px] xl:text-[42px] font-bold leading-[1.1] tracking-tight text-white">
+          Secure document management.
         </h1>
         <p className="mt-5 mb-0 text-[15px] leading-relaxed text-[#E9DFC9]">
           Every file, approval and version in one trusted workspace.
-        </p>
-        <p className="mt-1.5 mb-0 text-[13px] font-medium text-[#DECBA6]">
-          Store. Control. Secure. Retrieve. Comply.
         </p>
         <p className="mt-4 mb-0 text-[12px] text-[#C8B288]">{SIGNIN_PREVIEW_DATA.attribution}</p>
       </div>

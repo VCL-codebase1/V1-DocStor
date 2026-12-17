@@ -38,7 +38,7 @@ export function SignInFormPanel() {
         </Popover>
       </div>
 
-      <div className="mx-auto my-auto w-full max-w-[380px] py-10">
+      <div className="mx-auto my-auto w-full max-w-95 py-10">
         <div className="mb-7 text-center">
           <BrandLogo variant="auth" />
           <h2 className="mt-3 mb-1.5 text-[30px] font-bold leading-tight tracking-[-0.02em] text-[#1A1816]">
@@ -87,7 +87,7 @@ export function SignInFormPanel() {
               title="Password recovery"
               content={
                 <div className="max-w-xs text-xs text-[#5F5F5F]">
-                  Password reset emails will connect with Supabase Auth in PROMPT-003. Contact your
+                  Password reset emails will connect with Supabase Auth soon. Contact your
                   administrator for account assistance.
                 </div>
               }
