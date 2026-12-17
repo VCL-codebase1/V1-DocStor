@@ -10,6 +10,7 @@ import type { Request, Response } from 'express';
 interface ErrorResponseBody {
   statusCode: number;
   error: string;
+  code?: string;
   message: string | string[];
   path: string;
   timestamp: string;
@@ -24,6 +25,7 @@ export class GlobalHttpExceptionFilter implements ExceptionFilter {
 
     let statusCode = HttpStatus.INTERNAL_SERVER_ERROR;
     let error = 'Internal Server Error';
+    let code: string | undefined;
     let message: string | string[] = 'An unexpected error occurred';
 
     if (exception instanceof HttpException) {
@@ -40,6 +42,9 @@ export class GlobalHttpExceptionFilter implements ExceptionFilter {
         } else {
           error = exception.name;
         }
+        if (typeof payload.code === 'string') {
+          code = payload.code;
+        }
         if (typeof payload.message === 'string' || Array.isArray(payload.message)) {
           message = payload.message as string | string[];
         }
@@ -49,6 +54,7 @@ export class GlobalHttpExceptionFilter implements ExceptionFilter {
     const body: ErrorResponseBody = {
       statusCode,
       error,
+      ...(code ? { code } : {}),
       message,
       path: request.originalUrl || request.url,
       timestamp: new Date().toISOString(),

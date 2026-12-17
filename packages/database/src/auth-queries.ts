@@ -1,0 +1,275 @@
+import { and, eq, gt, isNull, or, sql } from 'drizzle-orm';
+import type { DatabaseClient } from './client.js';
+import { companies, departments } from './schema/organisation.js';
+import { permissions, roleAssignments, rolePermissions, roles } from './schema/rbac.js';
+
+export interface DbIdentityLookupRow {
+  id: string;
+  auth_user_id: string;
+  display_name: string;
+  first_name: string | null;
+  last_name: string | null;
+  status: string;
+  last_login_at: Date | string | null;
+  platform_assignment_id: string | null;
+  platform_role: string | null;
+  platform_status: string | null;
+}
+
+export interface DbWorkspaceRow {
+  tenant_id: string;
+  tenant_name: string;
+  tenant_slug: string;
+  tenant_lifecycle_status: string;
+  membership_id: string;
+  membership_status: string;
+}
+
+export interface DbRoleAssignmentRow {
+  assignmentId: string;
+  scopeLevel: string;
+  companyId: string | null;
+  companyName: string | null;
+  departmentId: string | null;
+  departmentName: string | null;
+  roleCode: string;
+  roleName: string;
+}
+
+export async function lookupUserIdentity(
+  db: DatabaseClient,
+  authUserId: string,
+): Promise<DbIdentityLookupRow | null> {
+  const result = await db.execute(sql`SELECT * FROM app.lookup_user_identity(${authUserId}::uuid)`);
+  return (result.rows[0] as DbIdentityLookupRow | undefined) ?? null;
+}
+
+export async function listUserWorkspaces(
+  db: DatabaseClient,
+  userProfileId: string,
+): Promise<DbWorkspaceRow[]> {
+  const result = await db.execute(
+    sql`SELECT * FROM app.list_user_workspaces(${userProfileId}::uuid)`,
+  );
+  return result.rows as unknown as DbWorkspaceRow[];
+}
+
+export async function listActiveRoleAssignments(
+  db: DatabaseClient,
+  params: { tenantId: string; membershipId: string },
+): Promise<DbRoleAssignmentRow[]> {
+  return db
+    .select({
+      assignmentId: roleAssignments.id,
+      scopeLevel: roleAssignments.scopeType,
+      companyId: roleAssignments.companyId,
+      companyName: companies.displayName,
+      departmentId: roleAssignments.departmentId,
+      departmentName: departments.name,
+      roleCode: roles.code,
+      roleName: roles.name,
+    })
+    .from(roleAssignments)
+    .innerJoin(
+      roles,
+      and(eq(roles.tenantId, roleAssignments.tenantId), eq(roles.id, roleAssignments.roleId)),
+    )
+    .leftJoin(
+      companies,
+      and(
+        eq(companies.tenantId, roleAssignments.tenantId),
+        eq(companies.id, roleAssignments.companyId),
+      ),
+    )
+    .leftJoin(
+      departments,
+      and(
+        eq(departments.tenantId, roleAssignments.tenantId),
+        eq(departments.id, roleAssignments.departmentId),
+      ),
+    )
+    .where(
+      and(
+        eq(roleAssignments.tenantId, params.tenantId),
+        eq(roleAssignments.tenantMembershipId, params.membershipId),
+        eq(roleAssignments.status, 'active'),
+        eq(roles.status, 'active'),
+        or(isNull(roleAssignments.expiresAt), gt(roleAssignments.expiresAt, new Date())),
+      ),
+    );
+}
+
+export async function evaluateTenantPermissions(
+  db: DatabaseClient,
+  params: {
+    tenantId: string;
+    userProfileId: string;
+    companyId?: string | null;
+    departmentId?: string | null;
+  },
+): Promise<string[]> {
+  const rows = await db
+    .select({
+      permissionCode: rolePermissions.permissionCode,
+      scopeType: roleAssignments.scopeType,
+      companyId: roleAssignments.companyId,
+      departmentId: roleAssignments.departmentId,
+    })
+    .from(roleAssignments)
+    .innerJoin(
+      roles,
+      and(eq(roles.tenantId, roleAssignments.tenantId), eq(roles.id, roleAssignments.roleId)),
+    )
+    .innerJoin(
+      rolePermissions,
+      and(eq(rolePermissions.tenantId, roles.tenantId), eq(rolePermissions.roleId, roles.id)),
+    )
+    .innerJoin(
+      permissions,
+      and(eq(permissions.code, rolePermissions.permissionCode), eq(permissions.status, 'active')),
+    )
+    .where(
+      and(
+        eq(roleAssignments.tenantId, params.tenantId),
+        eq(roleAssignments.status, 'active'),
+        eq(roles.status, 'active'),
+        or(isNull(roleAssignments.expiresAt), gt(roleAssignments.expiresAt, new Date())),
+        sql`EXISTS (
+          SELECT 1
+          FROM app.tenant_memberships tm
+          WHERE tm.id = ${roleAssignments.tenantMembershipId}
+            AND tm.tenant_id = ${params.tenantId}
+            AND tm.user_profile_id = ${params.userProfileId}
+            AND tm.status = 'active'
+            AND (tm.expires_at IS NULL OR tm.expires_at > now())
+        )`,
+      ),
+    );
+
+  const granted = new Set<string>();
+  for (const row of rows) {
+    if (row.scopeType === 'tenant') {
+      granted.add(row.permissionCode);
+    } else if (row.scopeType === 'company') {
+      if ((!params.companyId && !params.departmentId) || row.companyId === params.companyId) {
+        granted.add(row.permissionCode);
+      }
+    } else if (row.scopeType === 'department') {
+      if (
+        (!params.companyId && !params.departmentId) ||
+        (Boolean(params.departmentId) &&
+          row.departmentId === params.departmentId &&
+          (!params.companyId || row.companyId === params.companyId))
+      ) {
+        granted.add(row.permissionCode);
+      }
+    }
+  }
+
+  return Array.from(granted).sort();
+}
+
+export async function activateUserProfile(
+  db: DatabaseClient,
+  params: {
+    authUserId: string;
+    displayName?: string;
+    firstName?: string;
+    lastName?: string;
+  },
+): Promise<{ id: string; status: string; display_name: string } | null> {
+  const result = await db.execute(sql`
+    SELECT * FROM app.activate_user_profile(
+      ${params.authUserId}::uuid,
+      ${params.displayName ?? null}::text,
+      ${params.firstName ?? null}::text,
+      ${params.lastName ?? null}::text
+    )
+  `);
+  return (
+    (result.rows[0] as { id: string; status: string; display_name: string } | undefined) ?? null
+  );
+}
+
+export async function acceptPendingInvitation(
+  db: DatabaseClient,
+  params: {
+    authUserId: string;
+    emailNormalized: string;
+    displayName?: string;
+    firstName?: string;
+    lastName?: string;
+    invitationId?: string;
+  },
+): Promise<{
+  user_profile_id: string;
+  tenant_id: string;
+  membership_id: string;
+  invitation_id: string;
+} | null> {
+  const result = await db.execute(sql`
+    SELECT * FROM app.accept_pending_invitation(
+      ${params.authUserId}::uuid,
+      ${params.emailNormalized}::text,
+      ${params.displayName ?? null}::text,
+      ${params.firstName ?? null}::text,
+      ${params.lastName ?? null}::text,
+      ${params.invitationId ?? null}::uuid
+    )
+  `);
+  return (
+    (result.rows[0] as
+      | {
+          user_profile_id: string;
+          tenant_id: string;
+          membership_id: string;
+          invitation_id: string;
+        }
+      | undefined) ?? null
+  );
+}
+
+export async function recordUserLogin(db: DatabaseClient, userProfileId: string): Promise<void> {
+  await db.execute(sql`SELECT app.record_user_login(${userProfileId}::uuid)`);
+}
+
+export async function getPlatformBootstrapStatus(
+  db: DatabaseClient,
+): Promise<{ bootstrapCompleted: boolean; tenantCount: number }> {
+  const result = await db.execute(sql`SELECT * FROM app.get_platform_bootstrap_status()`);
+  const row = result.rows[0] as
+    { bootstrap_completed: boolean; tenant_count: string | number } | undefined;
+  return {
+    bootstrapCompleted: Boolean(row?.bootstrap_completed),
+    tenantCount: Number(row?.tenant_count ?? 0),
+  };
+}
+
+export async function recordSecurityAuditEvent(
+  db: DatabaseClient,
+  input: {
+    tenantId?: string | null;
+    actorUserId?: string | null;
+    actorType: 'user' | 'platform_admin' | 'system';
+    eventType: string;
+    targetEntityType: string;
+    targetEntityId?: string | null;
+    outcome: 'success' | 'denied' | 'failure';
+    correlationId?: string | null;
+    metadata?: Record<string, unknown>;
+  },
+): Promise<void> {
+  await db.execute(sql`
+    SELECT audit.record_security_event(
+      ${input.tenantId ?? null}::uuid,
+      ${input.actorUserId ?? null}::uuid,
+      ${input.actorType}::text,
+      ${input.eventType}::text,
+      ${input.targetEntityType}::text,
+      ${input.targetEntityId ?? null}::text,
+      ${input.outcome}::text,
+      ${input.correlationId ?? null}::text,
+      ${JSON.stringify(input.metadata ?? {})}::jsonb
+    )
+  `);
+}

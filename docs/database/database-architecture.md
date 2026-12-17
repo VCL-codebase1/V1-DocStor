@@ -93,6 +93,7 @@ Provisioning template lives at [provision-roles.sql](../../packages/database/sql
 
 - Under approved development exception **ADR-008**, real local development credentials are kept in gitignored root `.env` and `%LOCALAPPDATA%\v1-docstor\supabase-dev.env` (`V1_DOCSTOR_ENV_FILE`), while `.env.example` contains placeholders only. This exception must be reviewed and replaced with managed secret vaults + key/password rotation before staging or production deployment.
 - **Verified Supabase Development Target:** `aws-0-eu-north-1.pooler.supabase.com` (PostgreSQL `17.12`, TLS `on`, Supavisor Transaction Pooler `:6543` for restricted `v1_docstor_app`, Session Pooler `:5432` for `DATABASE_MIGRATION_URL`). Migrations `0000`, `0001`, and `0002` are applied and verified via `31` security/isolation scenarios.
+- **Pending Additive Migration (`0003_auth_identity_bootstrap.sql`):** Authored in PROMPT-004 adding singleton `app.platform_bootstrap_state` (RLS-locked to migration role only) plus narrow `SECURITY DEFINER` helpers (`app.lookup_user_identity`, `app.list_user_workspaces`, `app.activate_user_profile`, `app.accept_pending_invitation`, `app.record_user_login`, `app.get_platform_bootstrap_status`, `audit.record_security_event`) executable exclusively by `v1_docstor_app`. Ready for explicit project owner approval to apply (`pnpm db:migrate`).
 
 ```powershell
 pnpm db:migrate

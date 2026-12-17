@@ -94,8 +94,12 @@ export const apiEnvSchema = z
     DB_POOL_MAX: z.coerce.number().int().min(1).max(50).default(10),
     DB_CONNECT_TIMEOUT_MS: z.coerce.number().int().min(500).max(30000).default(5000),
     SUPABASE_URL: optionalHttpUrlSchema,
+    SUPABASE_JWKS_URL: optionalHttpUrlSchema,
+    SUPABASE_JWT_AUDIENCE: z.string().trim().min(1).default('authenticated'),
     SUPABASE_PUBLISHABLE_KEY: optionalTrimmedString,
     SUPABASE_SECRET_KEY: optionalTrimmedString,
+    AUTH_RATE_LIMIT_TTL_MS: z.coerce.number().int().min(1000).max(300000).default(60000),
+    AUTH_RATE_LIMIT_MAX: z.coerce.number().int().min(5).max(500).default(40),
   })
   .transform((env) => ({
     ...env,

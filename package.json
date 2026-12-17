@@ -25,6 +25,7 @@
     "db:generate": "pnpm --filter @v1-docstor/database db:generate",
     "db:migrate": "pnpm --filter @v1-docstor/database db:migrate",
     "db:seed": "pnpm --filter @v1-docstor/database db:seed",
+    "admin:bootstrap": "pnpm --filter @v1-docstor/database admin:bootstrap",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },

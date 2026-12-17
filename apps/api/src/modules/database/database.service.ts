@@ -4,6 +4,7 @@ import type { DatabaseConnectionStatus } from '@v1-docstor/contracts';
 import {
   createDatabasePool,
   withTenantContext as runWithTenantContext,
+  withTransaction as runWithTransaction,
   type DatabaseClient,
   type DatabasePool,
 } from '@v1-docstor/database';
@@ -65,6 +66,14 @@ export class DatabaseService implements OnModuleDestroy {
     } finally {
       client?.release();
     }
+  }
+
+  async withTransaction<T>(callback: (db: DatabaseClient) => Promise<T>): Promise<T> {
+    if (!this.pool) {
+      throw new Error('Database runtime pool is not configured.');
+    }
+
+    return runWithTransaction(this.pool, callback);
   }
 
   async withTenantContext<T>(

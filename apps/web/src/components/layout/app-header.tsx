@@ -5,10 +5,13 @@ import { useRouter } from 'next/navigation';
 import {
   BellOutlined,
   HomeOutlined,
+  LogoutOutlined,
   MenuFoldOutlined,
   MenuUnfoldOutlined,
   QuestionCircleOutlined,
+  SafetyCertificateOutlined,
   SearchOutlined,
+  SwapOutlined,
 } from '@ant-design/icons';
 import {
   Avatar,
@@ -25,6 +28,7 @@ import {
 } from 'antd';
 import { useState } from 'react';
 import { NAV_GROUP_LABELS, type NavItemWithMeta } from '@/components/layout/navigation';
+import { useAuthSession } from '@/hooks/use-auth-session';
 import { useWorkspaceScope } from '@/hooks/use-sidebar-state';
 import { BRAND_COLORS, UI_COLORS } from '@/theme/brand-theme';
 
@@ -40,7 +44,20 @@ interface AppHeaderProps {
 export function AppHeader({ isDesktop, collapsed, onToggleSidebar, activeItem }: AppHeaderProps) {
   const router = useRouter();
   const { userProfile } = useWorkspaceScope();
+  const { userContext, signOut } = useAuthSession();
   const [quickSearch, setQuickSearch] = useState('');
+
+  const displayName = userContext?.displayName ?? userProfile.displayName;
+  const scopeSubtitle =
+    userContext?.activeWorkspace?.tenantName ??
+    (userContext?.email ? userContext.email : userProfile.accessScopeLabel);
+  const avatarInitials =
+    displayName
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase() ?? '')
+      .join('') || userProfile.initials;
 
   const profileMenuItems: MenuProps['items'] = [
     {
@@ -48,15 +65,38 @@ export function AppHeader({ isDesktop, collapsed, onToggleSidebar, activeItem }:
       disabled: true,
       label: (
         <div className="py-1">
-          <div className="font-semibold text-[#29251F]">{userProfile.displayName}</div>
-          <div className="text-xs text-[#5F5F5F]">{userProfile.accessScopeLabel}</div>
+          <div className="font-semibold text-[#29251F]">{displayName}</div>
+          <div className="text-xs text-[#5F5F5F]">{scopeSubtitle}</div>
         </div>
       ),
     },
     { type: 'divider' },
     {
-      key: 'login',
-      label: <Link href="/login">View Sign-In Page</Link>,
+      key: 'switch-workspace',
+      icon: <SwapOutlined />,
+      label: <Link href="/auth/select-workspace">Switch workspace</Link>,
+    },
+    {
+      key: 'mfa-setup',
+      icon: <SafetyCertificateOutlined />,
+      label: <Link href="/auth/mfa/enrol">Security &amp; MFA</Link>,
+    },
+    ...(userContext?.platformAssignment?.platformRole === 'platform_super_admin'
+      ? [
+          {
+            key: 'platform-console',
+            icon: <SafetyCertificateOutlined />,
+            label: <Link href="/platform">Platform Console</Link>,
+          },
+        ]
+      : []),
+    { type: 'divider' },
+    {
+      key: 'sign-out',
+      icon: <LogoutOutlined />,
+      danger: true,
+      label: 'Sign out',
+      onClick: () => void signOut(),
     },
   ];
 
@@ -184,7 +224,7 @@ export function AppHeader({ isDesktop, collapsed, onToggleSidebar, activeItem }:
                 fontSize: 12,
               }}
             >
-              {userProfile.initials}
+              {avatarInitials}
             </Avatar>
           </Button>
         </Dropdown>
