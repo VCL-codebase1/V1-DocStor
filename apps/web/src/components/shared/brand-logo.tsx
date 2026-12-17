@@ -13,9 +13,9 @@ export function BrandLogo({ variant = 'sidebar' }: BrandLogoProps) {
         <Image
           src="/brand/docstor-logo.png"
           alt="Docstor"
-          width={48}
-          height={32}
-          className="h-8 w-auto scale-125 object-contain"
+          width={64}
+          height={43}
+          className="h-10 w-auto max-w-none shrink-0 object-contain"
           priority
         />
       </div>
@@ -24,27 +24,27 @@ export function BrandLogo({ variant = 'sidebar' }: BrandLogoProps) {
 
   if (variant === 'auth') {
     return (
-      <div className="inline-flex h-14 items-center justify-center overflow-hidden">
+      <div className="inline-flex h-16 items-center justify-center overflow-hidden">
         <Image
           src="/brand/docstor-logo.png"
           alt="Docstor"
-          width={210}
-          height={140}
-          className="h-24 w-auto object-contain"
+          width={260}
+          height={173}
+          className="h-32 w-auto max-w-none shrink-0 object-contain"
           priority
         />
       </div>
-    );
+    )
   }
 
   return (
-    <div className="flex h-10 items-center justify-center overflow-hidden rounded-xl bg-white px-3 shadow-sm">
+    <div className="flex h-12 items-center justify-center overflow-hidden rounded-xl bg-white px-2.5 shadow-sm">
       <Image
         src="/brand/docstor-logo.png"
         alt="Docstor"
-        width={180}
-        height={120}
-        className="h-18 w-auto object-contain"
+        width={240}
+        height={160}
+        className="h-28 w-auto max-w-none shrink-0 object-contain"
         priority
       />
     </div>
