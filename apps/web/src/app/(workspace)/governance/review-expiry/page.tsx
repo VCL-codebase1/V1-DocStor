@@ -5,7 +5,7 @@ export default function ReviewExpiryPage() {
     <ModulePlaceholder
       title="Review & Expiry"
       description="Periodic document review schedules, overdue alerts and validity governance."
-      plannedPhase="Planned for Post-Prototype Governance"
+      plannedPhase="Automated review reminders and expiry alerts will be enabled in an upcoming release."
     />
   );
 }

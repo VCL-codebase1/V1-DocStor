@@ -74,11 +74,19 @@ test.describe('V1-DocStor PROMPT-002A UI/UX Refinement Suite', () => {
     await page.evaluate(() => window.scrollTo(0, 0));
     await capture(page, '01-dashboard-expanded.png');
 
-    // 2. Dashboard — collapsed sidebar (zero vertical scroll)
+    // Verify no internal engineering terminology leaks into user-facing screens
+    await expect(page.getByText(/PROMPT-\d+/i)).toHaveCount(0);
+
+    // 2. Dashboard — collapsed sidebar (zero vertical scroll + symbol-only logo)
     const toggleBtn = page.getByTestId('sidebar-toggle');
     await toggleBtn.click();
     await expect(sider).toHaveClass(/ant-layout-sider-collapsed/);
     expect(await navScroll.evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(true);
+    const collapsedLogo = sider.getByAltText('Docstor');
+    await expect(collapsedLogo).toHaveAttribute('src', /docstor-symbol/);
+    await expect
+      .poll(() => collapsedLogo.evaluate((el) => (el as HTMLImageElement).naturalWidth))
+      .toBeGreaterThan(0);
 
     // Check zero vertical scroll at 1366x768 laptop height too
     await page.setViewportSize({ width: 1366, height: 768 });
@@ -103,7 +111,10 @@ test.describe('V1-DocStor PROMPT-002A UI/UX Refinement Suite', () => {
     // 4. Document Library — populated
     await page.goto('/documents', { waitUntil: 'networkidle' });
     await expect(page.getByRole('heading', { name: 'Document Library' })).toBeVisible();
+    await expect(page.getByText(/PROMPT-\d+/i)).toHaveCount(0);
     await expect(page.getByText('Recent folders')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'All documents' })).toBeVisible();
+    await expect(page.getByText('All files')).toHaveCount(0);
     for (const col of [
       'Document name',
       'Company',
@@ -116,7 +127,36 @@ test.describe('V1-DocStor PROMPT-002A UI/UX Refinement Suite', () => {
     ]) {
       await expect(page.getByRole('columnheader', { name: col })).toBeVisible();
     }
+    const firstRowHeight = await page
+      .locator('tbody tr[data-row-key]')
+      .first()
+      .evaluate((el) => el.getBoundingClientRect().height);
+    expect(firstRowHeight).toBeLessThanOrEqual(60);
     await capture(page, '04-document-library-populated.png');
+
+    // Verify nested folder navigation and breadcrumbs
+    await page.getByRole('button', { name: /Corporate Policies/i }).click();
+    const folderBreadcrumb = page.getByLabel('Folder navigation breadcrumb');
+    await expect(folderBreadcrumb.getByRole('button', { name: 'All documents' })).toBeVisible();
+    await expect(folderBreadcrumb.getByText('Corporate Policies')).toBeVisible();
+    await expect(page.getByRole('button', { name: /Information Security/i })).toBeVisible();
+    await expect(page.getByText('MHL-POL-0001')).toBeVisible();
+    await expect(page.getByText('CLL-ADM-0002')).toBeVisible();
+
+    await page.getByRole('button', { name: /Information Security/i }).click();
+    await expect(
+      folderBreadcrumb.getByRole('button', { name: 'Corporate Policies' }),
+    ).toBeVisible();
+    await expect(folderBreadcrumb.getByText('Information Security')).toBeVisible();
+    await expect(page.getByText('NSA-SEC-0005')).toBeVisible();
+    await expect(page.getByText('MHL-POL-0018')).toBeVisible();
+
+    await folderBreadcrumb.getByRole('button', { name: 'Corporate Policies' }).click();
+    await expect(page.getByRole('button', { name: /Information Security/i })).toBeVisible();
+
+    await folderBreadcrumb.getByRole('button', { name: 'All documents' }).click();
+    await expect(page.getByText('Recent folders')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'All documents' })).toBeVisible();
 
     // Switch to Grid view and back to List view
     await page.getByLabel('Grid view').click();
@@ -129,7 +169,7 @@ test.describe('V1-DocStor PROMPT-002A UI/UX Refinement Suite', () => {
     await rowCheckboxes.nth(1).click();
     const bulkBar = page.getByTestId('bulk-action-bar');
     await expect(bulkBar).toBeVisible();
-    await expect(bulkBar.getByText('2 files selected')).toBeVisible();
+    await expect(bulkBar.getByText('2 documents selected')).toBeVisible();
     await capture(page, '05-document-library-selected.png');
     await bulkBar.getByRole('button', { name: 'Clear selection' }).click();
     await expect(bulkBar).toHaveCount(0);
@@ -142,12 +182,17 @@ test.describe('V1-DocStor PROMPT-002A UI/UX Refinement Suite', () => {
     await page.getByRole('button', { name: 'Reset Library View' }).click();
     await expect(page.getByText('MHL-POL-0001')).toBeVisible();
 
-    // Check unavailable route handling
+    // Check unavailable route handling without internal terminology
+    await page.goto('/organisation', { waitUntil: 'networkidle' });
+    await expect(page.getByText('Organisation is not yet enabled')).toBeVisible();
+    await expect(page.getByText(/PROMPT-\d+/i)).toHaveCount(0);
+
     await page.goto('/documents/register', { waitUntil: 'networkidle' });
     await expect(page.getByText('Register Document is not yet enabled')).toBeVisible();
 
     // 7. Sign-in — desktop (1440px)
     await page.goto('/login', { waitUntil: 'networkidle' });
+    await expect(page.getByText(/PROMPT-\d+/i)).toHaveCount(0);
     await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
     await expect(page.getByText('Powered by VethanCon Technologies Limited')).toBeVisible();
     await expect(page.getByText('Store. Control. Secure.')).toBeVisible();

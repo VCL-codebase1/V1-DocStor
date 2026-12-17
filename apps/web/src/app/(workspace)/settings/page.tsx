@@ -5,7 +5,7 @@ export default function SettingsPage() {
     <ModulePlaceholder
       title="Settings"
       description="Workspace configuration, numbering rules and tenant security preferences."
-      plannedPhase="Planned for Prototype Configuration Module"
+      plannedPhase="Workspace configuration and security policies will be enabled shortly."
     />
   );
 }

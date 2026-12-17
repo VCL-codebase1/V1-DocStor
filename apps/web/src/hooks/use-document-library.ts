@@ -118,6 +118,7 @@ export function useDocumentLibrary() {
     viewMode,
     setViewMode,
     activeFolderId,
+    activeFolder: breadcrumbs[breadcrumbs.length - 1] ?? null,
     breadcrumbs,
     visibleFolders,
     enterFolder: (folderId: string | null) => {

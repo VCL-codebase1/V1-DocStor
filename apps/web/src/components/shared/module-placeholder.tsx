@@ -15,7 +15,7 @@ interface ModulePlaceholderProps {
 export function ModulePlaceholder({
   title,
   description,
-  plannedPhase = 'Scheduled for an upcoming implementation phase.',
+  plannedPhase = 'This module will become available once enabled for your workspace.',
 }: ModulePlaceholderProps) {
   return (
     <div>

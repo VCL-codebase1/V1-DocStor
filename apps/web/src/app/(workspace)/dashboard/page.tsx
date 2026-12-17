@@ -37,12 +37,12 @@ export default function DashboardPage() {
         description={`Workspace overview for ${data.workspaceName} · ${data.companyScopeLabel}`}
         actions={
           <>
-            <Tooltip title="Report export will be enabled once governance reporting services are connected.">
+            <Tooltip title="Report export is not yet enabled in preview mode.">
               <Button icon={<DownloadOutlined />} disabled={!data.capabilities.canExportReport}>
                 Export report
               </Button>
             </Tooltip>
-            <Tooltip title="Document creation will be enabled once storage & RBAC APIs are provisioned.">
+            <Tooltip title="Document creation is not yet enabled in preview mode.">
               <Button
                 type="primary"
                 icon={<PlusOutlined />}
@@ -55,7 +55,7 @@ export default function DashboardPage() {
         }
       />
 
-      <DemoBanner context="Master Tenant Dashboard metrics, company counts and activity entries reflect synthetic demonstration fixtures." />
+      <DemoBanner context="Showing demonstration data. Workspace metrics, company counts and recent activity reflect sample records." />
 
       {viewState === 'loading' ? (
         <LoadingState rows={6} />

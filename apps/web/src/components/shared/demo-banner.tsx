@@ -9,7 +9,7 @@ interface DemoBannerProps {
 }
 
 export function DemoBanner({
-  context = 'Synthetic demonstration fixtures shown while database and auth integrations are pending.',
+  context = 'Showing demonstration data while workspace services are being connected.',
 }: DemoBannerProps) {
   return (
     <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-[#E8E4DD] bg-[#FCF9F2] px-3.5 py-2 text-xs text-[#5F5F5F]">

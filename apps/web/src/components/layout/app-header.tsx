@@ -117,9 +117,9 @@ export function AppHeader({ isDesktop, collapsed, onToggleSidebar, activeItem }:
             value={quickSearch}
             onChange={(e) => setQuickSearch(e.target.value)}
             onPressEnter={() => router.push('/documents')}
-            placeholder="Search files, folders, references..."
+            placeholder="Search documents, folders, references..."
             aria-label="Global document search"
-            prefix={<SearchOutlined className="text-[#8A8175]" />}
+            prefix={<SearchOutlined className="text-[#5C564E]" />}
             suffix={
               <span className="rounded border border-[#E8E4DD] bg-[#F8F7F4] px-1.5 text-[10px] text-[#5F5F5F]">
                 ⌘K
@@ -146,8 +146,8 @@ export function AppHeader({ isDesktop, collapsed, onToggleSidebar, activeItem }:
           title="Help & Documentation"
           content={
             <div className="max-w-xs text-xs text-[#5F5F5F]">
-              Interactive support portal is not yet connected. Refer to repository architecture docs
-              or contact your workspace administrator.
+              Interactive support is not yet connected. Contact your organisation administrator for
+              workspace assistance.
             </div>
           }
           trigger="click"

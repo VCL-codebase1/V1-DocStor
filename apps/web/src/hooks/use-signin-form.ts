@@ -18,7 +18,7 @@ export function useSignInForm() {
     await new Promise((resolve) => setTimeout(resolve, 250));
     setSubmitting(false);
     setAuthNotice(
-      'Authentication service is not yet connected. Supabase Auth integration is scheduled for PROMPT-003.',
+      'Sign-in is currently unavailable in preview mode. Please contact your organisation administrator once workspace authentication is enabled.',
     );
   };
 

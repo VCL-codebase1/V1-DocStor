@@ -5,7 +5,7 @@ export default function OrganisationPage() {
     <ModulePlaceholder
       title="Organisation"
       description="Multi-tenant company, subsidiary and department directory management."
-      plannedPhase="Planned for Prototype Multi-Tenancy Module"
+      plannedPhase="Company and department directory management will be enabled shortly."
     />
   );
 }

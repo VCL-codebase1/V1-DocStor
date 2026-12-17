@@ -135,7 +135,7 @@ export function SidebarPanel({ collapsed, activeKey, onNavigate }: SidebarPanelP
               strokeColor={BRAND_COLORS.sunsetYellow}
               railColor="rgba(255,255,255,0.2)"
             />
-            <div className="mt-0.5 text-[10.5px] text-white/70">
+            <div className="mt-0.5 text-[10.5px] text-white/85">
               {storage.usedGb} GB of {storage.quotaGb} GB used
             </div>
           </div>
@@ -170,11 +170,11 @@ export function SidebarPanel({ collapsed, activeKey, onNavigate }: SidebarPanelP
                   <div className="truncate text-[12.5px] font-semibold leading-tight text-white">
                     {userProfile.displayName}
                   </div>
-                  <div className="mt-0.5 truncate text-[10.5px] leading-tight text-white/70">
+                  <div className="mt-0.5 truncate text-[10.5px] leading-tight text-white/85">
                     {userProfile.accessScopeLabel}
                   </div>
                 </div>
-                <MoreOutlined className="text-white/70" />
+                <MoreOutlined className="text-white/85" />
               </>
             ) : null}
           </Link>

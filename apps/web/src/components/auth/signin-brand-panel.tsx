@@ -22,7 +22,7 @@ export function SignInBrandPanel() {
             <div className="text-[20px] font-semibold leading-tight tracking-[-0.015em] text-[#1F1C18]">
               {SIGNIN_PREVIEW_DATA.title}
             </div>
-            <div className="mt-1 text-[14px] font-normal text-[#7D756A]">
+            <div className="mt-1 text-[14px] font-normal text-[#5C564E]">
               {SIGNIN_PREVIEW_DATA.subtitle}
             </div>
           </div>
@@ -40,7 +40,7 @@ export function SignInBrandPanel() {
               <div className="mt-3.5 truncate text-[16px] font-semibold leading-snug text-[#1F1C18]">
                 {folder.name}
               </div>
-              <div className="mt-0.5 truncate text-[13px] font-normal text-[#7D756A]">
+              <div className="mt-0.5 truncate text-[13px] font-normal text-[#5C564E]">
                 {folder.countLabel}
               </div>
             </div>
@@ -55,7 +55,7 @@ export function SignInBrandPanel() {
             <div className="truncate text-[17px] font-semibold leading-snug text-[#1F1C18]">
               {SIGNIN_PREVIEW_DATA.sampleFileName}
             </div>
-            <div className="mt-0.5 text-[13px] font-normal text-[#7D756A]">
+            <div className="mt-0.5 text-[13px] font-normal text-[#5C564E]">
               {SIGNIN_PREVIEW_DATA.sampleMeta}
             </div>
           </div>
@@ -69,7 +69,7 @@ export function SignInBrandPanel() {
         <p className="mt-5 mb-0 text-[15px] leading-relaxed text-[#E9DFC9]">
           Every file, approval and version in one trusted workspace.
         </p>
-        <p className="mt-4 mb-0 text-[12px] text-[#C8B288]">{SIGNIN_PREVIEW_DATA.attribution}</p>
+        <p className="mt-4 mb-0 text-[12px] text-[#E2D3B5]">{SIGNIN_PREVIEW_DATA.attribution}</p>
       </div>
     </aside>
   );

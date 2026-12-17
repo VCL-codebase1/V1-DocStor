@@ -17,13 +17,15 @@ const COLUMNS: TableProps<LibraryDocument>['columns'] = [
     title: 'Document name',
     dataIndex: 'title',
     key: 'title',
-    width: 225,
+    width: 245,
     render: (_: string, doc) => (
-      <div className="flex items-center gap-2.5">
-        <FileTypeBadge kind={doc.fileKind} size={30} />
+      <div className="flex items-center gap-2">
+        <FileTypeBadge kind={doc.fileKind} size={26} />
         <div className="min-w-0">
-          <div className="truncate font-semibold text-[#29251F]">{doc.fileName}</div>
-          <div className="text-xs text-[#5F5F5F]">{doc.reference}</div>
+          <div className="truncate text-[13px] font-semibold leading-snug text-[#29251F]">
+            {doc.fileName}
+          </div>
+          <div className="text-[11.5px] leading-tight text-[#5C564E]">{doc.reference}</div>
         </div>
       </div>
     ),
@@ -32,47 +34,51 @@ const COLUMNS: TableProps<LibraryDocument>['columns'] = [
     title: 'Company',
     dataIndex: 'companyName',
     key: 'companyName',
-    width: 118,
+    width: 148,
+    ellipsis: true,
   },
   {
     title: 'Owner',
     dataIndex: 'ownerName',
     key: 'ownerName',
-    width: 115,
+    width: 148,
+    ellipsis: true,
   },
   {
     title: 'Revision',
     dataIndex: 'revision',
     key: 'revision',
-    width: 72,
+    width: 76,
+    render: (revision: string) => <span className="whitespace-nowrap">{revision}</span>,
   },
   {
     title: 'Status',
     dataIndex: 'status',
     key: 'status',
-    width: 140,
+    width: 136,
     render: (status: LibraryDocument['status']) => <StatusBadge status={status} />,
   },
   {
     title: 'Classification',
     dataIndex: 'classification',
     key: 'classification',
-    width: 108,
+    width: 114,
     render: (level: LibraryDocument['classification']) => <ClassificationBadge level={level} />,
   },
   {
     title: 'Last modified',
     dataIndex: 'lastModifiedLabel',
     key: 'lastModifiedLabel',
-    width: 96,
+    width: 106,
+    render: (label: string) => <span className="whitespace-nowrap">{label}</span>,
   },
   {
     title: 'Actions',
     key: 'actions',
-    width: 96,
+    width: 92,
     render: (_: unknown, doc) => (
       <Space size={2}>
-        <Tooltip title="Sharing requires backend RBAC (PROMPT-004)">
+        <Tooltip title="Document sharing is not yet enabled">
           <Button
             type="text"
             size="small"
@@ -81,7 +87,7 @@ const COLUMNS: TableProps<LibraryDocument>['columns'] = [
             icon={<ShareAltOutlined />}
           />
         </Tooltip>
-        <Tooltip title="Download requires signed storage URLs (PROMPT-004)">
+        <Tooltip title="Secure document downloads are not yet enabled">
           <Button
             type="text"
             size="small"
@@ -127,6 +133,7 @@ export function DocumentTable({ documents, selectedIds, onSelectionChange }: Doc
   return (
     <Card styles={{ body: { padding: 0 } }}>
       <Table<LibraryDocument>
+        size="small"
         rowKey="id"
         columns={COLUMNS}
         dataSource={documents}
@@ -134,8 +141,8 @@ export function DocumentTable({ documents, selectedIds, onSelectionChange }: Doc
           selectedRowKeys: selectedIds,
           onChange: (keys) => onSelectionChange(keys.map(String)),
         }}
-        pagination={{ pageSize: 6, showSizeChanger: false }}
-        scroll={{ x: 980 }}
+        pagination={{ pageSize: 8, showSizeChanger: false }}
+        scroll={{ x: 1065 }}
       />
     </Card>
   );

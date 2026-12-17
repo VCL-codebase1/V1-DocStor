@@ -5,7 +5,7 @@ export default function AdministrationPage() {
     <ModulePlaceholder
       title="Users & Roles"
       description="Tenant memberships, role assignments and default-deny RBAC policies."
-      plannedPhase="Planned for Prototype Auth & RBAC Module"
+      plannedPhase="User invitations and role management will be enabled shortly."
     />
   );
 }

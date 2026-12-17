@@ -56,7 +56,7 @@ export const NAV_ITEMS: NavItemWithMeta[] = [
     requiredPermission: 'document:create',
     icon: <FileAddOutlined />,
     description: 'Controlled document registration and formal numbering.',
-    plannedPhase: 'Scheduled for Prototype Document Control Phase.',
+    plannedPhase: 'Controlled numbering and registration are coming soon.',
   },
   {
     key: '/tasks',
@@ -67,7 +67,7 @@ export const NAV_ITEMS: NavItemWithMeta[] = [
     requiredPermission: 'task:read',
     icon: <CheckSquareOutlined />,
     description: 'Assigned document reviews, approvals and acknowledgements.',
-    plannedPhase: 'Scheduled for Workflow Integration Phase.',
+    plannedPhase: 'Task approvals and review queues are coming soon.',
   },
   {
     key: '/favourites',
@@ -77,7 +77,7 @@ export const NAV_ITEMS: NavItemWithMeta[] = [
     implemented: false,
     icon: <StarOutlined />,
     description: 'Pinned controlled documents for quick reference.',
-    plannedPhase: 'Scheduled for Post-Prototype Enhancements.',
+    plannedPhase: 'Personal document pinning is coming soon.',
   },
   {
     key: '/governance/review-expiry',
@@ -88,7 +88,7 @@ export const NAV_ITEMS: NavItemWithMeta[] = [
     requiredPermission: 'governance:review',
     icon: <ClockCircleOutlined />,
     description: 'Periodic document review schedules and expiry tracking.',
-    plannedPhase: 'Scheduled for Governance Automation Phase.',
+    plannedPhase: 'Automated review and expiry schedules are coming soon.',
   },
   {
     key: '/governance/records',
@@ -99,7 +99,7 @@ export const NAV_ITEMS: NavItemWithMeta[] = [
     requiredPermission: 'record:manage',
     icon: <HddOutlined />,
     description: 'Retention policies, archival records and legal holds.',
-    plannedPhase: 'Scheduled for Governance Automation Phase.',
+    plannedPhase: 'Retention policies and legal hold workflows are coming soon.',
   },
   {
     key: '/governance/audit',
@@ -110,7 +110,7 @@ export const NAV_ITEMS: NavItemWithMeta[] = [
     requiredPermission: 'audit:read',
     icon: <AuditOutlined />,
     description: 'Immutable audit log across tenant, company and document events.',
-    plannedPhase: 'Scheduled for Prototype Audit Foundation.',
+    plannedPhase: 'Audit trail logging and compliance exports are coming soon.',
   },
   {
     key: '/governance/reports',
@@ -121,7 +121,7 @@ export const NAV_ITEMS: NavItemWithMeta[] = [
     requiredPermission: 'report:read',
     icon: <BarChartOutlined />,
     description: 'Controlled document register and compliance reports.',
-    plannedPhase: 'Scheduled for Governance Reporting Phase.',
+    plannedPhase: 'Governance compliance reports are coming soon.',
   },
   {
     key: '/organisation',
@@ -132,7 +132,7 @@ export const NAV_ITEMS: NavItemWithMeta[] = [
     requiredPermission: 'organisation:manage',
     icon: <ApartmentOutlined />,
     description: 'Operating companies and department structures.',
-    plannedPhase: 'Scheduled for PROMPT-003 Multi-Tenancy Foundation.',
+    plannedPhase: 'Company and department directory management is coming soon.',
   },
   {
     key: '/administration',
@@ -143,7 +143,7 @@ export const NAV_ITEMS: NavItemWithMeta[] = [
     requiredPermission: 'rbac:manage',
     icon: <TeamOutlined />,
     description: 'Workspace memberships and permission-based role assignments.',
-    plannedPhase: 'Scheduled for PROMPT-003 Auth & RBAC Foundation.',
+    plannedPhase: 'Workspace memberships and role permissions are coming soon.',
   },
   {
     key: '/settings',
@@ -154,7 +154,7 @@ export const NAV_ITEMS: NavItemWithMeta[] = [
     requiredPermission: 'tenant:configure',
     icon: <SettingOutlined />,
     description: 'Workspace configuration, numbering rules and security policies.',
-    plannedPhase: 'Scheduled for Tenant Configuration Phase.',
+    plannedPhase: 'Workspace settings and security preferences are coming soon.',
   },
 ];
 

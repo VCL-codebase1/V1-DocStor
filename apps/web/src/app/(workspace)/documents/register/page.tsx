@@ -5,7 +5,7 @@ export default function RegisterDocumentPage() {
     <ModulePlaceholder
       title="Register Document"
       description="Controlled document registration, formal numbering and initial metadata capture."
-      plannedPhase="Scheduled for Prototype Document Control Phase."
+      plannedPhase="Controlled numbering and document registration will be enabled shortly."
     />
   );
 }

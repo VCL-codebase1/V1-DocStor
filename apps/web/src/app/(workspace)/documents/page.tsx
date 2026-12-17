@@ -22,12 +22,12 @@ export default function DocumentLibraryPage() {
         description="Browse, control and organise controlled documents across authorised companies."
         actions={
           <>
-            <Tooltip title="Folder management requires backend provisioning (PROMPT-004).">
+            <Tooltip title="Folder creation is not yet enabled in preview mode.">
               <Button icon={<FolderAddOutlined />} disabled={!lib.capabilities.canManageFolders}>
                 New folder
               </Button>
             </Tooltip>
-            <Tooltip title="Document upload requires private object storage & RBAC (PROMPT-004).">
+            <Tooltip title="Document upload is not yet enabled in preview mode.">
               <Button
                 type="primary"
                 icon={<UploadOutlined />}
@@ -40,7 +40,7 @@ export default function DocumentLibraryPage() {
         }
       />
 
-      <DemoBanner context="Preliminary client-side filtering over synthetic fixtures. Production search, signed downloads and folder mutations connect in PROMPT-004." />
+      <DemoBanner context="Showing demonstration documents. Filtering runs locally on sample data; live search, secure downloads and folder management are not yet enabled." />
 
       {lib.viewState === 'loading' ? (
         <LoadingState rows={7} />
@@ -58,6 +58,8 @@ export default function DocumentLibraryPage() {
           ) : null}
 
           <DocumentFilterBar
+            headingLabel={lib.activeFolder ? lib.activeFolder.name : 'All documents'}
+            displayedCount={lib.documents.length}
             totalCount={lib.totalLibraryCount}
             filters={lib.filters}
             hasActiveFilters={lib.hasActiveFilters}

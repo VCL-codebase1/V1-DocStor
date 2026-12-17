@@ -11,6 +11,8 @@ import { Button, Input, Popover, Segmented, Select, Tag } from 'antd';
 import type { DocumentLibraryFilters } from '@/types/presentation';
 
 interface DocumentFilterBarProps {
+  headingLabel?: string;
+  displayedCount?: number;
   totalCount: number;
   filters: DocumentLibraryFilters;
   hasActiveFilters: boolean;
@@ -29,6 +31,8 @@ interface DocumentFilterBarProps {
 }
 
 export function DocumentFilterBar({
+  headingLabel = 'All documents',
+  displayedCount,
   totalCount,
   filters,
   hasActiveFilters,
@@ -88,8 +92,10 @@ export function DocumentFilterBar({
   return (
     <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
       <div className="flex items-center gap-2">
-        <h2 className="m-0 text-base font-semibold text-[#29251F]">All files</h2>
-        <Tag style={{ marginInlineEnd: 0, fontWeight: 600 }}>{totalCount.toLocaleString()}</Tag>
+        <h2 className="m-0 text-base font-semibold text-[#29251F]">{headingLabel}</h2>
+        <Tag style={{ marginInlineEnd: 0, fontWeight: 600 }}>
+          {(displayedCount ?? totalCount).toLocaleString()}
+        </Tag>
       </div>
 
       <div className="flex w-full flex-wrap items-center gap-2 lg:w-auto lg:justify-end">
@@ -97,7 +103,7 @@ export function DocumentFilterBar({
           allowClear
           aria-label="Search documents"
           placeholder="Search this library"
-          prefix={<SearchOutlined className="text-[#8A8175]" />}
+          prefix={<SearchOutlined className="text-[#5C564E]" />}
           value={filters.query}
           onChange={(e) => onFilterChange('query', e.target.value)}
           className="w-full sm:w-52"

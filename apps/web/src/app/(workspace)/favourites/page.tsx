@@ -5,7 +5,7 @@ export default function FavouritesPage() {
     <ModulePlaceholder
       title="Favourites"
       description="User-pinned controlled documents for quick daily reference."
-      plannedPhase="Planned for Post-Prototype Workflows"
+      plannedPhase="Personal document pinning will be enabled in an upcoming release."
     />
   );
 }

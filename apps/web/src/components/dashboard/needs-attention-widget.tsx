@@ -109,7 +109,7 @@ export function NeedsAttentionWidget({ items }: NeedsAttentionWidgetProps) {
                   >
                     {item.badgeLabel}
                   </Tag>
-                  <RightOutlined className="text-xs text-[#8A8175]" />
+                  <RightOutlined className="text-xs text-[#5C564E]" />
                 </div>
               </Link>
             );

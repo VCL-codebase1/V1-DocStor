@@ -58,6 +58,13 @@ button:focus-visible,
   outline: none !important;
 }
 
+.ant-input::placeholder,
+.ant-input-affix-wrapper input::placeholder,
+.ant-select-selection-placeholder {
+  color: #635d55;
+  opacity: 1;
+}
+
 /* Warm brown sidebar menu styling */
 .v1-sidebar-menu.ant-menu {
   background: transparent;
@@ -65,7 +72,7 @@ button:focus-visible,
 }
 
 .v1-sidebar-menu .ant-menu-item-group-title {
-  color: rgba(255, 255, 255, 0.56);
+  color: rgba(255, 255, 255, 0.78);
   font-size: 10px;
   font-weight: 600;
   letter-spacing: 0.08em;

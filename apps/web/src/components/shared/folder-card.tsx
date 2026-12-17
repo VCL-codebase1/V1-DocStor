@@ -24,7 +24,7 @@ export function FolderCard({ folder, onOpen }: FolderCardProps) {
         {folder.name}
       </div>
       <div className="mt-0.5 text-xs text-[#5F5F5F]">
-        {folder.fileCount} {folder.fileCount === 1 ? 'file' : 'files'} · {folder.sizeLabel}
+        {folder.fileCount} {folder.fileCount === 1 ? 'document' : 'documents'} · {folder.sizeLabel}
       </div>
     </button>
   );
@@ -37,11 +37,7 @@ interface CreateFolderCardProps {
 export function CreateFolderCard({ enabled }: CreateFolderCardProps) {
   return (
     <Tooltip
-      title={
-        enabled
-          ? 'Create folder'
-          : 'Folder management requires backend storage provisioning (PROMPT-004).'
-      }
+      title={enabled ? 'Create folder' : 'Folder creation is not yet enabled in preview mode.'}
     >
       <button
         type="button"

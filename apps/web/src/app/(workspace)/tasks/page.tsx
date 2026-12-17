@@ -5,7 +5,7 @@ export default function TasksPage() {
     <ModulePlaceholder
       title="My Tasks"
       description="Assigned document reviews, formal acknowledgements and approval tasks."
-      plannedPhase="Planned for Post-Prototype Workflows"
+      plannedPhase="Assigned approval and review queues will be enabled in an upcoming release."
     />
   );
 }

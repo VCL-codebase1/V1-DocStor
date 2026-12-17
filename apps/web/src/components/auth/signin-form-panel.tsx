@@ -21,8 +21,8 @@ export function SignInFormPanel() {
           title="Sign-in Support"
           content={
             <div className="max-w-xs text-xs text-[#5F5F5F]">
-              Access is provisioned by your organisation administrator. Self-service password reset
-              and Supabase Auth activate in PROMPT-003.
+              Access is provisioned by your organisation administrator. Self-service password
+              recovery and workspace sign-in are not yet enabled.
             </div>
           }
           trigger="click"
@@ -44,7 +44,7 @@ export function SignInFormPanel() {
           <h2 className="mt-3 mb-1.5 text-[30px] font-bold leading-tight tracking-[-0.02em] text-[#1A1816]">
             Welcome back
           </h2>
-          <p className="m-0 text-[14px] font-normal text-[#6B6660]">
+          <p className="m-0 text-[14px] font-normal text-[#57534E]">
             Sign in to your Docstor workspace.
           </p>
         </div>
@@ -87,7 +87,7 @@ export function SignInFormPanel() {
               title="Password recovery"
               content={
                 <div className="max-w-xs text-xs text-[#5F5F5F]">
-                  Password reset emails will connect with Supabase Auth soon. Contact your
+                  Self-service password recovery is not yet enabled. Contact your organisation
                   administrator for account assistance.
                 </div>
               }
@@ -149,14 +149,14 @@ export function SignInFormPanel() {
               </button>
             </Popover>
           </div>
-          <div className="flex items-center justify-center gap-1.5 text-[12px] text-[#7D756A]">
+          <div className="flex items-center justify-center gap-1.5 text-[12px] text-[#5C564E]">
             <LockOutlined />
             <span>Your organisation manages access and security.</span>
           </div>
         </div>
       </div>
 
-      <footer className="flex items-center justify-between text-[12px] text-[#8A8175]">
+      <footer className="flex items-center justify-between text-[12px] text-[#5C564E]">
         <span>© 2026 V1-DocStor</span>
         <span>Store. Control. Secure.</span>
       </footer>

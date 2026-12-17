@@ -9,13 +9,13 @@ interface BrandLogoProps {
 export function BrandLogo({ variant = 'sidebar' }: BrandLogoProps) {
   if (variant === 'compact') {
     return (
-      <div className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-xl bg-white shadow-sm">
+      <div className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-xl bg-white p-1 shadow-sm">
         <Image
-          src="/brand/docstor-logo.png"
+          src="/brand/docstor-symbol.png"
           alt="Docstor"
-          width={64}
-          height={43}
-          className="h-10 w-auto max-w-none shrink-0 object-contain"
+          width={32}
+          height={32}
+          className="h-8 w-8 object-contain"
           priority
         />
       </div>
@@ -34,7 +34,7 @@ export function BrandLogo({ variant = 'sidebar' }: BrandLogoProps) {
           priority
         />
       </div>
-    )
+    );
   }
 
   return (

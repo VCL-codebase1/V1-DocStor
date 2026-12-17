@@ -1,7 +1,7 @@
 'use client';
 
 import { HomeOutlined, RightOutlined } from '@ant-design/icons';
-import { Breadcrumb, Button } from 'antd';
+import { Breadcrumb } from 'antd';
 import { CreateFolderCard, FolderCard } from '@/components/shared/folder-card';
 import type { LibraryFolder } from '@/types/presentation';
 
@@ -18,6 +18,8 @@ export function FolderStrip({
   canManageFolders,
   onEnterFolder,
 }: FolderStripProps) {
+  const showFolderCards = breadcrumbs.length === 0 || folders.length > 0 || canManageFolders;
+
   return (
     <section aria-label="Folders" className="mb-6">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -32,17 +34,17 @@ export function FolderStrip({
 
         {breadcrumbs.length > 0 ? (
           <Breadcrumb
+            aria-label="Folder navigation breadcrumb"
             items={[
               {
                 title: (
-                  <Button
-                    type="link"
-                    size="small"
+                  <button
+                    type="button"
                     onClick={() => onEnterFolder(null)}
-                    className="px-0"
+                    className="inline-flex cursor-pointer items-center gap-1 border-0 bg-transparent p-0 text-sm font-medium text-[#764E01] hover:underline"
                   >
-                    <HomeOutlined /> Root
-                  </Button>
+                    <HomeOutlined /> All documents
+                  </button>
                 ),
               },
               ...breadcrumbs.map((folder, index) => ({
@@ -50,14 +52,13 @@ export function FolderStrip({
                   index === breadcrumbs.length - 1 ? (
                     <span className="font-medium text-[#29251F]">{folder.name}</span>
                   ) : (
-                    <Button
-                      type="link"
-                      size="small"
+                    <button
+                      type="button"
                       onClick={() => onEnterFolder(folder.id)}
-                      className="px-0"
+                      className="inline-flex cursor-pointer items-center gap-1 border-0 bg-transparent p-0 text-sm font-medium text-[#764E01] hover:underline"
                     >
                       {folder.name}
-                    </Button>
+                    </button>
                   ),
               })),
             ]}
@@ -69,12 +70,14 @@ export function FolderStrip({
         )}
       </div>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5">
-        {folders.map((folder) => (
-          <FolderCard key={folder.id} folder={folder} onOpen={onEnterFolder} />
-        ))}
-        <CreateFolderCard enabled={canManageFolders} />
-      </div>
+      {showFolderCards ? (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5">
+          {folders.map((folder) => (
+            <FolderCard key={folder.id} folder={folder} onOpen={onEnterFolder} />
+          ))}
+          <CreateFolderCard enabled={canManageFolders} />
+        </div>
+      ) : null}
     </section>
   );
 }

@@ -17,7 +17,7 @@ interface BulkActionBarProps {
   onClear: () => void;
 }
 
-const UNAVAILABLE_TIP = 'Bulk actions require backend RBAC & storage APIs (PROMPT-004).';
+const UNAVAILABLE_TIP = 'Bulk document actions are not yet enabled in preview mode.';
 
 export function BulkActionBar({ selectedCount, canModify, onClear }: BulkActionBarProps) {
   if (selectedCount === 0) return null;
@@ -31,7 +31,7 @@ export function BulkActionBar({ selectedCount, canModify, onClear }: BulkActionB
       <span className="flex items-center gap-2 pr-2 text-sm font-semibold">
         <CheckCircleFilled style={{ color: BRAND_COLORS.sunsetYellow }} />
         <span>
-          {selectedCount} {selectedCount === 1 ? 'file' : 'files'} selected
+          {selectedCount} {selectedCount === 1 ? 'document' : 'documents'} selected
         </span>
       </span>
 
