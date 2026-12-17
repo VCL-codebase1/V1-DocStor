@@ -6,62 +6,75 @@ import {
   SmallFolderIcon,
 } from '@/components/shared/brand-icons';
 import { SIGNIN_PREVIEW_DATA } from '@/lib/demo-fixtures';
-import { BRAND_COLORS } from '@/theme/brand-theme';
 
 export function SignInBrandPanel() {
   return (
     <aside
       aria-label="Docstor product overview"
-      className="hidden lg:flex lg:w-1/2 lg:flex-col lg:justify-between lg:p-10 xl:p-14 text-white"
-      style={{
-        background: `linear-gradient(160deg, ${BRAND_COLORS.brownPrimary} 0%, ${BRAND_COLORS.brownDark} 100%)`,
-      }}
+      className="hidden lg:flex lg:w-[49%] lg:flex-col lg:justify-between overflow-hidden bg-[#764E01] pt-12 pb-9 pl-9 pr-0 text-white"
     >
-      <div className="my-auto rounded-2xl bg-[#FCF9F2] p-6 text-[#29251F] shadow-xl">
-        <div className="mb-5 flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#F5ECD9]">
-            <SmallFolderIcon size={24} />
+      <div className="my-auto rounded-l-[24px] bg-[#FDF9F0] pt-7 pb-7 pl-7 pr-0 text-[#1F1C18] shadow-xl">
+        <div className="flex items-center gap-4 pr-6">
+          <div className="flex h-13 w-13 shrink-0 items-center justify-center rounded-2xl bg-[#F5ECE0]">
+            <SmallFolderIcon size={26} />
           </div>
-          <div>
-            <div className="text-base font-bold text-[#29251F]">{SIGNIN_PREVIEW_DATA.title}</div>
-            <div className="text-xs text-[#5F5F5F]">{SIGNIN_PREVIEW_DATA.subtitle}</div>
+          <div className="min-w-0">
+            <div className="text-[20px] font-semibold leading-tight tracking-[-0.015em] text-[#1F1C18]">
+              {SIGNIN_PREVIEW_DATA.title}
+            </div>
+            <div className="mt-1 text-[14px] font-normal text-[#7D756A]">
+              {SIGNIN_PREVIEW_DATA.subtitle}
+            </div>
           </div>
         </div>
 
-        <div className="mb-4 grid grid-cols-2 gap-3">
+        <div className="-mr-10 mt-6 flex gap-4">
           {SIGNIN_PREVIEW_DATA.folders.map((folder) => (
-            <div key={folder.name} className="rounded-xl border border-[#E8E4DD] bg-white p-3.5">
-              <div className="mb-2.5 flex h-20 items-center justify-center rounded-lg bg-[#FCF9F2]">
-                <FolderIllustration width={78} height={64} />
+            <div
+              key={folder.name}
+              className="w-[248px] xl:w-[270px] shrink-0 rounded-2xl border border-[#EBE5DA] bg-white p-4 shadow-[0_1px_2px_rgba(0,0,0,0.03)]"
+            >
+              <div className="flex h-28 items-center justify-center rounded-xl bg-[#FAF4E8]">
+                <FolderIllustration width={116} height={96} />
               </div>
-              <div className="text-sm font-semibold text-[#29251F]">{folder.name}</div>
-              <div className="text-xs text-[#5F5F5F]">{folder.countLabel}</div>
+              <div className="mt-3.5 text-[16px] font-semibold leading-snug text-[#1F1C18]">
+                {folder.name}
+              </div>
+              <div className="mt-0.5 text-[13px] font-normal text-[#7D756A]">
+                {folder.countLabel}
+              </div>
             </div>
           ))}
         </div>
 
-        <div className="flex items-center gap-3 rounded-xl border border-[#E8E4DD] bg-white px-4 py-3">
-          <FileTypeBadge kind="pdf" size={32} />
+        <div className="my-6 mr-6 border-t border-[#EAE3D5]" />
+
+        <div className="-mr-10 flex items-center gap-4 rounded-2xl border border-[#EBE5DA] bg-white px-5 py-4 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+          <FileTypeBadge kind="pdf" size={40} />
           <div className="min-w-0">
-            <div className="truncate text-sm font-semibold text-[#29251F]">
+            <div className="truncate text-[17px] font-semibold leading-snug text-[#1F1C18]">
               {SIGNIN_PREVIEW_DATA.sampleFileName}
             </div>
-            <div className="text-xs text-[#5F5F5F]">{SIGNIN_PREVIEW_DATA.sampleMeta}</div>
+            <div className="mt-0.5 text-[13px] font-normal text-[#7D756A]">
+              {SIGNIN_PREVIEW_DATA.sampleMeta}
+            </div>
           </div>
         </div>
       </div>
 
-      <div className="pt-8">
-        <h1 className="m-0 text-3xl font-bold leading-tight tracking-tight text-white">
-          Secure document management.
+      <div className="pt-8 pr-9">
+        <h1 className="m-0 text-[36px] xl:text-[42px] font-bold leading-[1.1] tracking-[-0.025em] text-white">
+          Secure document
+          <br />
+          management.
         </h1>
-        <p className="mt-2.5 text-sm font-medium text-[#F5ECD9]">
-          Store. Control. Secure. Retrieve. Comply.
-        </p>
-        <p className="mt-1 text-sm text-white/80">
+        <p className="mt-5 mb-0 text-[15px] leading-relaxed text-[#E9DFC9]">
           Every file, approval and version in one trusted workspace.
         </p>
-        <p className="mt-4 text-xs text-white/65">{SIGNIN_PREVIEW_DATA.attribution}</p>
+        <p className="mt-1.5 mb-0 text-[13px] font-medium text-[#DECBA6]">
+          Store. Control. Secure. Retrieve. Comply.
+        </p>
+        <p className="mt-4 mb-0 text-[12px] text-[#C8B288]">{SIGNIN_PREVIEW_DATA.attribution}</p>
       </div>
     </aside>
   );

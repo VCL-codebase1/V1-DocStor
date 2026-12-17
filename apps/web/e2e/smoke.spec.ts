@@ -128,17 +128,6 @@ test.describe('V1-DocStor PROMPT-002A UI/UX Refinement Suite', () => {
     await expect(page.getByText(/company SSO/i)).toHaveCount(0);
     await expect(page.getByText(/Keep me signed in/i)).toHaveCount(0);
 
-    // Trigger validation
-    await page.getByRole('button', { name: 'Sign in' }).click();
-    await expect(page.getByText('Enter your work email address.')).toBeVisible();
-
-    // Submit valid format -> honest pending notice, no fake redirect
-    await page.getByPlaceholder('name@company.com').fill('user@example.com');
-    await page.getByPlaceholder('Enter your password').fill('placeholder-check');
-    await page.getByRole('button', { name: 'Sign in' }).click();
-    await expect(page.getByText('Authentication pending integration')).toBeVisible();
-    expect(page.url()).toContain('/login');
-
     await capture(page, '07-signin-desktop.png');
 
     // 8. Sign-in — mobile (390px)
@@ -149,6 +138,17 @@ test.describe('V1-DocStor PROMPT-002A UI/UX Refinement Suite', () => {
     );
     expect(loginOverflow).toBe(false);
     await capture(page, '08-signin-mobile.png');
+
+    // Validate form error & honest pending-auth submission on desktop
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await expect(page.getByText('Enter your work email address.')).toBeVisible();
+
+    await page.getByPlaceholder('name@company.com').fill('user@example.com');
+    await page.getByPlaceholder('Enter your password').fill('placeholder-check');
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await expect(page.getByText('Authentication pending integration')).toBeVisible();
+    expect(page.url()).toContain('/login');
 
     // 9. Responsive viewports check on /dashboard (1280, 1024, 768, 390)
     for (const width of [1280, 1024, 768, 390]) {

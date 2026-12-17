@@ -484,13 +484,13 @@ export function buildDemoDashboardData(companyScopeId: string): MasterDashboardD
 }
 
 export const SIGNIN_PREVIEW_DATA: SignInPreviewCardData = {
-  title: 'Enterprise document library',
-  subtitle: 'Sample Workspace · Controlled Repository',
+  title: 'Corporate document library',
+  subtitle: 'Enterprise Group · All companies',
   folders: [
-    { name: 'Policies', countLabel: 'Controlled manuals' },
-    { name: 'Governance', countLabel: 'Audit & compliance' },
+    { name: 'Policies', countLabel: '24 documents' },
+    { name: 'Contracts', countLabel: '48 documents' },
   ],
-  sampleFileName: 'Information Security Policy.pdf',
-  sampleMeta: 'ORG-SEC-POL-001 · Rev. 2.0',
+  sampleFileName: 'Corporate Governance Policy.pdf',
+  sampleMeta: 'ORG-GOV-POL-0001 · Rev. 2.0',
   attribution: 'Powered by VethanCon Technologies Limited',
 };

@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { LockOutlined, QuestionCircleOutlined } from '@ant-design/icons';
-import { Alert, Button, Form, Input, Popover, Typography } from 'antd';
+import { Alert, Button, Form, Input, Popover } from 'antd';
 import { BrandLogo } from '@/components/shared/brand-logo';
 import { useSignInForm, type SignInFormValues } from '@/hooks/use-signin-form';
 
@@ -10,9 +10,9 @@ export function SignInFormPanel() {
   const { submitting, authNotice, dismissNotice, handleSubmit } = useSignInForm();
 
   return (
-    <main className="flex w-full flex-col justify-between bg-white px-6 py-6 sm:px-12 lg:w-1/2">
+    <main className="flex w-full flex-col justify-between bg-white px-6 py-6 sm:px-10 lg:w-[51%]">
       <div className="flex items-center justify-between">
-        <Link href="/dashboard" className="text-xs font-medium text-[#764E01]">
+        <Link href="/dashboard" className="text-[13px] font-medium text-[#764E01] hover:underline">
           ← Demo Workspace
         </Link>
 
@@ -27,24 +27,31 @@ export function SignInFormPanel() {
           }
           trigger="click"
         >
-          <Button type="text" size="small" icon={<QuestionCircleOutlined />}>
+          <Button
+            type="text"
+            size="small"
+            icon={<QuestionCircleOutlined />}
+            className="text-[13px] text-[#5F5F5F]"
+          >
             Need help?
           </Button>
         </Popover>
       </div>
 
-      <div className="mx-auto my-auto w-full max-w-sm py-8">
-        <div className="mb-6 text-center">
+      <div className="mx-auto my-auto w-full max-w-[380px] py-10">
+        <div className="mb-7 text-center">
           <BrandLogo variant="auth" />
-          <Typography.Title level={2} style={{ margin: '16px 0 4px 0', fontWeight: 700 }}>
+          <h2 className="mt-3 mb-1.5 text-[30px] font-bold leading-tight tracking-[-0.02em] text-[#1A1816]">
             Welcome back
-          </Typography.Title>
-          <Typography.Text type="secondary">Sign in to your Docstor workspace.</Typography.Text>
+          </h2>
+          <p className="m-0 text-[14px] font-normal text-[#6B6660]">
+            Sign in to your Docstor workspace.
+          </p>
         </div>
 
         {authNotice ? (
           <Alert
-            className="mb-4"
+            className="mb-5"
             type="info"
             showIcon
             closable
@@ -60,18 +67,19 @@ export function SignInFormPanel() {
           onFinish={() => void handleSubmit()}
         >
           <Form.Item
-            label="Work email"
+            label={<span className="text-[13px] font-semibold text-[#29251F]">Work email</span>}
             name="email"
+            className="mb-4"
             rules={[
               { required: true, message: 'Enter your work email address.' },
               { type: 'email', message: 'Enter a valid email address.' },
             ]}
           >
-            <Input placeholder="name@company.com" autoComplete="email" />
+            <Input size="large" placeholder="name@company.com" autoComplete="email" />
           </Form.Item>
 
-          <div className="mb-1 flex items-center justify-between">
-            <label htmlFor="signin-password" className="text-sm font-medium text-[#29251F]">
+          <div className="mb-1.5 flex items-center justify-between">
+            <label htmlFor="signin-password" className="text-[13px] font-semibold text-[#29251F]">
               Password
             </label>
             <Popover
@@ -86,29 +94,42 @@ export function SignInFormPanel() {
             >
               <button
                 type="button"
-                className="cursor-pointer border-0 bg-transparent p-0 text-xs font-medium text-[#764E01] hover:underline"
+                className="cursor-pointer border-0 bg-transparent p-0 text-[12.5px] font-semibold text-[#764E01] hover:underline"
               >
                 Forgot password?
               </button>
             </Popover>
           </div>
 
-          <Form.Item name="password" rules={[{ required: true, message: 'Enter your password.' }]}>
+          <Form.Item
+            name="password"
+            className="mb-5"
+            rules={[{ required: true, message: 'Enter your password.' }]}
+          >
             <Input.Password
               id="signin-password"
+              size="large"
               placeholder="Enter your password"
               autoComplete="current-password"
             />
           </Form.Item>
 
-          <Form.Item className="mt-4 mb-5">
-            <Button type="primary" htmlType="submit" block loading={submitting}>
+          <Form.Item className="mb-6">
+            <Button
+              type="primary"
+              htmlType="submit"
+              size="large"
+              block
+              loading={submitting}
+              className="font-semibold"
+              style={{ backgroundColor: '#764E01', borderColor: '#764E01', height: 44 }}
+            >
               Sign in
             </Button>
           </Form.Item>
         </Form>
 
-        <div className="space-y-2 text-center text-xs text-[#5F5F5F]">
+        <div className="space-y-4 text-center text-[13px] text-[#5F5F5F]">
           <div>
             New to Docstor?{' '}
             <Popover
@@ -128,14 +149,14 @@ export function SignInFormPanel() {
               </button>
             </Popover>
           </div>
-          <div className="flex items-center justify-center gap-1.5 text-[#8A8175]">
+          <div className="flex items-center justify-center gap-1.5 text-[12px] text-[#7D756A]">
             <LockOutlined />
             <span>Your organisation manages access and security.</span>
           </div>
         </div>
       </div>
 
-      <footer className="flex items-center justify-between text-xs text-[#8A8175]">
+      <footer className="flex items-center justify-between text-[12px] text-[#8A8175]">
         <span>© 2026 V1-DocStor</span>
         <span>Store. Control. Secure.</span>
       </footer>

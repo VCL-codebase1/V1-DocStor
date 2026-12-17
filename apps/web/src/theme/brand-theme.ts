@@ -58,7 +58,7 @@ export const v1DocStorTheme: ThemeConfig = {
     controlHeight: 38,
     boxShadowSecondary: '0 1px 2px rgba(41, 37, 31, 0.04)',
     fontFamily:
-      'var(--font-geist), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+      'var(--font-geist-sans), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
   },
   components: {
     Layout: {
