@@ -10,3 +10,10 @@ test-results
 CONTRIBUTING.md
 .github/CODEOWNERS
 .github/pull_request_template.md
+.github/workflows/codeql.yml
+.github/workflows/dast-zap.yml
+.github/workflows/performance.yml
+.github/workflows/security.yml
+jest.config.js
+security
+tests

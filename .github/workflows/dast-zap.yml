@@ -1,0 +1,61 @@
+name: DAST (OWASP ZAP)
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_url:
+        description: 'Base URL to scan (staging/preview). Required for a real scan.'
+        required: false
+        type: string
+  schedule:
+    - cron: '33 2 * * 1'
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  zap_baseline:
+    name: OWASP ZAP Baseline
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch' && inputs.target_url != ''
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: ZAP Baseline Scan
+        uses: zaproxy/action-baseline@7c4deb10e6261301961c86d65d54a516394f9aed # v0.14.0
+        with:
+          target: ${{ inputs.target_url }}
+          rules_file_name: 'security/zap/rules.tsv'
+          cmd_options: '-a'
+          allow_issue_writing: false
+          fail_action: true
+
+  zap_api:
+    name: OWASP ZAP API Scan
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch' && inputs.target_url != ''
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: ZAP API Scan
+        uses: zaproxy/action-api-scan@77dfa9a647bb0f583e39d4df8531634d6ddd8df4 # v0.9.0
+        with:
+          target: ${{ inputs.target_url }}
+          format: openapi
+          rules_file_name: 'security/zap/rules.tsv'
+          allow_issue_writing: false
+          fail_action: false
+
+  zap_placeholder:
+    name: ZAP (configure target)
+    runs-on: ubuntu-latest
+    if: !(github.event_name == 'workflow_dispatch' && inputs.target_url != '')
+    steps:
+      - name: Instructions
+        run: |
+          echo "OWASP ZAP DAST is configured."
+          echo "Run this workflow via 'workflow_dispatch' and provide 'target_url' (staging/preview URL) to execute baseline + API scans."
+          echo "Schedule is reserved for when a stable staging URL is available."
