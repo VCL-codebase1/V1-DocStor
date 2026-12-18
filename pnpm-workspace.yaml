@@ -41,6 +41,7 @@ minimumReleaseAgeExclude:
   - 'postcss@8.5.35'
   - 'prettier@3.10.3'
   - 'strtok3@10.10.0'
+  - 'tsx@4.23.16'
   - 'typescript-eslint@8.76.0'
 
 allowBuilds:
