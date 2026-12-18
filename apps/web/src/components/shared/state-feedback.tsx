@@ -3,11 +3,7 @@
 import type { ReactNode } from 'react';
 import { Button, Card, Empty, Result, Skeleton } from 'antd';
 
-interface LoadingStateProps {
-  rows?: number;
-}
-
-export function LoadingState({ rows = 5 }: LoadingStateProps) {
+export function LoadingState({ rows = 5 }: { rows?: number }) {
   return (
     <Card>
       <Skeleton active paragraph={{ rows }} />
@@ -27,7 +23,7 @@ export function EmptyState({ title, description, action }: EmptyStateProps) {
       <Empty
         description={
           <div className="space-y-1">
-            <div className="font-medium text-[#1F2937]">{title}</div>
+            <div className="font-semibold text-[#29251F]">{title}</div>
             {description ? <div className="text-sm text-[#5F5F5F]">{description}</div> : null}
           </div>
         }

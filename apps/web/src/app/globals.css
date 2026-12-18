@@ -2,19 +2,184 @@
 @import 'tailwindcss';
 
 :root {
+  --background: #f8f7f4;
+  --foreground: #29251f;
   --v1-brand-primary: #764e01;
+  --v1-brand-primary-dark: #5a3a00;
   --v1-brand-secondary: #ce962f;
   --v1-brand-secondary-ink: #2b1b00;
+  --v1-brand-tint: #f5ecd9;
   --v1-brand-neutral: #5f5f5f;
-  --v1-bg-layout: #f8fafc;
+  --v1-bg-layout: var(--background);
   --v1-bg-surface: #ffffff;
-  --v1-border: #e5e7eb;
-  --v1-text-primary: #1f2937;
+  --v1-bg-warm: #fcf9f2;
+  --v1-track-bg: #f1ede5;
+  --v1-border: #e8e4dd;
+  --v1-text-primary: var(--foreground);
+  --v1-bulk-bg: #2a2118;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+  --font-jakarta: var(--font-plus-jakarta-sans), sans-serif;
+  --font-aptos: 'Aptos', sans-serif;
+  --font-arial: Arial, sans-serif;
+  --font-segoe: 'Segoe UI', sans-serif;
 }
 
 html,
 body {
   min-height: 100%;
-  background-color: var(--v1-bg-layout);
-  color: var(--v1-text-primary);
+  background-color: var(--background);
+  color: var(--foreground);
+  font-family:
+    var(--font-geist-sans),
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    sans-serif;
+}
+
+/* Keyboard accessibility focus ring (without colliding with Ant Design input wrappers) */
+a:focus-visible,
+button:focus-visible,
+[role='button']:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--v1-brand-secondary);
+  outline-offset: 2px;
+}
+
+.ant-input:focus-visible,
+.ant-input-affix-wrapper input:focus-visible,
+.ant-select-selection-search-input:focus-visible {
+  outline: none !important;
+}
+
+.ant-input::placeholder,
+.ant-input-affix-wrapper input::placeholder,
+.ant-select-selection-placeholder {
+  color: #635d55;
+  opacity: 1;
+}
+
+/* Warm brown sidebar menu styling */
+.v1-sidebar-menu.ant-menu {
+  background: transparent;
+  color: rgba(255, 255, 255, 0.92);
+}
+
+.v1-sidebar-menu .ant-menu-item-group-title {
+  color: rgba(255, 255, 255, 0.78);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 10px 16px 3px;
+  line-height: 14px;
+}
+
+.v1-sidebar-menu .ant-menu-item-group:first-child .ant-menu-item-group-title {
+  padding-top: 4px;
+}
+
+.v1-sidebar-menu .ant-menu-item {
+  color: rgba(255, 255, 255, 0.92);
+  font-size: 13px;
+  font-weight: 500;
+  border-radius: 8px;
+  margin-inline: 12px;
+  margin-block: 2px;
+  padding-inline: 12px !important;
+  width: calc(100% - 24px);
+  height: 31px;
+  line-height: 31px;
+}
+
+.v1-sidebar-menu .ant-menu-item .anticon {
+  font-size: 15px;
+  margin-inline-end: 10px;
+}
+
+.v1-sidebar-menu.ant-menu-inline-collapsed {
+  width: 100% !important;
+}
+
+.v1-sidebar-menu.ant-menu-inline-collapsed .ant-menu-item-group-title {
+  height: 1px;
+  padding: 0;
+  margin: 8px 18px;
+  background-color: rgba(255, 255, 255, 0.16);
+  overflow: hidden;
+}
+
+.v1-sidebar-menu.ant-menu-inline-collapsed
+  .ant-menu-item-group:first-child
+  .ant-menu-item-group-title {
+  display: none;
+}
+
+.v1-sidebar-menu.ant-menu-inline-collapsed .ant-menu-item {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 31px;
+  line-height: 31px;
+  margin-block: 2px;
+  margin-inline: 12px;
+  width: calc(100% - 24px);
+  padding-inline: 0 !important;
+}
+
+.v1-sidebar-menu.ant-menu-inline-collapsed .ant-menu-title-content {
+  display: none;
+}
+
+.v1-sidebar-menu.ant-menu-inline-collapsed .ant-menu-item .anticon {
+  margin-inline-end: 0;
+}
+
+.v1-sidebar-menu .ant-menu-item:hover {
+  background-color: rgba(255, 255, 255, 0.1) !important;
+  color: #ffffff !important;
+}
+
+.v1-sidebar-menu .ant-menu-item-selected {
+  background-color: var(--v1-brand-secondary) !important;
+  color: var(--v1-brand-secondary-ink) !important;
+  font-weight: 500;
+}
+
+.v1-sidebar-menu .ant-menu-item-selected span,
+.v1-sidebar-menu .ant-menu-item-selected .anticon {
+  color: var(--v1-brand-secondary-ink) !important;
+}
+
+@media (max-height: 820px) {
+  .v1-sidebar-menu .ant-menu-item-group-title {
+    padding-top: 6px;
+    padding-bottom: 2px;
+  }
+
+  .v1-sidebar-menu .ant-menu-item-group:first-child .ant-menu-item-group-title {
+    padding-top: 2px;
+  }
+
+  .v1-sidebar-menu .ant-menu-item,
+  .v1-sidebar-menu.ant-menu-inline-collapsed .ant-menu-item {
+    height: 27px;
+    line-height: 27px;
+    margin-block: 1px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }

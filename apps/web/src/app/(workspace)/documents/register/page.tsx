@@ -1,11 +1,11 @@
 import { ModulePlaceholder } from '@/components/shared/module-placeholder';
 
-export default function DocumentRegisterPage() {
+export default function RegisterDocumentPage() {
   return (
     <ModulePlaceholder
-      title="Document Register"
-      description="Controlled document numbering, formal register indexing and revision history."
-      plannedPhase="Planned for Prototype Phase 2"
+      title="Register Document"
+      description="Controlled document registration, formal numbering and initial metadata capture."
+      plannedPhase="Controlled numbering and document registration will be enabled shortly."
     />
   );
 }

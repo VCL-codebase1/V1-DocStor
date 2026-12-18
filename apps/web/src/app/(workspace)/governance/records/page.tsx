@@ -5,7 +5,7 @@ export default function RecordsArchivesPage() {
     <ModulePlaceholder
       title="Records & Archives"
       description="Retention schedules, records disposition rules and legal hold enforcement."
-      plannedPhase="Planned for Post-Prototype Governance"
+      plannedPhase="Retention policies and legal hold workflows will be enabled in an upcoming release."
     />
   );
 }

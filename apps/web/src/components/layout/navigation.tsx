@@ -8,7 +8,7 @@ import {
   CheckSquareOutlined,
   ClockCircleOutlined,
   DashboardOutlined,
-  FileSearchOutlined,
+  FileAddOutlined,
   FolderOpenOutlined,
   HddOutlined,
   SettingOutlined,
@@ -17,8 +17,9 @@ import {
 } from '@ant-design/icons';
 import type { NavGroupId, NavItemConfig } from '@/types/navigation';
 
-export interface NavItemWithIcon extends NavItemConfig {
+export interface NavItemWithMeta extends NavItemConfig {
   icon: ReactNode;
+  requiredPermission?: string;
 }
 
 export const NAV_GROUP_LABELS: Record<NavGroupId, string> = {
@@ -27,7 +28,7 @@ export const NAV_GROUP_LABELS: Record<NavGroupId, string> = {
   administration: 'Administration',
 };
 
-export const NAV_ITEMS: NavItemWithIcon[] = [
+export const NAV_ITEMS: NavItemWithMeta[] = [
   {
     key: '/dashboard',
     label: 'Overview',
@@ -35,7 +36,7 @@ export const NAV_ITEMS: NavItemWithIcon[] = [
     group: 'workspace',
     implemented: true,
     icon: <DashboardOutlined />,
-    description: 'Executive summary of controlled documents and activity.',
+    description: 'Master tenant overview of controlled documents and activity.',
   },
   {
     key: '/documents',
@@ -44,17 +45,18 @@ export const NAV_ITEMS: NavItemWithIcon[] = [
     group: 'workspace',
     implemented: true,
     icon: <FolderOpenOutlined />,
-    description: 'Searchable controlled document repository and status register.',
+    description: 'Browse, filter and inspect controlled organisational documents.',
   },
   {
     key: '/documents/register',
-    label: 'Document Register',
+    label: 'Register Document',
     href: '/documents/register',
     group: 'workspace',
     implemented: false,
-    icon: <FileSearchOutlined />,
-    description: 'Controlled document numbering and master register workflows.',
-    plannedPhase: 'Planned for Prototype Phase 2',
+    requiredPermission: 'document:create',
+    icon: <FileAddOutlined />,
+    description: 'Controlled document registration and formal numbering.',
+    plannedPhase: 'Controlled numbering and registration are coming soon.',
   },
   {
     key: '/tasks',
@@ -62,9 +64,10 @@ export const NAV_ITEMS: NavItemWithIcon[] = [
     href: '/tasks',
     group: 'workspace',
     implemented: false,
+    requiredPermission: 'task:read',
     icon: <CheckSquareOutlined />,
-    description: 'Assigned document reviews, acknowledgements and approvals.',
-    plannedPhase: 'Planned for Post-Prototype Workflows',
+    description: 'Assigned document reviews, approvals and acknowledgements.',
+    plannedPhase: 'Task approvals and review queues are coming soon.',
   },
   {
     key: '/favourites',
@@ -73,8 +76,8 @@ export const NAV_ITEMS: NavItemWithIcon[] = [
     group: 'workspace',
     implemented: false,
     icon: <StarOutlined />,
-    description: 'Pinned controlled documents for rapid reference.',
-    plannedPhase: 'Planned for Post-Prototype Workflows',
+    description: 'Pinned controlled documents for quick reference.',
+    plannedPhase: 'Personal document pinning is coming soon.',
   },
   {
     key: '/governance/review-expiry',
@@ -82,9 +85,10 @@ export const NAV_ITEMS: NavItemWithIcon[] = [
     href: '/governance/review-expiry',
     group: 'governance',
     implemented: false,
+    requiredPermission: 'governance:review',
     icon: <ClockCircleOutlined />,
-    description: 'Scheduled periodic review cycles and document expiry tracking.',
-    plannedPhase: 'Planned for Post-Prototype Governance',
+    description: 'Periodic document review schedules and expiry tracking.',
+    plannedPhase: 'Automated review and expiry schedules are coming soon.',
   },
   {
     key: '/governance/records',
@@ -92,9 +96,10 @@ export const NAV_ITEMS: NavItemWithIcon[] = [
     href: '/governance/records',
     group: 'governance',
     implemented: false,
+    requiredPermission: 'record:manage',
     icon: <HddOutlined />,
-    description: 'Retention schedules, archival disposition and legal holds.',
-    plannedPhase: 'Planned for Post-Prototype Governance',
+    description: 'Retention policies, archival records and legal holds.',
+    plannedPhase: 'Retention policies and legal hold workflows are coming soon.',
   },
   {
     key: '/governance/audit',
@@ -102,9 +107,10 @@ export const NAV_ITEMS: NavItemWithIcon[] = [
     href: '/governance/audit',
     group: 'governance',
     implemented: false,
+    requiredPermission: 'audit:read',
     icon: <AuditOutlined />,
-    description: 'Immutable audit trail across tenant, company and document actions.',
-    plannedPhase: 'Planned for Prototype Audit Module',
+    description: 'Immutable audit log across tenant, company and document events.',
+    plannedPhase: 'Audit trail logging and compliance exports are coming soon.',
   },
   {
     key: '/governance/reports',
@@ -112,9 +118,10 @@ export const NAV_ITEMS: NavItemWithIcon[] = [
     href: '/governance/reports',
     group: 'governance',
     implemented: false,
+    requiredPermission: 'report:read',
     icon: <BarChartOutlined />,
-    description: 'Compliance and governance reporting exports.',
-    plannedPhase: 'Planned for Post-Prototype Governance',
+    description: 'Controlled document register and compliance reports.',
+    plannedPhase: 'Governance compliance reports are coming soon.',
   },
   {
     key: '/organisation',
@@ -122,9 +129,10 @@ export const NAV_ITEMS: NavItemWithIcon[] = [
     href: '/organisation',
     group: 'administration',
     implemented: false,
+    requiredPermission: 'organisation:manage',
     icon: <ApartmentOutlined />,
-    description: 'Tenant subsidiaries, operating companies and departments.',
-    plannedPhase: 'Planned for Prototype Multi-Tenancy Module',
+    description: 'Operating companies and department structures.',
+    plannedPhase: 'Company and department directory management is coming soon.',
   },
   {
     key: '/administration',
@@ -132,9 +140,10 @@ export const NAV_ITEMS: NavItemWithIcon[] = [
     href: '/administration',
     group: 'administration',
     implemented: false,
+    requiredPermission: 'rbac:manage',
     icon: <TeamOutlined />,
-    description: 'Tenant membership and role-based access control (RBAC).',
-    plannedPhase: 'Planned for Prototype Auth & RBAC Module',
+    description: 'Workspace memberships and permission-based role assignments.',
+    plannedPhase: 'Workspace memberships and role permissions are coming soon.',
   },
   {
     key: '/settings',
@@ -142,13 +151,14 @@ export const NAV_ITEMS: NavItemWithIcon[] = [
     href: '/settings',
     group: 'administration',
     implemented: false,
+    requiredPermission: 'tenant:configure',
     icon: <SettingOutlined />,
-    description: 'Tenant workspace preferences and security policies.',
-    plannedPhase: 'Planned for Prototype Configuration Module',
+    description: 'Workspace configuration, numbering rules and security policies.',
+    plannedPhase: 'Workspace settings and security preferences are coming soon.',
   },
 ];
 
-export function findNavItemByPath(pathname: string): NavItemWithIcon | undefined {
+export function findNavItemByPath(pathname: string): NavItemWithMeta | undefined {
   const exact = NAV_ITEMS.find((item) => item.href === pathname);
   if (exact) return exact;
   return NAV_ITEMS.find((item) => pathname.startsWith(`${item.href}/`));

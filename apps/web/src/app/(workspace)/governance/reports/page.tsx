@@ -5,7 +5,7 @@ export default function ReportsPage() {
     <ModulePlaceholder
       title="Reports"
       description="Compliance, control register and subsidiary document governance reporting."
-      plannedPhase="Planned for Post-Prototype Governance"
+      plannedPhase="Governance reporting and export schedules will be enabled in an upcoming release."
     />
   );
 }

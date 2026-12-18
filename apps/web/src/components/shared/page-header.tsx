@@ -11,12 +11,12 @@ interface PageHeaderProps {
 
 export function PageHeader({ title, description, actions }: PageHeaderProps) {
   return (
-    <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+    <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <div>
-        <Typography.Title level={3} style={{ margin: 0 }}>
+        <Typography.Title level={2} style={{ margin: 0, fontSize: 24, fontWeight: 700 }}>
           {title}
         </Typography.Title>
-        <Typography.Paragraph type="secondary" style={{ margin: '4px 0 0 0' }}>
+        <Typography.Paragraph type="secondary" style={{ margin: '2px 0 0 0', fontSize: 13 }}>
           {description}
         </Typography.Paragraph>
       </div>

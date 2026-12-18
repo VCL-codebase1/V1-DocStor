@@ -5,7 +5,7 @@ export default function AuditCompliancePage() {
     <ModulePlaceholder
       title="Audit & Compliance"
       description="Append-only governance audit trail across tenant, company and document events."
-      plannedPhase="Planned for Prototype Audit Module"
+      plannedPhase="Audit trail exploration and compliance exports will be enabled shortly."
     />
   );
 }

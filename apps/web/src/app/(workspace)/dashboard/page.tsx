@@ -1,230 +1,116 @@
 'use client';
 
-import Link from 'next/link';
+import type { ReactNode } from 'react';
 import {
-  ApartmentOutlined,
-  CheckCircleOutlined,
-  CloudServerOutlined,
-  EditOutlined,
+  CalendarOutlined,
+  CheckSquareOutlined,
+  ClockCircleOutlined,
+  DownloadOutlined,
   FileTextOutlined,
-  FolderOpenOutlined,
   PlusOutlined,
-  UploadOutlined,
 } from '@ant-design/icons';
-import {
-  Button,
-  Card,
-  Col,
-  Progress,
-  Row,
-  Space,
-  Statistic,
-  Table,
-  Tag,
-  Tooltip,
-  Typography,
-  type TableProps,
-} from 'antd';
-import type { DocumentActivity } from '@v1-docstor/contracts';
+import { Button, Col, Row, Tooltip } from 'antd';
+import { CompanyDistributionWidget } from '@/components/dashboard/company-distribution-widget';
+import { DocumentLifecycleWidget } from '@/components/dashboard/document-lifecycle-widget';
+import { NeedsAttentionWidget } from '@/components/dashboard/needs-attention-widget';
+import { RecentActivityWidget } from '@/components/dashboard/recent-activity-widget';
 import { DemoBanner } from '@/components/shared/demo-banner';
+import { MetricCard } from '@/components/shared/metric-card';
 import { PageHeader } from '@/components/shared/page-header';
-import { DEMO_DASHBOARD_SUMMARY } from '@/lib/demo-data';
-import { BRAND_COLORS, UI_COLORS } from '@/theme/brand-theme';
+import { EmptyState, ErrorState, LoadingState } from '@/components/shared/state-feedback';
+import { useDashboardData } from '@/hooks/use-dashboard-data';
 
-const ACTIVITY_COLUMNS: TableProps<DocumentActivity>['columns'] = [
-  {
-    title: 'Reference',
-    dataIndex: 'documentReference',
-    key: 'documentReference',
-    render: (value: string) => (
-      <Typography.Text strong style={{ color: BRAND_COLORS.brownPrimary }}>
-        {value}
-      </Typography.Text>
-    ),
-  },
-  {
-    title: 'Document & Action',
-    dataIndex: 'documentTitle',
-    key: 'documentTitle',
-    render: (title: string, record) => (
-      <div>
-        <div className="font-medium text-[#1F2937]">{title}</div>
-        <div className="text-xs text-[#5F5F5F]">
-          {record.action} · {record.actorLabel}
-        </div>
-      </div>
-    ),
-  },
-  {
-    title: 'Company',
-    dataIndex: 'company',
-    key: 'company',
-  },
-  {
-    title: 'Timestamp',
-    dataIndex: 'occurredAt',
-    key: 'occurredAt',
-    render: (iso: string) => new Date(iso).toISOString().slice(0, 10),
-  },
-];
+const METRIC_ICONS: Record<string, ReactNode> = {
+  total: <FileTextOutlined />,
+  pending: <CheckSquareOutlined />,
+  expiring: <CalendarOutlined />,
+  overdue: <ClockCircleOutlined />,
+};
 
 export default function DashboardPage() {
-  const summary = DEMO_DASHBOARD_SUMMARY;
-  const storagePercent = Math.round((summary.storageUsedMb / summary.storageQuotaMb) * 100);
+  const { viewState, resetViewState, greeting, data } = useDashboardData();
 
   return (
     <div>
       <PageHeader
-        title="Overview"
-        description="Executive summary of controlled documents, subsidiaries and governance activity."
+        title={`${greeting}, ${data.userDisplayName}`}
+        description={`Workspace overview for ${data.workspaceName} · ${data.companyScopeLabel}`}
         actions={
-          <Link href="/documents">
-            <Button type="primary" icon={<FolderOpenOutlined />}>
-              Open Document Library
-            </Button>
-          </Link>
+          <>
+            <Tooltip title="Report export is not yet enabled in preview mode.">
+              <Button icon={<DownloadOutlined />} disabled={!data.capabilities.canExportReport}>
+                Export report
+              </Button>
+            </Tooltip>
+            <Tooltip title="Document creation is not yet enabled in preview mode.">
+              <Button
+                type="primary"
+                icon={<PlusOutlined />}
+                disabled={!data.capabilities.canCreateDocument}
+              >
+                New document
+              </Button>
+            </Tooltip>
+          </>
         }
       />
 
-      <DemoBanner context="These metrics, category distributions and recent activity entries use synthetic demonstration fixtures. Live database aggregation will be connected in upcoming phases." />
+      <DemoBanner context="Showing demonstration data. Workspace metrics, company counts and recent activity reflect sample records." />
 
-      <Row gutter={[16, 16]} className="mb-6">
-        <Col xs={24} sm={12} xl={6}>
-          <Card>
-            <Statistic
-              title="Total Documents"
-              value={summary.totalDocuments}
-              prefix={<FileTextOutlined style={{ color: BRAND_COLORS.brownPrimary }} />}
-            />
-          </Card>
-        </Col>
-        <Col xs={24} sm={12} xl={6}>
-          <Card>
-            <Statistic
-              title="Draft Documents"
-              value={summary.draftDocuments}
-              prefix={<EditOutlined style={{ color: UI_COLORS.warning }} />}
-            />
-          </Card>
-        </Col>
-        <Col xs={24} sm={12} xl={6}>
-          <Card>
-            <Statistic
-              title="Effective Documents"
-              value={summary.effectiveDocuments}
-              prefix={<CheckCircleOutlined style={{ color: UI_COLORS.success }} />}
-            />
-          </Card>
-        </Col>
-        <Col xs={24} sm={12} xl={6}>
-          <Card>
-            <Statistic
-              title="Companies"
-              value={summary.companiesCount}
-              prefix={<ApartmentOutlined style={{ color: BRAND_COLORS.sunsetYellowSecondary }} />}
-            />
-          </Card>
-        </Col>
-      </Row>
+      {viewState === 'loading' ? (
+        <LoadingState rows={6} />
+      ) : viewState === 'error' ? (
+        <ErrorState onRetry={resetViewState} />
+      ) : viewState === 'empty' ? (
+        <EmptyState
+          title="No dashboard activity yet"
+          description="Controlled document statistics will appear here once records are registered in this workspace."
+          action={
+            <Button type="primary" onClick={resetViewState}>
+              Restore Demo Data
+            </Button>
+          }
+        />
+      ) : (
+        <div className="space-y-4">
+          <Row gutter={[16, 16]}>
+            {data.metrics.map((metric) => (
+              <Col key={metric.key} xs={24} sm={12} xl={6}>
+                <MetricCard
+                  metric={metric}
+                  icon={METRIC_ICONS[metric.key] ?? <FileTextOutlined />}
+                />
+              </Col>
+            ))}
+          </Row>
 
-      <Row gutter={[16, 16]} className="mb-6">
-        <Col xs={24} lg={16}>
-          <Card
-            title="Recent Document Activity"
-            extra={
-              <Tag
-                style={{
-                  backgroundColor: BRAND_COLORS.sunsetYellowSoft,
-                  color: BRAND_COLORS.sunsetYellowInk,
-                  borderColor: BRAND_COLORS.sunsetYellowSecondary,
-                }}
-              >
-                Synthetic Demo
-              </Tag>
-            }
-          >
-            <Table<DocumentActivity>
-              rowKey="id"
-              columns={ACTIVITY_COLUMNS}
-              dataSource={summary.recentActivity}
-              pagination={false}
-              size="small"
-              scroll={{ x: 640 }}
-            />
-          </Card>
-        </Col>
-
-        <Col xs={24} lg={8}>
-          <Space orientation="vertical" size={16} style={{ width: '100%' }}>
-            <Card
-              title="Storage Usage"
-              extra={<CloudServerOutlined style={{ color: BRAND_COLORS.brownPrimary }} />}
-            >
-              <div className="mb-2 flex items-baseline justify-between">
-                <Typography.Text strong>{summary.storageUsedMb} MB</Typography.Text>
-                <Typography.Text type="secondary">
-                  of {summary.storageQuotaMb} MB quota
-                </Typography.Text>
-              </div>
-              <Progress
-                percent={storagePercent}
-                strokeColor={BRAND_COLORS.brownPrimary}
-                railColor="#E5E7EB"
+          <Row gutter={[16, 16]}>
+            <Col xs={24} lg={14}>
+              <CompanyDistributionWidget
+                items={data.companyDistribution}
+                scopeLabel={data.companyScopeLabel}
               />
-              <Typography.Paragraph type="secondary" style={{ margin: '8px 0 0 0', fontSize: 12 }}>
-                Private object storage integration is pending Supabase provisioning.
-              </Typography.Paragraph>
-            </Card>
+            </Col>
+            <Col xs={24} lg={10}>
+              <DocumentLifecycleWidget
+                totalCount={data.lifecycleTotal}
+                headlineCount={data.lifecycleHeadlineCount}
+                headlinePercent={data.lifecycleHeadlinePercent}
+                segments={data.lifecycleSegments}
+              />
+            </Col>
+          </Row>
 
-            <Card title="Documents by Category">
-              <div className="space-y-3">
-                {summary.documentsByCategory.map((item) => (
-                  <div key={item.category}>
-                    <div className="mb-1 flex justify-between text-xs">
-                      <span className="font-medium text-[#1F2937]">{item.category}</span>
-                      <span className="text-[#5F5F5F]">
-                        {item.count} ({item.percentage}%)
-                      </span>
-                    </div>
-                    <Progress
-                      percent={item.percentage}
-                      showInfo={false}
-                      size="small"
-                      strokeColor={BRAND_COLORS.sunsetYellowSecondary}
-                      railColor="#E5E7EB"
-                    />
-                  </div>
-                ))}
-              </div>
-            </Card>
-          </Space>
-        </Col>
-      </Row>
-
-      <Card title="Quick Action Concepts (Preview Only)">
-        <Space wrap>
-          <Link href="/documents">
-            <Button type="primary" icon={<FolderOpenOutlined />}>
-              Browse Document Library
-            </Button>
-          </Link>
-          <Tooltip title="Not yet implemented — private storage upload pipeline is planned for a subsequent phase.">
-            <Button icon={<UploadOutlined />} disabled>
-              Upload Document (Soon)
-            </Button>
-          </Tooltip>
-          <Tooltip title="Not yet implemented — controlled document register creation is planned for a subsequent phase.">
-            <Button icon={<PlusOutlined />} disabled>
-              New Register Entry (Soon)
-            </Button>
-          </Tooltip>
-          <Tooltip title="Not yet implemented — company management is planned for the multi-tenancy phase.">
-            <Button icon={<ApartmentOutlined />} disabled>
-              Add Company (Soon)
-            </Button>
-          </Tooltip>
-        </Space>
-      </Card>
+          <Row gutter={[16, 16]}>
+            <Col xs={24} lg={12}>
+              <NeedsAttentionWidget items={data.needsAttention} />
+            </Col>
+            <Col xs={24} lg={12}>
+              <RecentActivityWidget items={data.recentActivity} />
+            </Col>
+          </Row>
+        </div>
+      )}
     </div>
   );
 }
