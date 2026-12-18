@@ -45,24 +45,22 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        if: needs.detect.outputs.node == 'true' && hashFiles('package-lock.json', 'pnpm-lock.yaml', 'yarn.lock') != ''
-        with:
-          node-version: '22'
-          cache: 'npm'
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        if: needs.detect.outputs.node == 'true' && hashFiles('package-lock.json', 'pnpm-lock.yaml', 'yarn.lock') == ''
+        if: needs.detect.outputs.node == 'true'
         with:
           node-version: '22'
       - name: Install (if Node project)
         if: needs.detect.outputs.node == 'true' && hashFiles('package.json') != ''
         run: |
-          if [ -f package-lock.json ]; then npm ci; elif [ -f pnpm-lock.yaml ]; then corepack enable && pnpm i --frozen-lockfile; elif [ -f yarn.lock ]; then corepack enable && yarn install --frozen-lockfile; else npm install; fi
+          if [ -f pnpm-lock.yaml ]; then corepack enable && corepack prepare pnpm@12.29.0 --activate && pnpm i --frozen-lockfile; elif [ -f package-lock.json ]; then npm ci; elif [ -f yarn.lock ]; then corepack enable && yarn install --frozen-lockfile; else npm install; fi
       - name: Lint
         if: needs.detect.outputs.node == 'true' && hashFiles('package.json') != ''
-        run: npm run lint --if-present
+        run: pnpm lint
       - name: Typecheck / syntax
         if: needs.detect.outputs.node == 'true' && hashFiles('package.json') != ''
-        run: npm run typecheck --if-present
+        run: pnpm typecheck
+      - name: Format check
+        if: needs.detect.outputs.node == 'true' && hashFiles('package.json') != ''
+        run: pnpm format:check
       - name: No-op (no Node project detected yet)
         if: needs.detect.outputs.node != 'true'
         run: echo "No package.json detected; lint/syntax will enforce once the app scaffold lands."
@@ -76,21 +74,16 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        if: needs.detect.outputs.node == 'true' && hashFiles('package-lock.json', 'pnpm-lock.yaml', 'yarn.lock') != ''
-        with:
-          node-version: '22'
-          cache: 'npm'
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        if: needs.detect.outputs.node == 'true' && hashFiles('package-lock.json', 'pnpm-lock.yaml', 'yarn.lock') == ''
+        if: needs.detect.outputs.node == 'true'
         with:
           node-version: '22'
       - name: Install
         if: needs.detect.outputs.node == 'true' && hashFiles('package.json') != ''
         run: |
-          if [ -f package-lock.json ]; then npm ci; elif [ -f pnpm-lock.yaml ]; then corepack enable && pnpm i --frozen-lockfile; elif [ -f yarn.lock ]; then corepack enable && yarn install --frozen-lockfile; else npm install; fi
+          if [ -f pnpm-lock.yaml ]; then corepack enable && corepack prepare pnpm@12.29.0 --activate && pnpm i --frozen-lockfile; elif [ -f package-lock.json ]; then npm ci; elif [ -f yarn.lock ]; then corepack enable && yarn install --frozen-lockfile; else npm install; fi
       - name: Run unit tests
         if: needs.detect.outputs.node == 'true' && hashFiles('package.json') != ''
-        run: npm run test:unit --if-present
+        run: pnpm test:unit
       - name: No-op (no Node project detected yet)
         if: needs.detect.outputs.node != 'true'
         run: echo "No package.json detected; Jest unit tests will enforce once scaffolded."
@@ -104,21 +97,16 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        if: needs.detect.outputs.node == 'true' && hashFiles('package-lock.json', 'pnpm-lock.yaml', 'yarn.lock') != ''
-        with:
-          node-version: '22'
-          cache: 'npm'
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        if: needs.detect.outputs.node == 'true' && hashFiles('package-lock.json', 'pnpm-lock.yaml', 'yarn.lock') == ''
+        if: needs.detect.outputs.node == 'true'
         with:
           node-version: '22'
       - name: Install
         if: needs.detect.outputs.node == 'true' && hashFiles('package.json') != ''
         run: |
-          if [ -f package-lock.json ]; then npm ci; elif [ -f pnpm-lock.yaml ]; then corepack enable && pnpm i --frozen-lockfile; elif [ -f yarn.lock ]; then corepack enable && yarn install --frozen-lockfile; else npm install; fi
+          if [ -f pnpm-lock.yaml ]; then corepack enable && corepack prepare pnpm@12.29.0 --activate && pnpm i --frozen-lockfile; elif [ -f package-lock.json ]; then npm ci; elif [ -f yarn.lock ]; then corepack enable && yarn install --frozen-lockfile; else npm install; fi
       - name: Run integration tests
         if: needs.detect.outputs.node == 'true' && hashFiles('package.json') != ''
-        run: npm run test:integration --if-present
+        run: pnpm test:integration
       - name: No-op (no Node project detected yet)
         if: needs.detect.outputs.node != 'true'
         run: echo "No package.json detected; Supertest integration tests will enforce once scaffolded."
@@ -132,21 +120,16 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        if: needs.detect.outputs.node == 'true' && hashFiles('package-lock.json', 'pnpm-lock.yaml', 'yarn.lock') != ''
-        with:
-          node-version: '22'
-          cache: 'npm'
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        if: needs.detect.outputs.node == 'true' && hashFiles('package-lock.json', 'pnpm-lock.yaml', 'yarn.lock') == ''
+        if: needs.detect.outputs.node == 'true'
         with:
           node-version: '22'
       - name: Install
         if: needs.detect.outputs.node == 'true' && hashFiles('package.json') != ''
         run: |
-          if [ -f package-lock.json ]; then npm ci; elif [ -f pnpm-lock.yaml ]; then corepack enable && pnpm i --frozen-lockfile; elif [ -f yarn.lock ]; then corepack enable && yarn install --frozen-lockfile; else npm install; fi
+          if [ -f pnpm-lock.yaml ]; then corepack enable && corepack prepare pnpm@12.29.0 --activate && pnpm i --frozen-lockfile; elif [ -f package-lock.json ]; then npm ci; elif [ -f yarn.lock ]; then corepack enable && yarn install --frozen-lockfile; else npm install; fi
       - name: Run security tests
         if: needs.detect.outputs.node == 'true' && hashFiles('package.json') != ''
-        run: npm run test:security --if-present
+        run: pnpm test:security
       - name: No-op (no Node project detected yet)
         if: needs.detect.outputs.node != 'true'
         run: echo "No package.json detected; security tests will enforce once scaffolded."
@@ -160,21 +143,22 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        if: needs.detect.outputs.node == 'true' && hashFiles('package-lock.json', 'pnpm-lock.yaml', 'yarn.lock') != ''
-        with:
-          node-version: '22'
-          cache: 'npm'
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        if: needs.detect.outputs.node == 'true' && hashFiles('package-lock.json', 'pnpm-lock.yaml', 'yarn.lock') == ''
+        if: needs.detect.outputs.node == 'true'
         with:
           node-version: '22'
       - name: Install
         if: needs.detect.outputs.node == 'true' && hashFiles('package.json') != ''
         run: |
-          if [ -f package-lock.json ]; then npm ci; elif [ -f pnpm-lock.yaml ]; then corepack enable && pnpm i --frozen-lockfile; elif [ -f yarn.lock ]; then corepack enable && yarn install --frozen-lockfile; else npm install; fi
+          if [ -f pnpm-lock.yaml ]; then corepack enable && corepack prepare pnpm@12.29.0 --activate && pnpm i --frozen-lockfile; elif [ -f package-lock.json ]; then npm ci; elif [ -f yarn.lock ]; then corepack enable && yarn install --frozen-lockfile; else npm install; fi
       - name: Build
         if: needs.detect.outputs.node == 'true' && hashFiles('package.json') != ''
-        run: npm run build --if-present
+        run: pnpm build
+      - name: Install Playwright Chromium
+        if: needs.detect.outputs.node == 'true' && hashFiles('package.json') != ''
+        run: pnpm --filter @v1-docstor/web exec playwright install --with-deps chromium
+      - name: Run frontend browser smoke tests
+        if: needs.detect.outputs.node == 'true' && hashFiles('package.json') != ''
+        run: pnpm test:e2e
       - name: No-op (no Node project detected yet)
         if: needs.detect.outputs.node != 'true'
         run: echo "No package.json detected; build will enforce once scaffolded."

@@ -1,0 +1,48 @@
+packages:
+  - 'apps/*'
+  - 'packages/*'
+
+blockExoticSubdeps: true
+minimumReleaseAge: 10080
+trustPolicy: no-downgrade
+trustPolicyExclude:
+  # Dev-only ESLint 3.x patch published by maintainer jounqin on 2025-04-21 without 4.x provenance
+  - 'eslint-import-resolver-typescript@3.10.1'
+minimumReleaseAgeExclude:
+  - '@babel/core@7.29.19'
+  - '@babel/generator@7.29.19'
+  - '@babel/helpers@7.29.19'
+  - '@babel/parser@7.29.19'
+  - '@babel/runtime@7.29.19'
+  - '@nestjs/common@12.7.0'
+  - '@nestjs/core@12.7.0'
+  - '@nestjs/platform-express@12.7.0'
+  - '@nestjs/testing@12.7.0'
+  - '@types/react@19.3.4'
+  - '@typescript-eslint/eslint-plugin@8.76.0'
+  - '@typescript-eslint/parser@8.76.0'
+  - '@typescript-eslint/project-service@8.76.0'
+  - '@typescript-eslint/scope-manager@8.76.0'
+  - '@typescript-eslint/tsconfig-utils@8.76.0'
+  - '@typescript-eslint/type-utils@8.76.0'
+  - '@typescript-eslint/types@8.76.0'
+  - '@typescript-eslint/typescript-estree@8.76.0'
+  - '@typescript-eslint/utils@8.76.0'
+  - '@typescript-eslint/visitor-keys@8.76.0'
+  - 'antd@6.7.4'
+  - 'caniuse-lite@1.0.30001833'
+  - 'electron-to-chromium@1.5.507'
+  - 'fast-copy@4.3.5'
+  - 'fastq@1.20.5'
+  - 'ignore@7.0.18'
+  - 'is-data-view@1.0.3'
+  - 'magic-string@1.5.0'
+  - 'minimatch@11.0.13'
+  - 'postcss@8.5.35'
+  - 'prettier@3.10.3'
+  - 'strtok3@10.10.0'
+  - 'typescript-eslint@8.76.0'
+
+allowBuilds:
+  '@parcel/watcher': true
+  '@scarf/scarf': false
