@@ -38,12 +38,24 @@ export function DashboardView() {
         description={`Workspace overview for ${data.workspaceName} · ${data.companyScopeLabel}`}
         actions={
           <>
-            <Tooltip title="Report export is not yet enabled in preview mode.">
+            <Tooltip
+              title={
+                isDemoTenant
+                  ? 'Report export is not yet enabled in preview mode.'
+                  : 'Report export will be enabled in the next release.'
+              }
+            >
               <Button icon={<DownloadOutlined />} disabled={!data.capabilities.canExportReport}>
                 Export report
               </Button>
             </Tooltip>
-            <Tooltip title="Document creation is not yet enabled in preview mode.">
+            <Tooltip
+              title={
+                isDemoTenant
+                  ? 'Document creation is not yet enabled in preview mode.'
+                  : 'Document creation will be enabled in the next release.'
+              }
+            >
               <Button
                 type="primary"
                 icon={<PlusOutlined />}
@@ -70,7 +82,7 @@ export function DashboardView() {
           description="Controlled document statistics will appear here once records are registered in this workspace."
           action={
             <Button type="primary" onClick={resetViewState}>
-              Restore Demo Data
+              {isDemoTenant ? 'Restore Demo Data' : 'Reload Overview'}
             </Button>
           }
         />

@@ -12,6 +12,7 @@ import { ConfigService } from '@nestjs/config';
 import { Reflector } from '@nestjs/core';
 import {
   type ActivePlatformRole,
+  hasPrivilegedTenantAdminPermission,
   type PlatformPermissionCode,
   resolvePlatformPermissions,
 } from '@v1-docstor/contracts';
@@ -36,6 +37,7 @@ import type {
   RequiredPermissionMetadata,
 } from './auth.types.js';
 import { IdentityResolutionService } from './identity-resolution.service.js';
+import { PrivilegedSessionService } from './privileged-session.service.js';
 import { SupabaseJwtVerifierService } from './supabase-jwt-verifier.service.js';
 
 const uuidSchema = z.string().uuid();
@@ -74,11 +76,6 @@ function readOptionalUuid(raw: unknown, fieldName: string): string | undefined {
 
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
-  private readonly privilegedSessionState = new Map<
-    string,
-    { firstSeenMs: number; lastSeenMs: number }
-  >();
-
   constructor(
     @Inject(Reflector)
     private readonly reflector: Reflector,
@@ -86,38 +83,14 @@ export class JwtAuthGuard implements CanActivate {
     private readonly jwtVerifier: SupabaseJwtVerifierService,
     @Inject(IdentityResolutionService)
     private readonly identityResolution: IdentityResolutionService,
+    @Inject(PrivilegedSessionService)
+    private readonly privilegedSessions: PrivilegedSessionService,
     @Inject(AuthAuditService)
     private readonly authAudit: AuthAuditService,
     @Optional()
     @Inject(ConfigService)
     private readonly configService?: ConfigService<ApiEnv, true>,
   ) {}
-
-  private evaluatePrivilegedSession(
-    sessionKey: string,
-    nowMs: number,
-    idleMinutes: number,
-  ): { ok: true; firstSeenSec: number } | { ok: false } {
-    const existing = this.privilegedSessionState.get(sessionKey);
-    if (existing && nowMs - existing.lastSeenMs > idleMinutes * 60_000) {
-      this.privilegedSessionState.delete(sessionKey);
-      return { ok: false };
-    }
-
-    if (this.privilegedSessionState.size >= 5000 && !this.privilegedSessionState.has(sessionKey)) {
-      const oldestKey = this.privilegedSessionState.keys().next().value;
-      if (oldestKey) {
-        this.privilegedSessionState.delete(oldestKey);
-      }
-    }
-
-    const firstSeenMs = existing?.firstSeenMs ?? nowMs;
-    this.privilegedSessionState.set(sessionKey, {
-      firstSeenMs,
-      lastSeenMs: nowMs,
-    });
-    return { ok: true, firstSeenSec: Math.floor(firstSeenMs / 1000) };
-  }
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const targets = [context.getHandler(), context.getClass()];
@@ -319,68 +292,64 @@ export class JwtAuthGuard implements CanActivate {
       const stepUpMaxAgeMinutes =
         this.configService?.get('STEP_UP_MAX_AGE_MINUTES', { infer: true }) ?? 15;
 
-      const sessionKey = `${identity.userProfileId}:${claims.sessionId ?? claims.sub}`;
+      const authSessionId = claims.sessionId ?? claims.sub;
+      const sessionKey = `${identity.userProfileId}:${authSessionId}`;
       const preCheckTimestamps = [claims.sessionStartedAt, claims.issuedAt].filter(
         (ts): ts is number => ts !== null,
       );
       const preCheckOriginSec =
         preCheckTimestamps.length > 0 ? Math.min(...preCheckTimestamps) : null;
-      if (preCheckOriginSec !== null && nowSec - preCheckOriginSec > maxSessionHours * 3600) {
+      const claimOriginAt = preCheckOriginSec !== null ? new Date(preCheckOriginSec * 1000) : null;
+
+      const sessionDecision = await this.privilegedSessions.touchSession({
+        actorUserId: identity.userProfileId,
+        sessionKey,
+        authSessionId,
+        idleMinutes,
+        maxSessionHours,
+        claimOriginAt,
+      });
+
+      if (!sessionDecision.allowed) {
+        if (sessionDecision.denialReason === 'idle_expired') {
+          await this.authAudit.recordSecurityEvent({
+            actorUserId: identity.userProfileId,
+            actorType: 'platform_admin',
+            eventType: 'platform.session.idle_expired',
+            targetEntityType: 'session',
+            targetEntityId: authSessionId,
+            outcome: 'denied',
+            correlationId,
+            metadata: { idle_minutes: idleMinutes },
+          });
+          throw new UnauthorizedException({
+            code: 'SESSION_IDLE_EXPIRED',
+            message: 'Your privileged session expired due to inactivity. Please sign in again.',
+          });
+        }
+
         await this.authAudit.recordSecurityEvent({
           actorUserId: identity.userProfileId,
           actorType: 'platform_admin',
-          eventType: 'platform.session.max_age_expired',
+          eventType:
+            sessionDecision.denialReason === 'revoked'
+              ? 'platform.session.revoked_denied'
+              : 'platform.session.max_age_expired',
           targetEntityType: 'session',
-          targetEntityId: claims.sessionId ?? identity.userProfileId,
+          targetEntityId: authSessionId,
           outcome: 'denied',
           correlationId,
-          metadata: { max_hours: maxSessionHours },
+          metadata:
+            sessionDecision.denialReason === 'revoked'
+              ? { reason: 'revoked' }
+              : { max_hours: maxSessionHours },
         });
         throw new UnauthorizedException({
           code: 'SESSION_EXPIRED',
-          message: 'Privileged session maximum lifetime exceeded. Please sign in again.',
-        });
-      }
-
-      const sessionState = this.evaluatePrivilegedSession(sessionKey, nowMs, idleMinutes);
-      if (!sessionState.ok) {
-        await this.authAudit.recordSecurityEvent({
-          actorUserId: identity.userProfileId,
-          actorType: 'platform_admin',
-          eventType: 'platform.session.idle_expired',
-          targetEntityType: 'session',
-          targetEntityId: claims.sessionId ?? identity.userProfileId,
-          outcome: 'denied',
-          correlationId,
-          metadata: { idle_minutes: idleMinutes },
-        });
-        throw new UnauthorizedException({
-          code: 'SESSION_IDLE_EXPIRED',
-          message: 'Your privileged session expired due to inactivity. Please sign in again.',
-        });
-      }
-
-      const originCandidates = [
-        claims.sessionStartedAt,
-        claims.issuedAt,
-        sessionState.firstSeenSec,
-      ].filter((ts): ts is number => ts !== null);
-      const sessionOriginSec = Math.min(...originCandidates);
-      if (nowSec - sessionOriginSec > maxSessionHours * 3600) {
-        this.privilegedSessionState.delete(sessionKey);
-        await this.authAudit.recordSecurityEvent({
-          actorUserId: identity.userProfileId,
-          actorType: 'platform_admin',
-          eventType: 'platform.session.max_age_expired',
-          targetEntityType: 'session',
-          targetEntityId: claims.sessionId ?? identity.userProfileId,
-          outcome: 'denied',
-          correlationId,
-          metadata: { max_hours: maxSessionHours },
-        });
-        throw new UnauthorizedException({
-          code: 'SESSION_EXPIRED',
-          message: 'Privileged session maximum lifetime exceeded. Please sign in again.',
+          message:
+            sessionDecision.denialReason === 'revoked'
+              ? 'This privileged session has been ended. Please sign in again.'
+              : 'Privileged session maximum lifetime exceeded. Please sign in again.',
         });
       }
 
@@ -543,6 +512,28 @@ export class JwtAuthGuard implements CanActivate {
       companyId,
       departmentId,
     });
+
+    if (hasPrivilegedTenantAdminPermission(effectivePermissions) && claims.aal !== 'aal2') {
+      await this.authAudit.recordSecurityEvent({
+        tenantId: activeTenantWorkspace.tenantId,
+        actorUserId: identity.userProfileId,
+        actorType: 'user',
+        eventType: 'auth.tenant_admin_mfa.required_denied',
+        targetEntityType: 'tenant',
+        targetEntityId: activeTenantWorkspace.tenantId,
+        outcome: 'denied',
+        correlationId,
+        metadata: {
+          aal: claims.aal,
+          path: request.path,
+          reason: 'privileged_tenant_admin_permission',
+        },
+      });
+      throw new ForbiddenException({
+        code: 'MFA_VERIFICATION_REQUIRED',
+        message: 'Multi-factor authentication is required for privileged workspace administrators.',
+      });
+    }
 
     const requiredPermissions = requiredPermissionsMeta?.permissions ?? [];
     if (requiredPermissions.length > 0) {

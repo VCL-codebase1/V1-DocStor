@@ -4,6 +4,7 @@ import { useMemo, useState, useSyncExternalStore } from 'react';
 import { useAuthSession } from '@/hooks/use-auth-session';
 import { useWorkspaceScope } from '@/hooks/use-sidebar-state';
 import { buildDemoDashboardData } from '@/lib/demo-fixtures';
+import { isDemoTenantWorkspace } from '@/lib/workspace-mode';
 import type { MasterDashboardData, ViewStateMode } from '@/types/presentation';
 
 const emptySubscribe = () => () => {};
@@ -96,30 +97,26 @@ export function useDashboardData() {
   );
 
   const activeWorkspace = userContext?.activeWorkspace;
-  const isRealTenantWorkspace = Boolean(
-    activeWorkspace?.workspaceType === 'tenant' &&
-    activeWorkspace.tenantSlug &&
-    !activeWorkspace.tenantSlug.endsWith('-demo'),
-  );
+  const isDemoTenant = isDemoTenantWorkspace(userContext);
 
   const viewState: ViewStateMode = overrideState ?? (isClient ? readStateQuery() : 'ready');
   const greeting = isClient ? getGreetingForHour(new Date().getHours()) : 'Welcome';
 
   const data = useMemo(() => {
-    if (isRealTenantWorkspace && activeWorkspace) {
-      return buildLiveTenantEmptyDashboard({
-        displayName: userContext?.displayName ?? 'Administrator',
-        workspaceName: activeWorkspace.tenantName,
-      });
+    if (isDemoTenant) {
+      return buildDemoDashboardData(selectedCompanyId);
     }
-    return buildDemoDashboardData(selectedCompanyId);
-  }, [activeWorkspace, isRealTenantWorkspace, selectedCompanyId, userContext?.displayName]);
+    return buildLiveTenantEmptyDashboard({
+      displayName: userContext?.displayName ?? 'Administrator',
+      workspaceName: activeWorkspace?.tenantName ?? 'Workspace',
+    });
+  }, [activeWorkspace?.tenantName, isDemoTenant, selectedCompanyId, userContext?.displayName]);
 
   return {
     viewState,
     resetViewState: () => setOverrideState('ready'),
     greeting,
     data,
-    isDemoTenant: !isRealTenantWorkspace,
+    isDemoTenant,
   };
 }

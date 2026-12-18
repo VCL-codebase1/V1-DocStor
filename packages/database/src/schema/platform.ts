@@ -97,3 +97,32 @@ export const platformSettings = appSchema.table(
     check('platform_settings_step_up_chk', sql`${t.stepUpMaxAgeMinutes} BETWEEN 1 AND 60`),
   ],
 );
+
+export const privilegedSessions = appSchema.table(
+  'privileged_sessions',
+  {
+    sessionKey: text('session_key').primaryKey(),
+    userProfileId: uuid('user_profile_id')
+      .notNull()
+      .references(() => userProfiles.id, { onDelete: 'restrict' }),
+    authSessionId: text('auth_session_id').notNull(),
+    firstSeenAt: timestamp('first_seen_at', { withTimezone: true, mode: 'date' })
+      .defaultNow()
+      .notNull(),
+    lastSeenAt: timestamp('last_seen_at', { withTimezone: true, mode: 'date' })
+      .defaultNow()
+      .notNull(),
+    revokedAt: timestamp('revoked_at', { withTimezone: true, mode: 'date' }),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+  },
+  (t) => [
+    index('privileged_sessions_user_last_seen_idx').on(t.userProfileId, t.lastSeenAt),
+    check('privileged_sessions_key_len_chk', sql`length(btrim(${t.sessionKey})) BETWEEN 1 AND 255`),
+    check(
+      'privileged_sessions_auth_id_len_chk',
+      sql`length(btrim(${t.authSessionId})) BETWEEN 1 AND 255`,
+    ),
+    check('privileged_sessions_last_after_first_chk', sql`${t.lastSeenAt} >= ${t.firstSeenAt}`),
+  ],
+);

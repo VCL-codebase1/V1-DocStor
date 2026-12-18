@@ -43,6 +43,13 @@
       "when": 1797583388343,
       "tag": "0005_platform_admin_console",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797631500000,
+      "tag": "0006_privileged_session_tracking",
+      "breakpoints": true
     }
   ]
 }

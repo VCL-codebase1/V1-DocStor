@@ -18,6 +18,8 @@ import {
   dbPlatformTransitionTenantStatus,
   DEFAULT_ROLE_TEMPLATES,
   loadExternalEnvFile,
+  revokePrivilegedSession,
+  touchPrivilegedSession,
   withTransaction,
   type DatabaseClient,
   type DatabasePool,
@@ -118,13 +120,17 @@ describe('V1-DocStor Migration 0005 Platform Console & Concurrency Safeguards (L
     await adminPool.end();
   }, 30_000);
 
-  it('1. blocks ordinary runtime role from direct SELECT on platform_invitations and platform_settings', async () => {
+  it('1. blocks ordinary runtime role from direct SELECT on platform_invitations, platform_settings, and privileged_sessions', async () => {
     await expectRejectionMatching(
       withTransaction(appPoolA, (db) => db.execute(sql`SELECT * FROM app.platform_invitations`)),
       /permission denied/i,
     );
     await expectRejectionMatching(
       withTransaction(appPoolA, (db) => db.execute(sql`SELECT * FROM app.platform_settings`)),
+      /permission denied/i,
+    );
+    await expectRejectionMatching(
+      withTransaction(appPoolA, (db) => db.execute(sql`SELECT * FROM app.privileged_sessions`)),
       /permission denied/i,
     );
   });
@@ -141,22 +147,35 @@ describe('V1-DocStor Migration 0005 Platform Console & Concurrency Safeguards (L
     );
   });
 
-  it('3. serialises admin privilege mutations with pg_advisory_xact_lock and protects last eligible active admin', async () => {
-    // Part A: Cross-pool advisory lock 947261005 blocks concurrent transition across pools without mutating live rows.
+  it('3. serialises competing two-connection admin transitions and enforces 2 -> 1 -> blocked last-admin invariant', async () => {
+    // Part A: True competing two-connection serialization THROUGH app.platform_transition_admin_assignment.
+    // connA acquires advisory lock 947261005 inside the real SQL function (failing P0002 on randomUUID),
+    // rolls back only to the savepoint (retaining the transaction-level advisory lock), and holds for 250ms
+    // while connB invokes app.platform_transition_admin_assignment concurrently on a second pool.
     const holder = await appPoolA.connect();
     let blockedWaitMs = 0;
     try {
       await holder.query('BEGIN');
-      await holder.query('SELECT pg_advisory_xact_lock(947261005)');
+      await holder.query('SAVEPOINT sp_hold_lock');
+      const holderDb = drizzle(holder, { schema });
+      await expectRejectionMatching(
+        dbPlatformTransitionAdminAssignment(holderDb, {
+          actorUserId: existingLiveAdminProfileId,
+          assignmentId: randomUUID(),
+          action: 'suspend',
+          reason: 'Competing connection A lock acquisition',
+        }),
+        /not found/i,
+      );
+      await holder.query('ROLLBACK TO SAVEPOINT sp_hold_lock');
 
       const start = Date.now();
-      const nonExistentAssignmentId = randomUUID();
       const contenderPromise = withTransaction(appPoolB, (db) =>
         dbPlatformTransitionAdminAssignment(db, {
           actorUserId: existingLiveAdminProfileId,
-          assignmentId: nonExistentAssignmentId,
+          assignmentId: randomUUID(),
           action: 'suspend',
-          reason: 'Advisory lock timing check',
+          reason: 'Competing connection B contention check',
         }),
       ).catch(() => {
         blockedWaitMs = Date.now() - start;
@@ -171,20 +190,44 @@ describe('V1-DocStor Migration 0005 Platform Console & Concurrency Safeguards (L
       holder.release();
     }
 
-    // Part B: Inside a rolled-back admin transaction, verify the last-admin safeguard counts eligible active
-    // identities (up.status = 'active' AND paa.status = 'active'), not merely active assignment rows.
+    // Part B: Inside a rolled-back admin transaction, create 2 synthetic active admins + 1 suspended profile
+    // with an active assignment row, verify 2 -> 1 succeeds and attempting to remove the final eligible
+    // identity fails with LAST_PLATFORM_ADMIN_PROTECTED.
     await withRolledBackAppTransaction(adminPool, async (db, client) => {
-      // Suspend all other active super admins in this rolled-back tx so only existingLiveAdminAssignmentId remains active.
+      // Temporarily suspend real rows inside this rolled-back tx so the synthetic cohort is isolated.
       await client.query(
         `UPDATE app.platform_admin_assignments
          SET status = 'suspended', updated_at = now()
-         WHERE platform_role = 'platform_super_admin'
-           AND status = 'active'
-           AND id <> $1::uuid`,
-        [existingLiveAdminAssignmentId],
+         WHERE platform_role = 'platform_super_admin' AND status = 'active'`,
       );
 
-      // Add a suspended user profile whose assignment row is still 'active' — must NOT satisfy the invariant.
+      const synth1Profile = await client.query<{ id: string }>(
+        `INSERT INTO app.user_profiles (auth_user_id, display_name, status)
+         VALUES ($1::uuid, 'Synthetic Admin One', 'active')
+         RETURNING id`,
+        [randomUUID()],
+      );
+      const synth1Assign = await client.query<{ id: string }>(
+        `INSERT INTO app.platform_admin_assignments (user_profile_id, platform_role, status, granted_by_user_id)
+         VALUES ($1::uuid, 'platform_super_admin', 'active', $2::uuid)
+         RETURNING id`,
+        [synth1Profile.rows[0]!.id, existingLiveAdminProfileId],
+      );
+
+      const synth2Profile = await client.query<{ id: string }>(
+        `INSERT INTO app.user_profiles (auth_user_id, display_name, status)
+         VALUES ($1::uuid, 'Synthetic Admin Two', 'active')
+         RETURNING id`,
+        [randomUUID()],
+      );
+      const synth2Assign = await client.query<{ id: string }>(
+        `INSERT INTO app.platform_admin_assignments (user_profile_id, platform_role, status, granted_by_user_id)
+         VALUES ($1::uuid, 'platform_super_admin', 'active', $2::uuid)
+         RETURNING id`,
+        [synth2Profile.rows[0]!.id, existingLiveAdminProfileId],
+      );
+
+      // Suspended user profile with an active assignment row MUST NOT satisfy the invariant.
       const suspendedProfileRes = await client.query<{ id: string }>(
         `INSERT INTO app.user_profiles (auth_user_id, display_name, status)
          VALUES ($1::uuid, 'Suspended Profile With Active Assignment', 'suspended')
@@ -197,11 +240,21 @@ describe('V1-DocStor Migration 0005 Platform Console & Concurrency Safeguards (L
         [suspendedProfileRes.rows[0]!.id, existingLiveAdminProfileId],
       );
 
+      // 2 -> 1 transition succeeds cleanly.
+      const revokedFirst = await dbPlatformTransitionAdminAssignment(db, {
+        actorUserId: synth2Profile.rows[0]!.id,
+        assignmentId: synth1Assign.rows[0]!.id,
+        action: 'revoke',
+        reason: 'Synthetic 2 -> 1 revocation test',
+      });
+      expect(revokedFirst).toBe('revoked');
+
+      // 1 -> 0 suspend and revoke must both fail with LAST_PLATFORM_ADMIN_PROTECTED.
       await client.query('SAVEPOINT last_admin_suspend_chk');
       await expectRejectionMatching(
         dbPlatformTransitionAdminAssignment(db, {
-          actorUserId: existingLiveAdminProfileId,
-          assignmentId: existingLiveAdminAssignmentId,
+          actorUserId: synth2Profile.rows[0]!.id,
+          assignmentId: synth2Assign.rows[0]!.id,
           action: 'suspend',
           reason: 'Last eligible admin suspend safeguard check',
         }),
@@ -212,8 +265,8 @@ describe('V1-DocStor Migration 0005 Platform Console & Concurrency Safeguards (L
       await client.query('SAVEPOINT last_admin_revoke_chk');
       await expectRejectionMatching(
         dbPlatformTransitionAdminAssignment(db, {
-          actorUserId: existingLiveAdminProfileId,
-          assignmentId: existingLiveAdminAssignmentId,
+          actorUserId: synth2Profile.rows[0]!.id,
+          assignmentId: synth2Assign.rows[0]!.id,
           action: 'revoke',
           reason: 'Last eligible admin revoke safeguard check',
         }),
@@ -491,5 +544,138 @@ describe('V1-DocStor Migration 0005 Platform Console & Concurrency Safeguards (L
       );
       await client.query('ROLLBACK TO SAVEPOINT revoked_resend_chk');
     });
+  });
+
+  it('7. persists privileged session state across connections with RLS, idle non-revival, and explicit revocation', async () => {
+    const rlsRes = await adminPool.query<{
+      relrowsecurity: boolean;
+      relforcerowsecurity: boolean;
+    }>(`
+      SELECT c.relrowsecurity, c.relforcerowsecurity
+      FROM pg_class c
+      INNER JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = 'app' AND c.relname = 'privileged_sessions'
+    `);
+    expect(rlsRes.rows[0]).toEqual({
+      relrowsecurity: true,
+      relforcerowsecurity: true,
+    });
+
+    const nonAdminId = randomUUID();
+    await expectRejectionMatching(
+      withTransaction(appPoolA, (db) =>
+        touchPrivilegedSession(db, {
+          actorUserId: nonAdminId,
+          sessionKey: `nonadmin:${randomUUID()}`,
+          authSessionId: 'nonadmin-sess',
+          idleMinutes: 30,
+          maxSessionHours: 12,
+        }),
+      ),
+      /platform_super_admin authority is required/i,
+    );
+
+    const idleSessionKey = `${existingLiveAdminProfileId}:it-idle-${randomUUID()}`;
+    const revokeSessionKey = `${existingLiveAdminProfileId}:it-revoke-${randomUUID()}`;
+
+    try {
+      // Pool A creates session; Pool B sees same persisted first_seen_at and updates last_seen_at.
+      const touchA = await withTransaction(appPoolA, (db) =>
+        touchPrivilegedSession(db, {
+          actorUserId: existingLiveAdminProfileId,
+          sessionKey: idleSessionKey,
+          authSessionId: 'it-idle-sess',
+          idleMinutes: 30,
+          maxSessionHours: 12,
+        }),
+      );
+      expect(touchA.allowed).toBe(true);
+      expect(touchA.denial_reason).toBeNull();
+
+      const touchB = await withTransaction(appPoolB, (db) =>
+        touchPrivilegedSession(db, {
+          actorUserId: existingLiveAdminProfileId,
+          sessionKey: idleSessionKey,
+          authSessionId: 'it-idle-sess',
+          idleMinutes: 30,
+          maxSessionHours: 12,
+        }),
+      );
+      expect(touchB.allowed).toBe(true);
+      expect(new Date(touchB.first_seen_at).getTime()).toBe(
+        new Date(touchA.first_seen_at).getTime(),
+      );
+
+      // Simulate 35 minutes of inactivity; Pool A must deny with idle_expired and mark revoked_at.
+      await adminPool.query(
+        `UPDATE app.privileged_sessions
+         SET first_seen_at = now() - interval '40 minutes',
+             last_seen_at = now() - interval '35 minutes'
+         WHERE session_key = $1`,
+        [idleSessionKey],
+      );
+
+      const expiredTouch = await withTransaction(appPoolA, (db) =>
+        touchPrivilegedSession(db, {
+          actorUserId: existingLiveAdminProfileId,
+          sessionKey: idleSessionKey,
+          authSessionId: 'it-idle-sess',
+          idleMinutes: 30,
+          maxSessionHours: 12,
+        }),
+      );
+      expect(expiredTouch.allowed).toBe(false);
+      expect(expiredTouch.denial_reason).toBe('idle_expired');
+
+      // Subsequent touch on Pool B must NOT revive the expired session.
+      const nonRevivalTouch = await withTransaction(appPoolB, (db) =>
+        touchPrivilegedSession(db, {
+          actorUserId: existingLiveAdminProfileId,
+          sessionKey: idleSessionKey,
+          authSessionId: 'it-idle-sess',
+          idleMinutes: 30,
+          maxSessionHours: 12,
+        }),
+      );
+      expect(nonRevivalTouch.allowed).toBe(false);
+      expect(nonRevivalTouch.denial_reason).toBe('revoked');
+
+      // Explicit revocation on Pool B immediately denies Pool A.
+      const revStart = await withTransaction(appPoolA, (db) =>
+        touchPrivilegedSession(db, {
+          actorUserId: existingLiveAdminProfileId,
+          sessionKey: revokeSessionKey,
+          authSessionId: 'it-revoke-sess',
+          idleMinutes: 30,
+          maxSessionHours: 12,
+        }),
+      );
+      expect(revStart.allowed).toBe(true);
+
+      await withTransaction(appPoolB, (db) =>
+        revokePrivilegedSession(db, {
+          actorUserId: existingLiveAdminProfileId,
+          sessionKey: revokeSessionKey,
+          authSessionId: 'it-revoke-sess',
+        }),
+      );
+
+      const afterRevoke = await withTransaction(appPoolA, (db) =>
+        touchPrivilegedSession(db, {
+          actorUserId: existingLiveAdminProfileId,
+          sessionKey: revokeSessionKey,
+          authSessionId: 'it-revoke-sess',
+          idleMinutes: 30,
+          maxSessionHours: 12,
+        }),
+      );
+      expect(afterRevoke.allowed).toBe(false);
+      expect(afterRevoke.denial_reason).toBe('revoked');
+    } finally {
+      await adminPool.query(
+        'DELETE FROM app.privileged_sessions WHERE session_key = ANY($1::text[])',
+        [[idleSessionKey, revokeSessionKey]],
+      );
+    }
   });
 });

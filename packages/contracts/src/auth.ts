@@ -18,6 +18,24 @@ export type PlatformRole = (typeof PLATFORM_ROLES)[number];
 export const ACTIVE_PLATFORM_ROLES = ['platform_super_admin'] as const;
 export type ActivePlatformRole = (typeof ACTIVE_PLATFORM_ROLES)[number];
 
+/**
+ * Tenant-level administrative permissions that always mandate MFA (AAL2),
+ * even when tenant-wide `mfa_required` is configured as optional.
+ * Permission-based — never evaluated via role names.
+ */
+export const PRIVILEGED_TENANT_ADMIN_PERMISSIONS = [
+  'tenant:configure',
+  'organisation:manage',
+  'membership:invite',
+  'membership:manage',
+  'rbac:manage',
+  'record:manage',
+] as const;
+
+export function hasPrivilegedTenantAdminPermission(permissions: readonly string[]): boolean {
+  return PRIVILEGED_TENANT_ADMIN_PERMISSIONS.some((perm) => permissions.includes(perm));
+}
+
 export const MEMBERSHIP_STATUSES = ['invited', 'active', 'suspended', 'revoked'] as const;
 export type MembershipStatus = (typeof MEMBERSHIP_STATUSES)[number];
 
@@ -232,6 +250,13 @@ export const workspaceSummarySchema = z.object({
   roles: z.array(roleAssignmentSummarySchema),
   platformRole: z.enum(PLATFORM_ROLES).nullable(),
   mfaRequired: z.boolean(),
+  storageSummary: z
+    .object({
+      allocatedQuotaBytes: z.string(),
+      usedBytes: z.string(),
+    })
+    .nullable()
+    .optional(),
 });
 export type WorkspaceSummary = z.infer<typeof workspaceSummarySchema>;
 

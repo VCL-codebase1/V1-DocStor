@@ -8,7 +8,11 @@ import {
   Post,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { acceptInvitationRequestSchema, workspaceSelectionSchema } from '@v1-docstor/contracts';
+import {
+  acceptInvitationRequestSchema,
+  hasPrivilegedTenantAdminPermission,
+  workspaceSelectionSchema,
+} from '@v1-docstor/contracts';
 import { AuthAuditService } from './auth-audit.service.js';
 import {
   AllowPendingActivation,
@@ -18,6 +22,7 @@ import {
 } from './auth.decorators.js';
 import type { AuthenticatedPrincipal } from './auth.types.js';
 import { IdentityResolutionService } from './identity-resolution.service.js';
+import { PrivilegedSessionService } from './privileged-session.service.js';
 
 @ApiTags('Authentication Lifecycle')
 @ApiBearerAuth()
@@ -26,6 +31,8 @@ export class AuthController {
   constructor(
     @Inject(IdentityResolutionService)
     private readonly identityResolution: IdentityResolutionService,
+    @Inject(PrivilegedSessionService)
+    private readonly privilegedSessions: PrivilegedSessionService,
     @Inject(AuthAuditService)
     private readonly authAudit: AuthAuditService,
   ) {}
@@ -198,7 +205,18 @@ export class AuthController {
       });
     }
 
-    if (match.mfaRequired && principal.claims.aal !== 'aal2') {
+    let effectiveMfaRequired = match.mfaRequired;
+    if (!effectiveMfaRequired && match.tenantId) {
+      const tenantPerms = await this.identityResolution.evaluatePermissions({
+        tenantId: match.tenantId,
+        userProfileId: principal.identity.userProfileId,
+      });
+      if (hasPrivilegedTenantAdminPermission(tenantPerms)) {
+        effectiveMfaRequired = true;
+      }
+    }
+
+    if (effectiveMfaRequired && principal.claims.aal !== 'aal2') {
       await this.authAudit.recordSecurityEvent({
         tenantId: match.tenantId,
         actorUserId: principal.identity.userProfileId,
@@ -244,6 +262,18 @@ export class AuthController {
       principal.identity.accountStatus === 'active' &&
       principal.identity.platformAssignment?.status === 'active' &&
       principal.identity.platformAssignment.platformRole === 'platform_super_admin';
+
+    if (isActivePlatformSuperAdmin) {
+      const authSessionId = principal.claims.sessionId ?? principal.claims.sub;
+      const sessionKey = `${principal.identity.userProfileId}:${authSessionId}`;
+      await this.privilegedSessions
+        .revokeSession({
+          actorUserId: principal.identity.userProfileId,
+          sessionKey,
+          authSessionId,
+        })
+        .catch(() => undefined);
+    }
 
     await this.authAudit.recordSecurityEvent({
       tenantId: principal.activeTenantId,

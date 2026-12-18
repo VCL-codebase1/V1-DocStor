@@ -26,7 +26,7 @@ export function TenantGovernanceSummaryCard({ tenant }: TenantGovernanceSummaryC
           {tenant.pendingAdminInvitations}
         </Descriptions.Item>
         <Descriptions.Item label="MFA Enforcement">
-          {tenant.mfaRequired ? 'Required' : 'Optional'}
+          {tenant.mfaRequired ? 'Required (all users)' : 'Optional (required for admins)'}
         </Descriptions.Item>
         <Descriptions.Item label="Created">
           {formatUtcTimestamp(tenant.createdAt)}

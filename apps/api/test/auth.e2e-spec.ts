@@ -41,6 +41,7 @@ const USERS = {
   platformSupportReservedAuthId: 'ffffffff-ffff-4fff-8fff-ffffffffffff',
   inviteeAuthId: '99999999-9999-4999-8999-999999999999',
   mfaEnforcedTenantUserAuthId: '12121212-1212-4121-8121-121212121212',
+  privilegedTenantAdminOptionalMfaAuthId: '34343434-3434-4343-8343-343434343434',
 };
 
 describe('Authentication, Identity Resolution, RBAC & Platform Boundary (e2e)', () => {
@@ -177,6 +178,17 @@ describe('Authentication, Identity Resolution, RBAC & Platform Boundary (e2e)', 
               lastLoginAt: null,
               platformAssignment: null,
             };
+          case USERS.privilegedTenantAdminOptionalMfaAuthId:
+            return {
+              userProfileId: '01000000-0000-4000-8000-000000000007',
+              authUserId,
+              displayName: 'Privileged Admin Optional Tenant MFA',
+              firstName: 'Casey',
+              lastName: 'Brooks',
+              accountStatus: 'active',
+              lastLoginAt: null,
+              platformAssignment: null,
+            };
           default:
             return null;
         }
@@ -235,6 +247,32 @@ describe('Authentication, Identity Resolution, RBAC & Platform Boundary (e2e)', 
             },
           ];
         }
+        if (userProfileId === '01000000-0000-4000-8000-000000000007') {
+          return [
+            {
+              workspaceType: 'tenant',
+              tenantId: TENANT_1,
+              tenantName: 'Meridian Holdings (Demo)',
+              tenantSlug: 'meridian-demo',
+              lifecycleStatus: 'active',
+              membershipId: '03000000-0000-4000-8000-000000000007',
+              platformRole: null,
+              mfaRequired: false,
+              roles: [
+                {
+                  assignmentId: '04000000-0000-4000-8000-000000000007',
+                  scopeLevel: 'tenant',
+                  companyId: null,
+                  companyName: null,
+                  departmentId: null,
+                  departmentName: null,
+                  roleCode: 'custom_admin',
+                  roleName: 'Custom Workspace Admin',
+                },
+              ],
+            },
+          ];
+        }
         return [];
       },
 
@@ -248,6 +286,15 @@ describe('Authentication, Identity Resolution, RBAC & Platform Boundary (e2e)', 
         }
         if (tenantId === TENANT_2 && userProfileId === '01000000-0000-4000-8000-000000000006') {
           return ['document:approve', 'document:read', 'tenant:read'];
+        }
+        if (tenantId === TENANT_1 && userProfileId === '01000000-0000-4000-8000-000000000007') {
+          return [
+            'tenant:configure',
+            'rbac:manage',
+            'document:read',
+            'document:approve',
+            'tenant:read',
+          ];
         }
         return [];
       },
@@ -540,6 +587,50 @@ describe('Authentication, Identity Resolution, RBAC & Platform Boundary (e2e)', 
       .get('/api/v1/test-protected/approve-document')
       .set('Authorization', `Bearer ${enforcedAal2Token}`)
       .set('X-Tenant-Id', TENANT_2)
+      .expect(200);
+    expect(routeAllowed.body.approved).toBe(true);
+  });
+
+  it('mandates MFA (AAL2) for privileged tenant administrators even when tenant-wide mfaRequired is false', async () => {
+    const privAdminAal1 = await signToken({
+      sub: USERS.privilegedTenantAdminOptionalMfaAuthId,
+      aal: 'aal1',
+    });
+
+    const meRes = await request(app.getHttpServer())
+      .get('/api/v1/me')
+      .set('Authorization', `Bearer ${privAdminAal1}`)
+      .expect(200);
+    expect(meRes.body.activeWorkspace.mfaRequired).toBe(true);
+
+    const wsDenied = await request(app.getHttpServer())
+      .post('/api/v1/auth/workspace')
+      .set('Authorization', `Bearer ${privAdminAal1}`)
+      .send({ workspaceType: 'tenant', tenantId: TENANT_1 })
+      .expect(403);
+    expect(wsDenied.body.code).toBe('MFA_VERIFICATION_REQUIRED');
+
+    const routeDenied = await request(app.getHttpServer())
+      .get('/api/v1/test-protected/approve-document')
+      .set('Authorization', `Bearer ${privAdminAal1}`)
+      .set('X-Tenant-Id', TENANT_1)
+      .expect(403);
+    expect(routeDenied.body.code).toBe('MFA_VERIFICATION_REQUIRED');
+
+    const privAdminAal2 = await signToken({
+      sub: USERS.privilegedTenantAdminOptionalMfaAuthId,
+      aal: 'aal2',
+    });
+    await request(app.getHttpServer())
+      .post('/api/v1/auth/workspace')
+      .set('Authorization', `Bearer ${privAdminAal2}`)
+      .send({ workspaceType: 'tenant', tenantId: TENANT_1 })
+      .expect(201);
+
+    const routeAllowed = await request(app.getHttpServer())
+      .get('/api/v1/test-protected/approve-document')
+      .set('Authorization', `Bearer ${privAdminAal2}`)
+      .set('X-Tenant-Id', TENANT_1)
       .expect(200);
     expect(routeAllowed.body.approved).toBe(true);
   });

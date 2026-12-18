@@ -6,11 +6,12 @@ import {
   Optional,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import type {
-  AccountStatus,
-  PlatformRole,
-  RoleAssignmentSummary,
-  WorkspaceSummary,
+import {
+  type AccountStatus,
+  hasPrivilegedTenantAdminPermission,
+  type PlatformRole,
+  type RoleAssignmentSummary,
+  type WorkspaceSummary,
 } from '@v1-docstor/contracts';
 import {
   acceptPendingInvitation as dbAcceptPendingInvitation,
@@ -19,6 +20,7 @@ import {
   evaluateTenantPermissions as dbEvaluateTenantPermissions,
   getPlatformBootstrapStatus as dbGetPlatformBootstrapStatus,
   getTenantMfaRequired as dbGetTenantMfaRequired,
+  getTenantStorageSummary as dbGetTenantStorageSummary,
   listActiveRoleAssignments as dbListActiveRoleAssignments,
   listUserWorkspaces as dbListUserWorkspaces,
   lookupUserIdentity as dbLookupUserIdentity,
@@ -137,30 +139,38 @@ export class IdentityResolutionService {
 
     const summaries: WorkspaceSummary[] = [];
     for (const ws of rawWorkspaces) {
-      const { assignments, mfaRequired } = await this.databaseService.withTenantContext(
-        ws.tenant_id,
-        async (db) => {
-          const rows = await dbListActiveRoleAssignments(db, {
-            tenantId: ws.tenant_id,
-            membershipId: ws.membership_id,
-          });
-          const tenantMfaRequired = await dbGetTenantMfaRequired(db, ws.tenant_id);
-          return {
-            assignments: rows.map<RoleAssignmentSummary>((row) => ({
-              assignmentId: row.assignmentId,
-              scopeLevel: row.scopeLevel as RoleAssignmentSummary['scopeLevel'],
-              companyId: row.companyId,
-              companyName: row.companyName,
-              departmentId: row.departmentId,
-              departmentName: row.departmentName,
-              roleCode: row.roleCode,
-              roleName: row.roleName,
-            })),
-            mfaRequired: tenantMfaRequired,
-          };
-        },
-        userProfileId,
-      );
+      const { assignments, mfaRequired, storageSummary } =
+        await this.databaseService.withTenantContext(
+          ws.tenant_id,
+          async (db) => {
+            const rows = await dbListActiveRoleAssignments(db, {
+              tenantId: ws.tenant_id,
+              membershipId: ws.membership_id,
+            });
+            const tenantMfaRequired = await dbGetTenantMfaRequired(db, ws.tenant_id);
+            const tenantPermissions = await dbEvaluateTenantPermissions(db, {
+              tenantId: ws.tenant_id,
+              userProfileId,
+            });
+            const storage = await dbGetTenantStorageSummary(db, ws.tenant_id);
+            return {
+              assignments: rows.map<RoleAssignmentSummary>((row) => ({
+                assignmentId: row.assignmentId,
+                scopeLevel: row.scopeLevel as RoleAssignmentSummary['scopeLevel'],
+                companyId: row.companyId,
+                companyName: row.companyName,
+                departmentId: row.departmentId,
+                departmentName: row.departmentName,
+                roleCode: row.roleCode,
+                roleName: row.roleName,
+              })),
+              mfaRequired:
+                tenantMfaRequired || hasPrivilegedTenantAdminPermission(tenantPermissions),
+              storageSummary: storage,
+            };
+          },
+          userProfileId,
+        );
 
       summaries.push({
         workspaceType: 'tenant',
@@ -172,6 +182,7 @@ export class IdentityResolutionService {
         roles: assignments,
         platformRole: null,
         mfaRequired,
+        storageSummary,
       });
     }
 

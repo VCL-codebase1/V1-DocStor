@@ -189,7 +189,12 @@ export function CreateTenantWizard({ wizard }: CreateTenantWizardProps) {
               <div className="space-y-3">
                 <Row gutter={14}>
                   <Col xs={24} sm={8}>
-                    <Form.Item label="Enforce MFA" name="mfaRequired" valuePropName="checked">
+                    <Form.Item
+                      label="Enforce MFA"
+                      name="mfaRequired"
+                      valuePropName="checked"
+                      extra="Privileged Workspace Administrators always require MFA even when tenant-wide MFA is disabled."
+                    >
                       <Switch />
                     </Form.Item>
                   </Col>

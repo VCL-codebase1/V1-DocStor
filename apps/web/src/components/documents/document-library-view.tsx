@@ -22,12 +22,24 @@ export function DocumentLibraryView() {
         description="Browse, control and organise controlled documents across authorised companies."
         actions={
           <>
-            <Tooltip title="Folder creation is not yet enabled in preview mode.">
+            <Tooltip
+              title={
+                lib.isDemo
+                  ? 'Folder creation is not yet enabled in preview mode.'
+                  : 'Folder management will be enabled in the next release.'
+              }
+            >
               <Button icon={<FolderAddOutlined />} disabled={!lib.capabilities.canManageFolders}>
                 New folder
               </Button>
             </Tooltip>
-            <Tooltip title="Document upload is not yet enabled in preview mode.">
+            <Tooltip
+              title={
+                lib.isDemo
+                  ? 'Document upload is not yet enabled in preview mode.'
+                  : 'Document upload will be enabled in the next release.'
+              }
+            >
               <Button
                 type="primary"
                 icon={<UploadOutlined />}
@@ -40,7 +52,9 @@ export function DocumentLibraryView() {
         }
       />
 
-      <DemoBanner context="Showing demonstration documents. Filtering runs locally on sample data; live search, secure downloads and folder management are not yet enabled." />
+      {lib.isDemo ? (
+        <DemoBanner context="Showing demonstration documents. Filtering runs locally on sample data; live search, secure downloads and folder management are not yet enabled." />
+      ) : null}
 
       {lib.viewState === 'loading' ? (
         <LoadingState rows={7} />
@@ -48,7 +62,7 @@ export function DocumentLibraryView() {
         <ErrorState onRetry={lib.resetFilters} />
       ) : (
         <>
-          {lib.viewState !== 'empty' ? (
+          {lib.viewState !== 'empty' && (lib.isDemo || lib.visibleFolders.length > 0) ? (
             <FolderStrip
               folders={lib.visibleFolders}
               breadcrumbs={lib.breadcrumbs}

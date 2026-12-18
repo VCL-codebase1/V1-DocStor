@@ -10,6 +10,7 @@ import {
 } from '@nestjs/swagger';
 import {
   type AuthenticatedUserContext,
+  hasPrivilegedTenantAdminPermission,
   type PermissionsResponse,
   resolvePlatformPermissions,
   type WorkspacesResponse,
@@ -102,6 +103,22 @@ export class MeController {
       });
     } else if (availableWorkspaces.length === 1 && platformWorkspace) {
       activeWorkspace = platformWorkspace;
+    }
+
+    if (activeWorkspace?.workspaceType === 'tenant' && activeWorkspace.tenantId) {
+      if (hasPrivilegedTenantAdminPermission(effectivePermissions)) {
+        const normalizedWorkspace: WorkspaceSummary = {
+          ...activeWorkspace,
+          mfaRequired: true,
+        };
+        activeWorkspace = normalizedWorkspace;
+        const idx = availableWorkspaces.findIndex(
+          (ws) => ws.workspaceType === 'tenant' && ws.tenantId === normalizedWorkspace.tenantId,
+        );
+        if (idx >= 0) {
+          availableWorkspaces[idx] = normalizedWorkspace;
+        }
+      }
     }
 
     if (principal.identity.accountStatus === 'active' && principal.identity.userProfileId) {
