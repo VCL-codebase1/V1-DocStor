@@ -41,4 +41,24 @@ describe('validateEnv', () => {
       /Invalid API environment configuration/,
     );
   });
+
+  it('validates optional database and Supabase URLs when provided without leaking secrets', () => {
+    const valid = validateEnv({
+      APP_ENV: 'staging',
+      DATABASE_URL: 'postgresql://app_user:supersecret@127.0.0.1:5433/v1_docstor_dev',
+      SUPABASE_URL: 'https://example.supabase.co',
+    });
+
+    expect(valid.APP_ENV).toBe('staging');
+    expect(valid.DB_POOL_MAX).toBe(10);
+
+    let thrownMessage = '';
+    try {
+      validateEnv({ DATABASE_URL: 'http://secret-password-not-postgres' });
+    } catch (error) {
+      thrownMessage = error instanceof Error ? error.message : '';
+    }
+    expect(thrownMessage).toMatch(/Invalid API environment configuration/);
+    expect(thrownMessage).not.toContain('secret-password-not-postgres');
+  });
 });

@@ -1,10 +1,12 @@
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
+import { loadExternalEnvFile } from '@v1-docstor/database';
 import { Logger } from 'nestjs-pino';
 import { configureApp } from './app.factory.js';
 import { AppModule } from './app.module.js';
 
 async function bootstrap(): Promise<void> {
+  loadExternalEnvFile();
   const app = await NestFactory.create(AppModule, { bufferLogs: true });
   app.useLogger(app.get(Logger));
 

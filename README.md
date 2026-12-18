@@ -6,29 +6,32 @@ V1-DocStor is a secure, multi-tenant enterprise document management, document co
 
 ## Current Implementation Status
 
-**Stage: Foundation Scaffold (PROMPT-002)**
+**Stage: Database Foundation & Supabase Dev Integration Verified (PROMPT-003 / PROMPT-003A)**
 
 - Monorepo initialised with `pnpm` workspaces, strict TypeScript (`~6.0.3`), ESLint 9 flat config, and Prettier.
-- Frontend (`apps/web`): Next.js 16 App Router, React 19, Ant Design v6 with `@ant-design/nextjs-registry`, Tailwind CSS v4 cascade layers, official V1-DocStor brand theme, responsive application shell, synthetic demonstration Dashboard, and synthetic Document Library.
-- Backend (`apps/api`): NestJS 12 modular monolith with `/api/v1` prefix, Zod environment validation, Pino structured logging, explicit CORS, global exception handling, Swagger/OpenAPI at `/api/v1/docs`, and `GET /api/v1/health`.
-- Shared packages (`packages/config`, `packages/contracts`): shared TypeScript/ESLint/Prettier presets and browser-safe Zod schemas.
+- Frontend (`apps/web`): Next.js 16 App Router, React 19, Ant Design v6 with `@ant-design/nextjs-registry`, Tailwind CSS v4 cascade layers, official V1-DocStor brand theme, responsive application shell, synthetic demonstration Master Tenant Dashboard, Document Library (folders, breadcrumbs, list/grid views, client-side demo filtering), and split-screen Sign-In preview.
+- Backend (`apps/api`): NestJS 12 modular monolith with `/api/v1` prefix, Zod environment validation, root `.env` / external `V1_DOCSTOR_ENV_FILE` loading, Pino structured logging, explicit CORS, global exception handling, Swagger/OpenAPI at `/api/v1/docs`, `GET /api/v1/health`, and `GET /api/v1/health/ready`.
+- Database (`packages/database`): Drizzle ORM PostgreSQL schema across dedicated `app` (`19` tables) and `audit` (`events`) schemas, tenant-aware composite FKs, advisory-locked hierarchy cycle triggers, immutable audit trigger, `FORCE ROW LEVEL SECURITY`, migration `0002` privilege hardening, restricted runtime role (`v1_docstor_app`, `NOBYPASSRLS`) connected via Supabase Transaction Pooler (`:6543`), Data API isolation (`anon`/`authenticated`/`authenticator` revoked), idempotent two-tenant dev seed, and `31` real Supabase security/isolation test scenarios.
+- Shared packages (`packages/config`, `packages/contracts`): Shared TypeScript/ESLint/Prettier presets and browser-safe Zod schemas.
 
 ### Known Limitations (Current Stage)
 
-- **No authentication yet:** Supabase Auth is not provisioned; the UI operates in explicitly labelled Demonstration Preview Mode without mock login or auth bypass.
-- **No database or file storage yet:** `GET /api/v1/health` reports `database: "not_configured"`. `packages/database`, PostgreSQL RLS, and Supabase Storage signed URLs will be introduced in PROMPT-003+.
-- **Synthetic fixtures only:** Dashboard metrics and Document Library records are static demonstration data. Unimplemented sidebar modules display honest "Soon" placeholders.
+- **No authentication or RBAC engine yet:** Supabase Auth JWT verification, administrator-led invitations, and intra-tenant RBAC guards activate in PROMPT-004; the UI operates in explicitly labelled Demonstration Preview Mode.
+- **Synthetic fixtures only:** Dashboard metrics and Document Library records are demonstration fixtures; document upload, signed storage URLs, and workflows follow in PROMPT-004+.
+- **Dev secret-storage exception (ADR-008):** Root gitignored `.env` + external `supabase-dev.env` are approved for local development only and must be replaced by managed secret vaults before staging/production.
 
 ## Technology Stack
 
 - **Frontend:** Next.js 16 (App Router), React 19, TypeScript (strict), Ant Design 6, Ant Design Icons, Tailwind CSS 4, TanStack Query 5, Zod 4
 - **Backend:** NestJS 12 (modular monolith), TypeScript (strict), Pino (`nestjs-pino`), Swagger/OpenAPI, Zod 4
+- **Database:** PostgreSQL 18 / Supabase PostgreSQL, Drizzle ORM `0.45.x`, Drizzle Kit `0.31.x`, `pg`
 - **Tooling & Testing:** pnpm 12 workspaces, ESLint 9, Prettier 3, Jest 30, Supertest, Playwright
 
 ## Prerequisites
 
 - **Node.js:** `>=22.12.0` (verified on `v26.13.1` Active LTS)
 - **pnpm:** `12.29.0` (`packageManager` pinned in `package.json`)
+- **PostgreSQL:** `17+` / `18` local server or authorised `v1-docstor-dev` Supabase project (for database migrations, seeding, and integration tests)
 - **Git:** `>=2.40` (with `core.longpaths true` recommended on Windows)
 
 ## Getting Started
@@ -39,11 +42,19 @@ V1-DocStor is a secure, multi-tenant enterprise document management, document co
 pnpm install
 ```
 
-### 2. Configure local environment (optional for defaults)
+### 2. Configure local environment
 
-Copy `.env.example` into local `.env` files if overriding default ports or origins. Never commit `.env` files.
+Copy placeholder keys from [.env.example](./.env.example) into a gitignored `.env` file (or external path referenced via `V1_DOCSTOR_ENV_FILE`). Never commit `.env` files or place server credentials in `NEXT_PUBLIC_*` variables.
 
-### 3. Run local development servers
+### 3. Migrate, seed, and test database (requires local PG or dev Supabase)
+
+```powershell
+pnpm db:migrate
+pnpm db:seed
+pnpm test:db
+```
+
+### 4. Run local development servers
 
 ```powershell
 # Run both frontend (http://localhost:3000) and backend (http://localhost:3001)
@@ -54,7 +65,7 @@ pnpm dev:web
 pnpm dev:api
 ```
 
-### 4. Build, lint, typecheck, and test
+### 5. Build, lint, typecheck, and test
 
 ```powershell
 pnpm typecheck
@@ -67,12 +78,13 @@ pnpm format:check
 
 ## Application URLs (Development Defaults)
 
-| Service                         | Default URL                           | Notes                                                                    |
-| ------------------------------- | ------------------------------------- | ------------------------------------------------------------------------ |
-| Frontend (`@v1-docstor/web`)    | `http://localhost:3000`               | Redirects `/` to `/dashboard`                                            |
-| Backend API (`@v1-docstor/api`) | `http://localhost:3001/api/v1`        | Global prefix `/api/v1`                                                  |
-| API Health Check                | `http://localhost:3001/api/v1/health` | Safe service status payload                                              |
-| Swagger / OpenAPI               | `http://localhost:3001/api/v1/docs`   | Enabled only when `NODE_ENV !== 'production'` and `SWAGGER_ENABLED=true` |
+| Service                         | Default URL                                 | Notes                                                                    |
+| ------------------------------- | ------------------------------------------- | ------------------------------------------------------------------------ |
+| Frontend (`@v1-docstor/web`)    | `http://localhost:3000`                     | Redirects `/` to `/dashboard`                                            |
+| Backend API (`@v1-docstor/api`) | `http://localhost:3001/api/v1`              | Global prefix `/api/v1`                                                  |
+| API Liveness Health Check       | `http://localhost:3001/api/v1/health`       | Honest `not_configured` / `connected` / `error` status                   |
+| API Readiness Check             | `http://localhost:3001/api/v1/health/ready` | `200 ready` or `503 not_ready` based on real `SELECT 1` probe            |
+| Swagger / OpenAPI               | `http://localhost:3001/api/v1/docs`         | Enabled only when `NODE_ENV !== 'production'` and `SWAGGER_ENABLED=true` |
 
 ## Repository Structure
 
@@ -83,9 +95,11 @@ v1-docstor/
 │   └── api/                  # NestJS 12 modular monolith API (@v1-docstor/api)
 ├── packages/
 │   ├── config/               # Shared TSConfig, ESLint and Prettier configs (@v1-docstor/config)
-│   └── contracts/            # Browser-safe Zod schemas and types (@v1-docstor/contracts)
+│   ├── contracts/            # Browser-safe Zod schemas and types (@v1-docstor/contracts)
+│   └── database/             # Drizzle schemas, migrations, RLS policies & seed (@v1-docstor/database)
 ├── docs/
-│   ├── architecture/         # Architecture & foundation baseline docs
+│   ├── architecture/         # Foundation baseline & decision register
+│   ├── database/             # Database architecture, ERD, RLS & workflow docs
 │   ├── product/              # Prototype scope notes
 │   └── phases/               # Implementation roadmap
 ├── .github/
