@@ -4,6 +4,7 @@ import {
   Controller,
   ForbiddenException,
   Inject,
+  NotFoundException,
   Post,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
@@ -77,7 +78,7 @@ export class AuthController {
   @AllowPendingActivation()
   @AllowUnassigned()
   @ApiOperation({
-    summary: 'Accept a pending tenant invitation linked to the verified session email',
+    summary: 'Accept a pending tenant or platform invitation linked to the verified session email',
   })
   async acceptInvitation(
     @CurrentPrincipal() principal: AuthenticatedPrincipal,
@@ -91,14 +92,33 @@ export class AuthController {
       });
     }
 
-    return this.identityResolution.acceptInvitation({
+    const basePayload = {
       authUserId: principal.claims.sub,
       emailNormalized: principal.claims.email,
       displayName: parsed.data.displayName,
       firstName: parsed.data.firstName,
       lastName: parsed.data.lastName,
       invitationId: parsed.data.invitationId,
-    });
+    };
+
+    const requestedScope = parsed.data.scope ?? 'auto';
+    if (requestedScope === 'platform') {
+      return this.identityResolution.acceptPlatformInvitation(basePayload);
+    }
+    if (requestedScope === 'tenant') {
+      const tenantResult = await this.identityResolution.acceptInvitation(basePayload);
+      return { scope: 'tenant' as const, ...tenantResult };
+    }
+
+    try {
+      const tenantResult = await this.identityResolution.acceptInvitation(basePayload);
+      return { scope: 'tenant' as const, ...tenantResult };
+    } catch (error) {
+      if (error instanceof NotFoundException) {
+        return this.identityResolution.acceptPlatformInvitation(basePayload);
+      }
+      throw error;
+    }
   }
 
   @Post('workspace')

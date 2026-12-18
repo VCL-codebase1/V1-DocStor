@@ -36,6 +36,13 @@
       "when": 1797539738237,
       "tag": "0004_auth_function_qualification",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797583388343,
+      "tag": "0005_platform_admin_console",
+      "breakpoints": true
     }
   ]
 }

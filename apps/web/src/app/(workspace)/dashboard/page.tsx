@@ -1,15 +1,19 @@
 'use client';
 
+import Link from 'next/link';
 import type { ReactNode } from 'react';
 import {
+  ApartmentOutlined,
   CalendarOutlined,
   CheckSquareOutlined,
   ClockCircleOutlined,
   DownloadOutlined,
   FileTextOutlined,
+  FolderOpenOutlined,
   PlusOutlined,
+  TeamOutlined,
 } from '@ant-design/icons';
-import { Button, Col, Row, Tooltip } from 'antd';
+import { Button, Card, Col, Row, Tag, Tooltip } from 'antd';
 import { CompanyDistributionWidget } from '@/components/dashboard/company-distribution-widget';
 import { DocumentLifecycleWidget } from '@/components/dashboard/document-lifecycle-widget';
 import { NeedsAttentionWidget } from '@/components/dashboard/needs-attention-widget';
@@ -28,7 +32,28 @@ const METRIC_ICONS: Record<string, ReactNode> = {
 };
 
 export default function DashboardPage() {
-  const { viewState, resetViewState, greeting, data } = useDashboardData();
+  const { viewState, resetViewState, greeting, data, isDemoTenant } = useDashboardData();
+
+  const onboardingSteps = [
+    {
+      title: '1. Configure subsidiary companies & structure',
+      description: 'Add corporate entities, parent companies, and operational branches.',
+      href: '/organisation',
+      icon: <ApartmentOutlined />,
+    },
+    {
+      title: '2. Invite team members & assign roles',
+      description: 'Onboard company stewards, approvers, and department contributors.',
+      href: '/administration/users-roles',
+      icon: <TeamOutlined />,
+    },
+    {
+      title: '3. Prepare controlled document folders',
+      description: 'Organise document categories and register your first governance record.',
+      href: '/documents',
+      icon: <FolderOpenOutlined />,
+    },
+  ];
 
   return (
     <div>
@@ -55,7 +80,9 @@ export default function DashboardPage() {
         }
       />
 
-      <DemoBanner context="Showing demonstration data. Workspace metrics, company counts and recent activity reflect sample records." />
+      {isDemoTenant ? (
+        <DemoBanner context="Showing demonstration data. Workspace metrics, company counts and recent activity reflect sample records." />
+      ) : null}
 
       {viewState === 'loading' ? (
         <LoadingState rows={6} />
@@ -84,31 +111,61 @@ export default function DashboardPage() {
             ))}
           </Row>
 
-          <Row gutter={[16, 16]}>
-            <Col xs={24} lg={14}>
-              <CompanyDistributionWidget
-                items={data.companyDistribution}
-                scopeLabel={data.companyScopeLabel}
-              />
-            </Col>
-            <Col xs={24} lg={10}>
-              <DocumentLifecycleWidget
-                totalCount={data.lifecycleTotal}
-                headlineCount={data.lifecycleHeadlineCount}
-                headlinePercent={data.lifecycleHeadlinePercent}
-                segments={data.lifecycleSegments}
-              />
-            </Col>
-          </Row>
+          {!isDemoTenant && data.lifecycleTotal === 0 ? (
+            <Card
+              title="Complete your workspace setup"
+              extra={<Tag color="gold">New tenant onboarding</Tag>}
+              className="border-[#E8E4DD]"
+            >
+              <Row gutter={[16, 16]}>
+                {onboardingSteps.map((step) => (
+                  <Col key={step.title} xs={24} md={8}>
+                    <Link
+                      href={step.href}
+                      className="flex h-full flex-col justify-between rounded-xl border border-[#E8E4DD] bg-[#FCF9F2] p-4 transition-colors hover:border-[#764E01]"
+                    >
+                      <div>
+                        <div className="mb-2 text-[18px] text-[#764E01]">{step.icon}</div>
+                        <div className="text-[14px] font-semibold text-[#29251F]">{step.title}</div>
+                        <div className="mt-1 text-[12.5px] text-[#5F5F5F]">{step.description}</div>
+                      </div>
+                      <div className="mt-3 text-[12.5px] font-semibold text-[#764E01]">
+                        Open section &rarr;
+                      </div>
+                    </Link>
+                  </Col>
+                ))}
+              </Row>
+            </Card>
+          ) : (
+            <>
+              <Row gutter={[16, 16]}>
+                <Col xs={24} lg={14}>
+                  <CompanyDistributionWidget
+                    items={data.companyDistribution}
+                    scopeLabel={data.companyScopeLabel}
+                  />
+                </Col>
+                <Col xs={24} lg={10}>
+                  <DocumentLifecycleWidget
+                    totalCount={data.lifecycleTotal}
+                    headlineCount={data.lifecycleHeadlineCount}
+                    headlinePercent={data.lifecycleHeadlinePercent}
+                    segments={data.lifecycleSegments}
+                  />
+                </Col>
+              </Row>
 
-          <Row gutter={[16, 16]}>
-            <Col xs={24} lg={12}>
-              <NeedsAttentionWidget items={data.needsAttention} />
-            </Col>
-            <Col xs={24} lg={12}>
-              <RecentActivityWidget items={data.recentActivity} />
-            </Col>
-          </Row>
+              <Row gutter={[16, 16]}>
+                <Col xs={24} lg={12}>
+                  <NeedsAttentionWidget items={data.needsAttention} />
+                </Col>
+                <Col xs={24} lg={12}>
+                  <RecentActivityWidget items={data.recentActivity} />
+                </Col>
+              </Row>
+            </>
+          )}
         </div>
       )}
     </div>

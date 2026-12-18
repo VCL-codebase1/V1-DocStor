@@ -13,13 +13,20 @@ import type { VerifiedJwtClaims } from './auth.types.js';
 
 export const SUPABASE_JWKS_RESOLVER = Symbol('SUPABASE_JWKS_RESOLVER');
 
+const amrEntrySchema = z.object({
+  method: z.string(),
+  timestamp: z.number().finite(),
+});
+
 const claimsSchema = z.object({
   sub: z.string().uuid(),
   email: z.string().email().optional(),
   iss: z.string().min(1),
   aud: z.union([z.string(), z.array(z.string())]),
   exp: z.number().finite(),
+  iat: z.number().finite().optional(),
   aal: z.enum(['aal1', 'aal2']).optional(),
+  amr: z.array(amrEntrySchema).optional(),
   session_id: z.string().min(1).optional(),
 });
 
@@ -92,13 +99,20 @@ export class SupabaseJwtVerifierService {
         });
       }
 
+      const aal = parsed.data.aal ?? 'aal1';
+      const totpAmr = parsed.data.amr
+        ?.filter((entry) => ['totp', 'mfa', 'webauthn'].includes(entry.method.toLowerCase()))
+        .sort((a, b) => b.timestamp - a.timestamp)[0];
+
       return {
         sub: parsed.data.sub,
         email: parsed.data.email.toLowerCase(),
         issuer: parsed.data.iss,
         audience: parsed.data.aud,
         sessionId: parsed.data.session_id ?? null,
-        aal: parsed.data.aal ?? 'aal1',
+        aal,
+        issuedAt: parsed.data.iat ?? null,
+        mfaVerifiedAt: totpAmr?.timestamp ?? (aal === 'aal2' ? (parsed.data.iat ?? null) : null),
         expiresAt: parsed.data.exp,
       };
     } catch (error) {

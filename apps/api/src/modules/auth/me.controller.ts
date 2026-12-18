@@ -1,10 +1,11 @@
 import { Controller, ForbiddenException, Get, Inject, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
-import type {
-  AuthenticatedUserContext,
-  PermissionsResponse,
-  WorkspacesResponse,
-  WorkspaceSummary,
+import {
+  type AuthenticatedUserContext,
+  type PermissionsResponse,
+  resolvePlatformPermissions,
+  type WorkspacesResponse,
+  type WorkspaceSummary,
 } from '@v1-docstor/contracts';
 import { z } from 'zod';
 import { AuthAuditService } from './auth-audit.service.js';
@@ -114,6 +115,13 @@ export class MeController {
       metadata: { mfa_assurance: principal.claims.aal },
     });
 
+    const activePlatformAssignment =
+      principal.identity.accountStatus === 'active' ? principal.identity.platformAssignment : null;
+    const platformPermissions =
+      activePlatformAssignment?.status === 'active'
+        ? resolvePlatformPermissions(activePlatformAssignment.platformRole)
+        : [];
+
     return {
       userProfileId: principal.identity.userProfileId,
       authUserId: principal.identity.authUserId,
@@ -124,10 +132,12 @@ export class MeController {
       accountStatus: principal.identity.accountStatus,
       mfaAssuranceLevel: principal.claims.aal,
       mfaVerified: principal.claims.aal === 'aal2',
-      platformAssignment:
-        principal.identity.accountStatus === 'active'
-          ? principal.identity.platformAssignment
+      mfaVerifiedAt:
+        principal.claims.mfaVerifiedAt !== null
+          ? new Date(principal.claims.mfaVerifiedAt * 1000).toISOString()
           : null,
+      platformAssignment: activePlatformAssignment,
+      platformPermissions,
       activeWorkspace,
       availableWorkspaces,
       effectivePermissions,

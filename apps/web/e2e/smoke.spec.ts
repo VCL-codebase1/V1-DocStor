@@ -22,6 +22,12 @@ test.describe('V1-DocStor Authentication & Security Smoke Suite (PROMPT-004)', (
       '/organisation',
       '/settings',
       '/platform',
+      '/platform/tenants',
+      '/platform/administrators',
+      '/platform/invitations',
+      '/platform/audit',
+      '/platform/security',
+      '/platform/settings',
       '/auth/select-workspace',
       '/auth/mfa/enrol',
     ];
@@ -84,12 +90,19 @@ test.describe('V1-DocStor Authentication & Security Smoke Suite (PROMPT-004)', (
 
     await capture(page, '01-signin-desktop-1440.png');
 
-    // Verify mobile responsiveness on /login
-    await page.setViewportSize({ width: 390, height: 844 });
-    const mobileOverflow = await page.evaluate(
-      () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
-    );
-    expect(mobileOverflow).toBe(false);
+    // Verify responsive viewports on /login without horizontal overflow
+    for (const vp of [
+      { width: 1280, height: 800 },
+      { width: 1024, height: 768 },
+      { width: 768, height: 1024 },
+      { width: 390, height: 844 },
+    ]) {
+      await page.setViewportSize(vp);
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+      );
+      expect(overflow).toBe(false);
+    }
     await capture(page, '02-signin-mobile-390.png');
 
     // Verify password recovery route and navigation

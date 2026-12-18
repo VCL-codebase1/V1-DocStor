@@ -1,7 +1,24 @@
 import type {
+  AdminListQuery,
   AuthenticatedUserContext,
+  CreateTenantInput,
+  EmailDeliveryStatus,
+  InvitationListQuery,
+  InvitePlatformAdminInput,
+  InviteTenantAdminInput,
+  LivePlatformOverview,
+  PaginatedResponse,
   PermissionsResponse,
-  PlatformOverviewResponse,
+  PlatformAdminItem,
+  PlatformAuditEventItem,
+  PlatformAuditQuery,
+  PlatformInvitationItem,
+  PlatformSettingsState,
+  TenantDetailItem,
+  TenantListQuery,
+  TenantSummaryItem,
+  UpdatePlatformSettingsInput,
+  UpdateTenantInput,
   WorkspacesResponse,
 } from '@v1-docstor/contracts';
 import { webEnv } from '@/config/env';
@@ -54,9 +71,14 @@ export async function apiFetch<T>(
     let message = 'Unable to complete request.';
     let code: string | undefined;
     try {
-      const payload = (await response.json()) as { message?: string; code?: string };
+      const payload = (await response.json()) as {
+        message?: string | string[];
+        code?: string;
+      };
       if (typeof payload.message === 'string') {
         message = payload.message;
+      } else if (Array.isArray(payload.message) && payload.message.length > 0) {
+        message = payload.message.join(', ');
       }
       if (typeof payload.code === 'string') {
         code = payload.code;
@@ -99,12 +121,18 @@ export function activateProfileRequest(
 
 export function acceptInvitationRequest(
   accessToken: string,
-  payload: { invitationId?: string; displayName?: string },
+  payload: {
+    invitationId?: string;
+    scope?: 'auto' | 'tenant' | 'platform';
+    displayName?: string;
+  },
 ) {
   return apiFetch<{
+    scope?: 'platform' | 'tenant';
     userProfileId: string;
-    tenantId: string;
-    membershipId: string;
+    tenantId?: string;
+    membershipId?: string;
+    assignmentId?: string;
     invitationId: string;
   }>('/auth/accept-invitation', accessToken, { method: 'POST', body: payload });
 }
@@ -127,8 +155,204 @@ export function recordLogoutAuditRequest(accessToken: string) {
   });
 }
 
+function buildQueryString(params: Record<string, string | number | undefined | null>): string {
+  const sp = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== null && String(value).trim().length > 0) {
+      sp.set(key, String(value));
+    }
+  }
+  const qs = sp.toString();
+  return qs ? `?${qs}` : '';
+}
+
 export function fetchPlatformOverview(accessToken: string) {
-  return apiFetch<PlatformOverviewResponse>('/platform/overview', accessToken, {
+  return apiFetch<LivePlatformOverview>('/platform/overview', accessToken, {
+    workspaceScope: 'platform',
+  });
+}
+
+export function fetchPlatformTenants(accessToken: string, query: Partial<TenantListQuery> = {}) {
+  const qs = buildQueryString(query);
+  return apiFetch<PaginatedResponse<TenantSummaryItem>>(`/platform/tenants${qs}`, accessToken, {
+    workspaceScope: 'platform',
+  });
+}
+
+export function fetchPlatformTenant(accessToken: string, tenantId: string) {
+  return apiFetch<TenantDetailItem>(`/platform/tenants/${tenantId}`, accessToken, {
+    workspaceScope: 'platform',
+  });
+}
+
+export function createPlatformTenantRequest(accessToken: string, payload: CreateTenantInput) {
+  return apiFetch<{
+    tenant: TenantDetailItem;
+    initialInvitation: {
+      invitationId: string;
+      deliveryStatus: EmailDeliveryStatus;
+      deliveryError: string | null;
+    } | null;
+  }>('/platform/tenants', accessToken, {
+    method: 'POST',
+    body: payload,
+    workspaceScope: 'platform',
+  });
+}
+
+export function updatePlatformTenantRequest(
+  accessToken: string,
+  tenantId: string,
+  payload: UpdateTenantInput,
+) {
+  return apiFetch<TenantDetailItem>(`/platform/tenants/${tenantId}`, accessToken, {
+    method: 'PATCH',
+    body: payload,
+    workspaceScope: 'platform',
+  });
+}
+
+export function transitionPlatformTenantStatusRequest(
+  accessToken: string,
+  tenantId: string,
+  action: 'suspend' | 'reactivate' | 'archive',
+  reason: string,
+) {
+  return apiFetch<{ tenantId: string; status: string }>(
+    `/platform/tenants/${tenantId}/${action}`,
+    accessToken,
+    {
+      method: 'POST',
+      body: { reason },
+      workspaceScope: 'platform',
+    },
+  );
+}
+
+export function inviteTenantAdminRequest(
+  accessToken: string,
+  tenantId: string,
+  payload: InviteTenantAdminInput,
+) {
+  return apiFetch<{
+    invitationId: string;
+    tenantId: string;
+    deliveryStatus: EmailDeliveryStatus;
+    deliveryError: string | null;
+  }>(`/platform/tenants/${tenantId}/invitations/tenant-admin`, accessToken, {
+    method: 'POST',
+    body: payload,
+    workspaceScope: 'platform',
+  });
+}
+
+export function fetchPlatformAdministrators(
+  accessToken: string,
+  query: Partial<AdminListQuery> = {},
+) {
+  const qs = buildQueryString(query);
+  return apiFetch<PaginatedResponse<PlatformAdminItem>>(
+    `/platform/administrators${qs}`,
+    accessToken,
+    { workspaceScope: 'platform' },
+  );
+}
+
+export function invitePlatformAdminRequest(accessToken: string, payload: InvitePlatformAdminInput) {
+  return apiFetch<{
+    invitationId: string;
+    deliveryStatus: EmailDeliveryStatus;
+    deliveryError: string | null;
+  }>('/platform/administrators/invite', accessToken, {
+    method: 'POST',
+    body: payload,
+    workspaceScope: 'platform',
+  });
+}
+
+export function transitionPlatformAdminRequest(
+  accessToken: string,
+  assignmentId: string,
+  action: 'suspend' | 'reactivate' | 'revoke',
+  reason: string,
+) {
+  return apiFetch<{ assignmentId: string; status: string }>(
+    `/platform/administrators/${assignmentId}/${action}`,
+    accessToken,
+    {
+      method: 'POST',
+      body: { reason },
+      workspaceScope: 'platform',
+    },
+  );
+}
+
+export function fetchPlatformInvitations(
+  accessToken: string,
+  query: Partial<InvitationListQuery> = {},
+) {
+  const qs = buildQueryString(query);
+  return apiFetch<PaginatedResponse<PlatformInvitationItem>>(
+    `/platform/invitations${qs}`,
+    accessToken,
+    { workspaceScope: 'platform' },
+  );
+}
+
+export function resendPlatformInvitationRequest(accessToken: string, invitationId: string) {
+  return apiFetch<{
+    invitationId: string;
+    scope: 'platform' | 'tenant';
+    deliveryStatus: EmailDeliveryStatus;
+    deliveryError: string | null;
+  }>(`/platform/invitations/${invitationId}/resend`, accessToken, {
+    method: 'POST',
+    body: {},
+    workspaceScope: 'platform',
+  });
+}
+
+export function revokePlatformInvitationRequest(
+  accessToken: string,
+  invitationId: string,
+  reason: string,
+) {
+  return apiFetch<{ invitationId: string; scope: string; status: 'revoked' }>(
+    `/platform/invitations/${invitationId}/revoke`,
+    accessToken,
+    {
+      method: 'POST',
+      body: { reason },
+      workspaceScope: 'platform',
+    },
+  );
+}
+
+export function fetchPlatformAuditEvents(
+  accessToken: string,
+  query: Partial<PlatformAuditQuery> = {},
+) {
+  const qs = buildQueryString(query);
+  return apiFetch<PaginatedResponse<PlatformAuditEventItem>>(
+    `/platform/audit-events${qs}`,
+    accessToken,
+    { workspaceScope: 'platform' },
+  );
+}
+
+export function fetchPlatformSettings(accessToken: string) {
+  return apiFetch<PlatformSettingsState>('/platform/settings', accessToken, {
+    workspaceScope: 'platform',
+  });
+}
+
+export function updatePlatformSettingsRequest(
+  accessToken: string,
+  payload: UpdatePlatformSettingsInput,
+) {
+  return apiFetch<PlatformSettingsState>('/platform/settings', accessToken, {
+    method: 'PATCH',
+    body: payload,
     workspaceScope: 'platform',
   });
 }

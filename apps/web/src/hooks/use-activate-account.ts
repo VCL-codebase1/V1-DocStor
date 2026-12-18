@@ -31,6 +31,9 @@ export function useActivateAccount() {
   const [activated, setActivated] = useState(false);
 
   const invitationId = searchParams.get('invitation') ?? undefined;
+  const rawScope = searchParams.get('scope');
+  const invitationScope: 'auto' | 'tenant' | 'platform' =
+    rawScope === 'platform' || rawScope === 'tenant' ? rawScope : 'auto';
   const nextTarget = sanitizeRedirectPath(searchParams.get('next'), '/auth/mfa/enrol');
 
   useEffect(() => {
@@ -140,18 +143,26 @@ export function useActivateAccount() {
       } = await supabase.auth.getSession();
       const accessToken = activeSession?.access_token ?? session.access_token;
 
-      try {
-        await activateProfileRequest(accessToken, {
+      if (invitationId) {
+        await acceptInvitationRequest(accessToken, {
+          invitationId,
+          scope: invitationScope,
           displayName: values.displayName.trim(),
         });
-      } catch (err) {
-        if (err instanceof ApiRequestError && err.code === 'IDENTITY_UNLINKED') {
-          await acceptInvitationRequest(accessToken, {
-            invitationId,
+      } else {
+        try {
+          await activateProfileRequest(accessToken, {
             displayName: values.displayName.trim(),
           });
-        } else {
-          throw err;
+        } catch (err) {
+          if (err instanceof ApiRequestError && err.code === 'IDENTITY_UNLINKED') {
+            await acceptInvitationRequest(accessToken, {
+              scope: invitationScope,
+              displayName: values.displayName.trim(),
+            });
+          } else {
+            throw err;
+          }
         }
       }
 

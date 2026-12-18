@@ -14,6 +14,8 @@ export interface VerifiedJwtClaims {
   audience: string | string[];
   sessionId: string | null;
   aal: MfaAssuranceLevel;
+  issuedAt: number | null;
+  mfaVerifiedAt: number | null;
   expiresAt: number;
 }
 

@@ -1,8 +1,42 @@
 import { type INestApplication, ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { DocumentBuilder, type OpenAPIObject, SwaggerModule } from '@nestjs/swagger';
 import { GlobalHttpExceptionFilter } from './common/filters/http-exception.filter.js';
 import type { ApiEnv } from './config/env.schema.js';
+
+export function createSwaggerDocument(app: INestApplication, appVersion: string): OpenAPIObject {
+  const swaggerConfig = new DocumentBuilder()
+    .setTitle('V1-DocStor API')
+    .setDescription(
+      'Enterprise document management, document control, records governance, and multi-tenant Platform Administration REST API (/api/v1).',
+    )
+    .setVersion(appVersion)
+    .addTag('Health', 'Service liveness and restricted PostgreSQL runtime readiness probes')
+    .addTag('Identity & Context', 'Verified Supabase identity resolution and scope permissions')
+    .addTag(
+      'Authentication Lifecycle',
+      'Invitation activation, workspace selection, and sign-out audit',
+    )
+    .addTag('Platform Overview', 'Platform Operations Console telemetry (AAL2 required)')
+    .addTag('Platform Tenants', 'Multi-tenant provisioning and lifecycle governance')
+    .addTag(
+      'Platform Administrators',
+      'Platform Super Administrator lifecycle and safeguard controls',
+    )
+    .addTag('Platform Invitations', 'Branded onboarding invitations and delivery status tracking')
+    .addTag('Platform Audit', 'Immutable administrative and security audit telemetry')
+    .addTag('Platform Settings', 'Global tenant defaults and privileged session controls')
+    .addBearerAuth({
+      type: 'http',
+      scheme: 'bearer',
+      bearerFormat: 'JWT',
+      description:
+        'Supabase Auth access token (AAL2 required for Platform Administration endpoints).',
+    })
+    .build();
+
+  return SwaggerModule.createDocument(app, swaggerConfig);
+}
 
 export function configureApp(app: INestApplication): Pick<ApiEnv, 'PORT' | 'NODE_ENV'> {
   const configService = app.get<ConfigService<ApiEnv, true>>(ConfigService);
@@ -19,7 +53,13 @@ export function configureApp(app: INestApplication): Pick<ApiEnv, 'PORT' | 'NODE
     origin: corsOrigin,
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-Tenant-Id', 'X-Workspace-Scope'],
+    allowedHeaders: [
+      'Content-Type',
+      'Authorization',
+      'X-Tenant-Id',
+      'X-Workspace-Scope',
+      'X-Correlation-Id',
+    ],
   });
 
   app.useGlobalPipes(
@@ -33,15 +73,10 @@ export function configureApp(app: INestApplication): Pick<ApiEnv, 'PORT' | 'NODE
   app.useGlobalFilters(new GlobalHttpExceptionFilter());
 
   if (nodeEnv !== 'production' && swaggerEnabled) {
-    const swaggerConfig = new DocumentBuilder()
-      .setTitle('V1-DocStor API')
-      .setDescription('Enterprise document management, control and records governance API')
-      .setVersion(appVersion)
-      .addBearerAuth()
-      .build();
-
-    const document = SwaggerModule.createDocument(app, swaggerConfig);
-    SwaggerModule.setup('api/v1/docs', app, document);
+    const document = createSwaggerDocument(app, appVersion);
+    SwaggerModule.setup('api/docs', app, document, {
+      jsonDocumentUrl: 'api/docs-json',
+    });
   }
 
   return {

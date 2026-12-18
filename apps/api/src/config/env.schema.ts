@@ -100,10 +100,24 @@ export const apiEnvSchema = z
     SUPABASE_SECRET_KEY: optionalTrimmedString,
     AUTH_RATE_LIMIT_TTL_MS: z.coerce.number().int().min(1000).max(300000).default(60000),
     AUTH_RATE_LIMIT_MAX: z.coerce.number().int().min(5).max(500).default(40),
+    APP_BASE_URL: optionalHttpUrlSchema,
+    RESEND_API_KEY: optionalTrimmedString,
+    EMAIL_FROM_ADDRESS: z.string().trim().email().default('security@docstor.vctl.ng'),
+    EMAIL_FROM_NAME: z.string().trim().min(1).max(120).default('Docstor Security'),
+    EMAIL_REPLY_TO: z.string().trim().email().optional(),
+    EMAIL_NOTIFICATIONS_FROM: z
+      .string()
+      .trim()
+      .min(3)
+      .default('Docstor Notifications <notifications@docstor.vctl.ng>'),
+    PRIVILEGED_SESSION_IDLE_MINUTES: z.coerce.number().int().min(5).max(1440).default(30),
+    PRIVILEGED_SESSION_MAX_HOURS: z.coerce.number().int().min(1).max(72).default(12),
+    STEP_UP_MAX_AGE_MINUTES: z.coerce.number().int().min(1).max(60).default(15),
   })
   .transform((env) => ({
     ...env,
     APP_ENV: env.APP_ENV ?? env.NODE_ENV,
+    APP_BASE_URL: env.APP_BASE_URL ?? env.CORS_ORIGIN[0] ?? 'http://localhost:3000',
     SWAGGER_ENABLED: env.SWAGGER_ENABLED ?? env.NODE_ENV !== 'production',
   }));
 

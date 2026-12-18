@@ -1,0 +1,778 @@
+{
+  "openapi": "3.0.0",
+  "paths": {
+    "/api/v1/me": {
+      "get": {
+        "operationId": "MeController_getMe",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Verified user profile and workspace capabilities."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Resolve verified Supabase user to Docstor application profile, workspaces and permissions",
+        "tags": ["Identity & Context"]
+      }
+    },
+    "/api/v1/me/workspaces": {
+      "get": {
+        "operationId": "MeController_getWorkspaces",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List authorised tenant workspaces and platform console eligibility",
+        "tags": ["Identity & Context"]
+      }
+    },
+    "/api/v1/me/permissions": {
+      "get": {
+        "operationId": "MeController_getPermissions",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "departmentId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Evaluate effective RBAC permissions for a tenant and optional company/department",
+        "tags": ["Identity & Context"]
+      }
+    },
+    "/api/v1/auth/activate": {
+      "post": {
+        "operationId": "AuthController_activateAccount",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Account activated successfully."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Activate an invited/pending Docstor user profile after email verification",
+        "tags": ["Authentication Lifecycle"]
+      }
+    },
+    "/api/v1/auth/accept-invitation": {
+      "post": {
+        "operationId": "AuthController_acceptInvitation",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Accept a pending tenant or platform invitation linked to the verified session email",
+        "tags": ["Authentication Lifecycle"]
+      }
+    },
+    "/api/v1/auth/workspace": {
+      "post": {
+        "operationId": "AuthController_selectWorkspace",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Validate and audit switching active workspace or platform console context",
+        "tags": ["Authentication Lifecycle"]
+      }
+    },
+    "/api/v1/auth/logout-audit": {
+      "post": {
+        "operationId": "AuthController_recordLogout",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Record an explicit sign-out security audit event before session termination",
+        "tags": ["Authentication Lifecycle"]
+      }
+    },
+    "/api/v1/health": {
+      "get": {
+        "operationId": "HealthController_getHealth",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Service health payload without internal secrets or environment details.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "service": {
+                      "type": "string",
+                      "example": "v1-docstor-api"
+                    },
+                    "status": {
+                      "type": "string",
+                      "example": "ok"
+                    },
+                    "version": {
+                      "type": "string",
+                      "example": "0.1.0"
+                    },
+                    "timestamp": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "database": {
+                      "type": "string",
+                      "enum": ["not_configured", "connected", "error"],
+                      "example": "not_configured"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "Check API service liveness and honest database status",
+        "tags": ["Health"]
+      }
+    },
+    "/api/v1/health/ready": {
+      "get": {
+        "operationId": "HealthController_getReadiness",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "API and PostgreSQL runtime pool are configured and reachable."
+          },
+          "503": {
+            "description": "Database is not configured or cannot be reached."
+          }
+        },
+        "summary": "Check API and database readiness",
+        "tags": ["Health"]
+      }
+    },
+    "/api/v1/platform/overview": {
+      "get": {
+        "operationId": "PlatformOverviewController_getOverview",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Platform tenant, administrator, storage, and service health telemetry."
+          },
+          "401": {
+            "description": "Missing, expired, or idle-expired bearer session."
+          },
+          "403": {
+            "description": "Requires active platform_super_admin with AAL2 verification."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Retrieve database-driven Platform Operations Console overview metrics",
+        "tags": ["Platform Overview"]
+      }
+    },
+    "/api/v1/platform/tenants": {
+      "get": {
+        "operationId": "PlatformTenantsController_listTenants",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Paginated list of tenants visible to platform operators."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List provisioned tenants with lifecycle status and quota utilisation",
+        "tags": ["Platform Tenants"]
+      },
+      "post": {
+        "operationId": "PlatformTenantsController_createTenant",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "Tenant provisioned atomically with audit trail."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Provision a new isolated tenant with default role templates and optional initial admin invitation",
+        "tags": ["Platform Tenants"]
+      }
+    },
+    "/api/v1/platform/tenants/{id}": {
+      "get": {
+        "operationId": "PlatformTenantsController_getTenant",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Tenant detail record without access to tenant documents."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Inspect single tenant governance metadata and storage configuration",
+        "tags": ["Platform Tenants"]
+      },
+      "patch": {
+        "operationId": "PlatformTenantsController_updateTenant",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Updated tenant governance record."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update tenant metadata, locale, quota, or session defaults",
+        "tags": ["Platform Tenants"]
+      }
+    },
+    "/api/v1/platform/tenants/{id}/suspend": {
+      "post": {
+        "operationId": "PlatformTenantsController_suspendTenant",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Requires fresh AAL2 step-up verification."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Suspend an active tenant (requires fresh MFA step-up)",
+        "tags": ["Platform Tenants"]
+      }
+    },
+    "/api/v1/platform/tenants/{id}/reactivate": {
+      "post": {
+        "operationId": "PlatformTenantsController_reactivateTenant",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Reactivate a suspended tenant (requires fresh MFA step-up)",
+        "tags": ["Platform Tenants"]
+      }
+    },
+    "/api/v1/platform/tenants/{id}/archive": {
+      "post": {
+        "operationId": "PlatformTenantsController_archiveTenant",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Archive a tenant lifecycle record (requires fresh MFA step-up)",
+        "tags": ["Platform Tenants"]
+      }
+    },
+    "/api/v1/platform/tenants/{id}/invitations/tenant-admin": {
+      "post": {
+        "operationId": "PlatformTenantsController_inviteTenantAdmin",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Invitation persisted and Resend delivery attempted."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Invite an initial or additional Tenant Administrator to a tenant",
+        "tags": ["Platform Tenants"]
+      }
+    },
+    "/api/v1/platform/administrators": {
+      "get": {
+        "operationId": "PlatformAdministratorsController_listAdministrators",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Paginated list of Platform Administrators."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List Platform Administrator role assignments and verification status",
+        "tags": ["Platform Administrators"]
+      }
+    },
+    "/api/v1/platform/administrators/{assignmentId}": {
+      "get": {
+        "operationId": "PlatformAdministratorsController_getAdministrator",
+        "parameters": [
+          {
+            "name": "assignmentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get detailed Platform Administrator assignment record",
+        "tags": ["Platform Administrators"]
+      }
+    },
+    "/api/v1/platform/administrators/invite": {
+      "post": {
+        "operationId": "PlatformAdministratorsController_inviteAdministrator",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "Platform invitation recorded and delivery attempted."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Invite an additional Platform Super Administrator via branded Resend email (requires fresh step-up)",
+        "tags": ["Platform Administrators"]
+      }
+    },
+    "/api/v1/platform/administrators/{assignmentId}/suspend": {
+      "post": {
+        "operationId": "PlatformAdministratorsController_suspendAdministrator",
+        "parameters": [
+          {
+            "name": "assignmentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "409": {
+            "description": "Cannot suspend the last active Platform Super Administrator."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Suspend a Platform Administrator assignment (requires fresh step-up)",
+        "tags": ["Platform Administrators"]
+      }
+    },
+    "/api/v1/platform/administrators/{assignmentId}/reactivate": {
+      "post": {
+        "operationId": "PlatformAdministratorsController_reactivateAdministrator",
+        "parameters": [
+          {
+            "name": "assignmentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Reactivate a suspended Platform Administrator assignment",
+        "tags": ["Platform Administrators"]
+      }
+    },
+    "/api/v1/platform/administrators/{assignmentId}/revoke": {
+      "post": {
+        "operationId": "PlatformAdministratorsController_revokeAdministrator",
+        "parameters": [
+          {
+            "name": "assignmentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "409": {
+            "description": "Cannot revoke the last active Platform Super Administrator."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Permanently revoke a Platform Administrator assignment",
+        "tags": ["Platform Administrators"]
+      }
+    },
+    "/api/v1/platform/invitations": {
+      "get": {
+        "operationId": "PlatformInvitationsController_listInvitations",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Paginated invitation inventory."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List platform and tenant-admin onboarding invitations with separated delivery and acceptance status",
+        "tags": ["Platform Invitations"]
+      }
+    },
+    "/api/v1/platform/invitations/{id}/resend": {
+      "post": {
+        "operationId": "PlatformInvitationsController_resendInvitation",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Rotate token hash, extend expiry, and resend invitation email",
+        "tags": ["Platform Invitations"]
+      }
+    },
+    "/api/v1/platform/invitations/{id}/revoke": {
+      "post": {
+        "operationId": "PlatformInvitationsController_revokeInvitation",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Revoke a pending platform or tenant administrator invitation",
+        "tags": ["Platform Invitations"]
+      }
+    },
+    "/api/v1/platform/audit-events": {
+      "get": {
+        "operationId": "PlatformAuditController_listAuditEvents",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Paginated platform and security audit events."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Inspect platform-scoped security and administrative lifecycle audit events",
+        "tags": ["Platform Audit"]
+      }
+    },
+    "/api/v1/platform/settings": {
+      "get": {
+        "operationId": "PlatformSettingsController_getSettings",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Global platform settings and non-secret email posture."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Read global tenant defaults, privileged session policies, and sender posture",
+        "tags": ["Platform Settings"]
+      },
+      "patch": {
+        "operationId": "PlatformSettingsController_updateSettings",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update global tenant quota/expiry defaults and privileged session controls (requires step-up)",
+        "tags": ["Platform Settings"]
+      }
+    }
+  },
+  "info": {
+    "title": "V1-DocStor API",
+    "description": "Enterprise document management, document control, records governance, and multi-tenant Platform Administration REST API (/api/v1).",
+    "version": "0.1.0",
+    "contact": {}
+  },
+  "tags": [
+    {
+      "name": "Health",
+      "description": "Service liveness and restricted PostgreSQL runtime readiness probes"
+    },
+    {
+      "name": "Identity & Context",
+      "description": "Verified Supabase identity resolution and scope permissions"
+    },
+    {
+      "name": "Authentication Lifecycle",
+      "description": "Invitation activation, workspace selection, and sign-out audit"
+    },
+    {
+      "name": "Platform Overview",
+      "description": "Platform Operations Console telemetry (AAL2 required)"
+    },
+    {
+      "name": "Platform Tenants",
+      "description": "Multi-tenant provisioning and lifecycle governance"
+    },
+    {
+      "name": "Platform Administrators",
+      "description": "Platform Super Administrator lifecycle and safeguard controls"
+    },
+    {
+      "name": "Platform Invitations",
+      "description": "Branded onboarding invitations and delivery status tracking"
+    },
+    {
+      "name": "Platform Audit",
+      "description": "Immutable administrative and security audit telemetry"
+    },
+    {
+      "name": "Platform Settings",
+      "description": "Global tenant defaults and privileged session controls"
+    }
+  ],
+  "servers": [],
+  "components": {
+    "securitySchemes": {
+      "bearer": {
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "type": "http",
+        "description": "Supabase Auth access token (AAL2 required for Platform Administration endpoints)."
+      }
+    },
+    "schemas": {}
+  }
+}
