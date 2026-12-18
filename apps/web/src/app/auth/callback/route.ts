@@ -3,44 +3,59 @@ import { sanitizeRedirectPath } from '@v1-docstor/contracts';
 import { NextResponse, type NextRequest } from 'next/server';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 
-const VALID_OTP_TYPES = new Set<string>(['invite', 'signup', 'recovery', 'magiclink', 'email']);
+const VALID_OTP_TYPES = new Map<string, EmailOtpType>([
+  ['invite', 'invite'],
+  ['signup', 'signup'],
+  ['recovery', 'recovery'],
+  ['magiclink', 'magiclink'],
+  ['email', 'email'],
+]);
+
+type ServerSupabaseClient = NonNullable<Awaited<ReturnType<typeof createSupabaseServerClient>>>;
+type CallbackVerifier = () => Promise<{ error: unknown }>;
+
+function redirectWithNoStore(url: string): NextResponse {
+  const response = NextResponse.redirect(url);
+  response.headers.set('Cache-Control', 'private, no-store, max-age=0');
+  return response;
+}
+
+function selectCallbackVerifier(
+  supabase: ServerSupabaseClient,
+  searchParams: URLSearchParams,
+): CallbackVerifier {
+  const code = searchParams.get('code')?.trim() ?? '';
+  if (code.length > 0) {
+    return () => supabase.auth.exchangeCodeForSession(code);
+  }
+
+  const tokenHash = searchParams.get('token_hash')?.trim() ?? '';
+  const otpType = VALID_OTP_TYPES.get(searchParams.get('type') ?? '');
+  if (tokenHash.length > 0 && otpType !== undefined) {
+    return () => supabase.auth.verifyOtp({ token_hash: tokenHash, type: otpType });
+  }
+
+  throw new Error('Missing or unsupported authentication callback credentials.');
+}
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
-  const { searchParams } = new URL(request.url);
-  const code = searchParams.get('code');
-  const tokenHash = searchParams.get('token_hash');
-  const otpType = searchParams.get('type');
-  const rawNext = searchParams.get('next');
-  const safeNext = sanitizeRedirectPath(rawNext, '/dashboard');
-  const origin = new URL(request.url).origin;
+  const requestUrl = new URL(request.url);
+  const { searchParams, origin } = requestUrl;
+  const safeNext = sanitizeRedirectPath(searchParams.get('next'), '/dashboard');
 
   const supabase = await createSupabaseServerClient();
   if (!supabase) {
-    const unavailableRedirect = NextResponse.redirect(`${origin}/login`);
-    unavailableRedirect.headers.set('Cache-Control', 'private, no-store, max-age=0');
-    return unavailableRedirect;
+    return redirectWithNoStore(`${origin}/login`);
   }
 
-  if (code) {
-    const { error } = await supabase.auth.exchangeCodeForSession(code);
-    if (!error) {
-      const targetRedirect = NextResponse.redirect(`${origin}${safeNext}`);
-      targetRedirect.headers.set('Cache-Control', 'private, no-store, max-age=0');
-      return targetRedirect;
+  try {
+    const verify = selectCallbackVerifier(supabase, searchParams);
+    const { error } = await verify();
+    if (error) {
+      throw error;
     }
-  } else if (tokenHash && otpType && VALID_OTP_TYPES.has(otpType)) {
-    const { error } = await supabase.auth.verifyOtp({
-      token_hash: tokenHash,
-      type: otpType as EmailOtpType,
-    });
-    if (!error) {
-      const targetRedirect = NextResponse.redirect(`${origin}${safeNext}`);
-      targetRedirect.headers.set('Cache-Control', 'private, no-store, max-age=0');
-      return targetRedirect;
-    }
+    return redirectWithNoStore(`${origin}${safeNext}`);
+  } catch {
+    return redirectWithNoStore(`${origin}/login`);
   }
-
-  const loginRedirect = NextResponse.redirect(`${origin}/login`);
-  loginRedirect.headers.set('Cache-Control', 'private, no-store, max-age=0');
-  return loginRedirect;
 }

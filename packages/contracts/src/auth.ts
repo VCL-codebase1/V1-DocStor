@@ -130,7 +130,7 @@ export function sanitizeRedirectPath(
     return fallback;
   }
 
-  let decoded = trimmed;
+  let decoded: string;
   try {
     decoded = decodeURIComponent(trimmed);
   } catch {
