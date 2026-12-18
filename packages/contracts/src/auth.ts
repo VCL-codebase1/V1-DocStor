@@ -231,6 +231,7 @@ export const workspaceSummarySchema = z.object({
   membershipId: z.string().uuid().nullable(),
   roles: z.array(roleAssignmentSummarySchema),
   platformRole: z.enum(PLATFORM_ROLES).nullable(),
+  mfaRequired: z.boolean(),
 });
 export type WorkspaceSummary = z.infer<typeof workspaceSummarySchema>;
 

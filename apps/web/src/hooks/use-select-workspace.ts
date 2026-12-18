@@ -80,8 +80,16 @@ export function useSelectWorkspace() {
         return;
       }
 
-      if (workspaceType === 'platform' && !context?.mfaVerified) {
-        router.replace(`/auth/mfa/enrol?next=${encodeURIComponent('/platform')}`);
+      const selectedWs = context?.availableWorkspaces.find((ws) =>
+        workspaceType === 'platform' ? ws.workspaceType === 'platform' : ws.tenantId === tenantId,
+      );
+      const targetDest = workspaceType === 'platform' ? '/platform' : nextTarget;
+
+      if (
+        (workspaceType === 'platform' || Boolean(selectedWs?.mfaRequired)) &&
+        !context?.mfaVerified
+      ) {
+        router.replace(`/auth/mfa/enrol?next=${encodeURIComponent(targetDest)}`);
         return;
       }
 
@@ -98,7 +106,8 @@ export function useSelectWorkspace() {
       router.refresh();
     } catch (err) {
       if (err instanceof ApiRequestError && err.code === 'MFA_VERIFICATION_REQUIRED') {
-        router.replace(`/auth/mfa/verify?next=${encodeURIComponent('/platform')}`);
+        const targetDest = workspaceType === 'platform' ? '/platform' : nextTarget;
+        router.replace(`/auth/mfa/enrol?next=${encodeURIComponent(targetDest)}`);
         return;
       }
       setErrorMessage(

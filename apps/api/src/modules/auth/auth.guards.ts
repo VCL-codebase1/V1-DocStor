@@ -74,7 +74,10 @@ function readOptionalUuid(raw: unknown, fieldName: string): string | undefined {
 
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
-  private readonly privilegedSessionLastSeen = new Map<string, number>();
+  private readonly privilegedSessionState = new Map<
+    string,
+    { firstSeenMs: number; lastSeenMs: number }
+  >();
 
   constructor(
     @Inject(Reflector)
@@ -90,24 +93,30 @@ export class JwtAuthGuard implements CanActivate {
     private readonly configService?: ConfigService<ApiEnv, true>,
   ) {}
 
-  private touchPrivilegedSession(sessionKey: string, nowMs: number, idleMinutes: number): boolean {
-    const lastSeen = this.privilegedSessionLastSeen.get(sessionKey);
-    if (lastSeen !== undefined && nowMs - lastSeen > idleMinutes * 60_000) {
-      this.privilegedSessionLastSeen.delete(sessionKey);
-      return false;
+  private evaluatePrivilegedSession(
+    sessionKey: string,
+    nowMs: number,
+    idleMinutes: number,
+  ): { ok: true; firstSeenSec: number } | { ok: false } {
+    const existing = this.privilegedSessionState.get(sessionKey);
+    if (existing && nowMs - existing.lastSeenMs > idleMinutes * 60_000) {
+      this.privilegedSessionState.delete(sessionKey);
+      return { ok: false };
     }
 
-    if (
-      this.privilegedSessionLastSeen.size >= 5000 &&
-      !this.privilegedSessionLastSeen.has(sessionKey)
-    ) {
-      const oldestKey = this.privilegedSessionLastSeen.keys().next().value;
+    if (this.privilegedSessionState.size >= 5000 && !this.privilegedSessionState.has(sessionKey)) {
+      const oldestKey = this.privilegedSessionState.keys().next().value;
       if (oldestKey) {
-        this.privilegedSessionLastSeen.delete(oldestKey);
+        this.privilegedSessionState.delete(oldestKey);
       }
     }
-    this.privilegedSessionLastSeen.set(sessionKey, nowMs);
-    return true;
+
+    const firstSeenMs = existing?.firstSeenMs ?? nowMs;
+    this.privilegedSessionState.set(sessionKey, {
+      firstSeenMs,
+      lastSeenMs: nowMs,
+    });
+    return { ok: true, firstSeenSec: Math.floor(firstSeenMs / 1000) };
   }
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -310,7 +319,13 @@ export class JwtAuthGuard implements CanActivate {
       const stepUpMaxAgeMinutes =
         this.configService?.get('STEP_UP_MAX_AGE_MINUTES', { infer: true }) ?? 15;
 
-      if (claims.issuedAt !== null && nowSec - claims.issuedAt > maxSessionHours * 3600) {
+      const sessionKey = `${identity.userProfileId}:${claims.sessionId ?? claims.sub}`;
+      const preCheckTimestamps = [claims.sessionStartedAt, claims.issuedAt].filter(
+        (ts): ts is number => ts !== null,
+      );
+      const preCheckOriginSec =
+        preCheckTimestamps.length > 0 ? Math.min(...preCheckTimestamps) : null;
+      if (preCheckOriginSec !== null && nowSec - preCheckOriginSec > maxSessionHours * 3600) {
         await this.authAudit.recordSecurityEvent({
           actorUserId: identity.userProfileId,
           actorType: 'platform_admin',
@@ -327,8 +342,8 @@ export class JwtAuthGuard implements CanActivate {
         });
       }
 
-      const sessionKey = `${identity.userProfileId}:${claims.sessionId ?? claims.sub}`;
-      if (!this.touchPrivilegedSession(sessionKey, nowMs, idleMinutes)) {
+      const sessionState = this.evaluatePrivilegedSession(sessionKey, nowMs, idleMinutes);
+      if (!sessionState.ok) {
         await this.authAudit.recordSecurityEvent({
           actorUserId: identity.userProfileId,
           actorType: 'platform_admin',
@@ -342,6 +357,30 @@ export class JwtAuthGuard implements CanActivate {
         throw new UnauthorizedException({
           code: 'SESSION_IDLE_EXPIRED',
           message: 'Your privileged session expired due to inactivity. Please sign in again.',
+        });
+      }
+
+      const originCandidates = [
+        claims.sessionStartedAt,
+        claims.issuedAt,
+        sessionState.firstSeenSec,
+      ].filter((ts): ts is number => ts !== null);
+      const sessionOriginSec = Math.min(...originCandidates);
+      if (nowSec - sessionOriginSec > maxSessionHours * 3600) {
+        this.privilegedSessionState.delete(sessionKey);
+        await this.authAudit.recordSecurityEvent({
+          actorUserId: identity.userProfileId,
+          actorType: 'platform_admin',
+          eventType: 'platform.session.max_age_expired',
+          targetEntityType: 'session',
+          targetEntityId: claims.sessionId ?? identity.userProfileId,
+          outcome: 'denied',
+          correlationId,
+          metadata: { max_hours: maxSessionHours },
+        });
+        throw new UnauthorizedException({
+          code: 'SESSION_EXPIRED',
+          message: 'Privileged session maximum lifetime exceeded. Please sign in again.',
         });
       }
 
@@ -470,6 +509,24 @@ export class JwtAuthGuard implements CanActivate {
           workspaces.length === 0
             ? 'No active tenant workspace assignment exists for your account.'
             : 'Select an authorised workspace tenant to access this resource.',
+      });
+    }
+
+    if (activeTenantWorkspace.mfaRequired && claims.aal !== 'aal2') {
+      await this.authAudit.recordSecurityEvent({
+        tenantId: activeTenantWorkspace.tenantId,
+        actorUserId: identity.userProfileId,
+        actorType: 'user',
+        eventType: 'auth.tenant_mfa.required_denied',
+        targetEntityType: 'tenant',
+        targetEntityId: activeTenantWorkspace.tenantId,
+        outcome: 'denied',
+        correlationId,
+        metadata: { aal: claims.aal, path: request.path },
+      });
+      throw new ForbiddenException({
+        code: 'MFA_VERIFICATION_REQUIRED',
+        message: 'Multi-factor authentication is required to access this workspace.',
       });
     }
 

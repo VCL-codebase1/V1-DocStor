@@ -12,6 +12,7 @@ import {
   dbPlatformCreateTenantAdminInvitation,
   dbPlatformGetOverview,
   dbPlatformGetSettings,
+  dbPlatformPrepareResendInvitation,
   dbPlatformRevokeInvitation,
   dbPlatformTransitionAdminAssignment,
   dbPlatformTransitionTenantStatus,
@@ -140,31 +141,8 @@ describe('V1-DocStor Migration 0005 Platform Console & Concurrency Safeguards (L
     );
   });
 
-  it('3. serialises admin privilege mutations with pg_advisory_xact_lock and protects last active admin', async () => {
-    // Part A: Concurrent two-connection attempt to revoke/suspend sole admin both fail cleanly.
-    const results = await Promise.allSettled([
-      withTransaction(appPoolA, (db) =>
-        dbPlatformTransitionAdminAssignment(db, {
-          actorUserId: existingLiveAdminProfileId,
-          assignmentId: existingLiveAdminAssignmentId,
-          action: 'revoke',
-          reason: 'Concurrent safeguard probe A',
-        }),
-      ),
-      withTransaction(appPoolB, (db) =>
-        dbPlatformTransitionAdminAssignment(db, {
-          actorUserId: existingLiveAdminProfileId,
-          assignmentId: existingLiveAdminAssignmentId,
-          action: 'suspend',
-          reason: 'Concurrent safeguard probe B',
-        }),
-      ),
-    ]);
-
-    expect(results[0].status).toBe('rejected');
-    expect(results[1].status).toBe('rejected');
-
-    // Part B: Verify advisory lock 947261005 genuinely blocks concurrent mutation across pools.
+  it('3. serialises admin privilege mutations with pg_advisory_xact_lock and protects last eligible active admin', async () => {
+    // Part A: Cross-pool advisory lock 947261005 blocks concurrent transition across pools without mutating live rows.
     const holder = await appPoolA.connect();
     let blockedWaitMs = 0;
     try {
@@ -172,10 +150,11 @@ describe('V1-DocStor Migration 0005 Platform Console & Concurrency Safeguards (L
       await holder.query('SELECT pg_advisory_xact_lock(947261005)');
 
       const start = Date.now();
+      const nonExistentAssignmentId = randomUUID();
       const contenderPromise = withTransaction(appPoolB, (db) =>
         dbPlatformTransitionAdminAssignment(db, {
           actorUserId: existingLiveAdminProfileId,
-          assignmentId: existingLiveAdminAssignmentId,
+          assignmentId: nonExistentAssignmentId,
           action: 'suspend',
           reason: 'Advisory lock timing check',
         }),
@@ -191,6 +170,57 @@ describe('V1-DocStor Migration 0005 Platform Console & Concurrency Safeguards (L
     } finally {
       holder.release();
     }
+
+    // Part B: Inside a rolled-back admin transaction, verify the last-admin safeguard counts eligible active
+    // identities (up.status = 'active' AND paa.status = 'active'), not merely active assignment rows.
+    await withRolledBackAppTransaction(adminPool, async (db, client) => {
+      // Suspend all other active super admins in this rolled-back tx so only existingLiveAdminAssignmentId remains active.
+      await client.query(
+        `UPDATE app.platform_admin_assignments
+         SET status = 'suspended', updated_at = now()
+         WHERE platform_role = 'platform_super_admin'
+           AND status = 'active'
+           AND id <> $1::uuid`,
+        [existingLiveAdminAssignmentId],
+      );
+
+      // Add a suspended user profile whose assignment row is still 'active' — must NOT satisfy the invariant.
+      const suspendedProfileRes = await client.query<{ id: string }>(
+        `INSERT INTO app.user_profiles (auth_user_id, display_name, status)
+         VALUES ($1::uuid, 'Suspended Profile With Active Assignment', 'suspended')
+         RETURNING id`,
+        [randomUUID()],
+      );
+      await client.query(
+        `INSERT INTO app.platform_admin_assignments (user_profile_id, platform_role, status, granted_by_user_id)
+         VALUES ($1::uuid, 'platform_super_admin', 'active', $2::uuid)`,
+        [suspendedProfileRes.rows[0]!.id, existingLiveAdminProfileId],
+      );
+
+      await client.query('SAVEPOINT last_admin_suspend_chk');
+      await expectRejectionMatching(
+        dbPlatformTransitionAdminAssignment(db, {
+          actorUserId: existingLiveAdminProfileId,
+          assignmentId: existingLiveAdminAssignmentId,
+          action: 'suspend',
+          reason: 'Last eligible admin suspend safeguard check',
+        }),
+        /LAST_PLATFORM_ADMIN_PROTECTED/i,
+      );
+      await client.query('ROLLBACK TO SAVEPOINT last_admin_suspend_chk');
+
+      await client.query('SAVEPOINT last_admin_revoke_chk');
+      await expectRejectionMatching(
+        dbPlatformTransitionAdminAssignment(db, {
+          actorUserId: existingLiveAdminProfileId,
+          assignmentId: existingLiveAdminAssignmentId,
+          action: 'revoke',
+          reason: 'Last eligible admin revoke safeguard check',
+        }),
+        /LAST_PLATFORM_ADMIN_PROTECTED/i,
+      );
+      await client.query('ROLLBACK TO SAVEPOINT last_admin_revoke_chk');
+    });
 
     const check = await adminPool.query<{ status: string }>(
       'SELECT status FROM app.platform_admin_assignments WHERE id = $1::uuid',
@@ -326,6 +356,140 @@ describe('V1-DocStor Migration 0005 Platform Console & Concurrency Safeguards (L
         reason: 'Integration revoke test',
       });
       expect(revoked).toBe('revoked');
+    });
+  });
+
+  it('6. enforces invitation expiry, revocation, resend rotation, wrong-email rejection, and issuer authority revalidation inside rolled-back transaction', async () => {
+    await withRolledBackAppTransaction(adminPool, async (db, client) => {
+      const targetEmail = `plat-lifecycle-${Date.now()}@example.test`;
+      const initialHash = createHash('sha256').update(randomUUID()).digest('hex');
+
+      const inviteId = await dbPlatformCreateAdminInvitation(db, {
+        actorUserId: existingLiveAdminProfileId,
+        emailNormalized: targetEmail,
+        displayName: 'Lifecycle Invitee',
+        tokenHash: initialHash,
+        expiresAt: new Date(Date.now() + 86_400_000),
+      });
+
+      // Resend rotates token_hash and extends expires_at.
+      const rotatedHash = createHash('sha256').update(randomUUID()).digest('hex');
+      const resent = await dbPlatformPrepareResendInvitation(db, {
+        actorUserId: existingLiveAdminProfileId,
+        invitationId: inviteId,
+        newTokenHash: rotatedHash,
+        newExpiresAt: new Date(Date.now() + 172_800_000),
+      });
+      expect(resent?.scope).toBe('platform');
+      const hashCheck = await client.query<{ token_hash: string }>(
+        'SELECT token_hash FROM app.platform_invitations WHERE id = $1::uuid',
+        [inviteId],
+      );
+      expect(hashCheck.rows[0]?.token_hash).toBe(rotatedHash);
+
+      // Wrong-email binding rejected.
+      await client.query('SAVEPOINT wrong_email_chk');
+      await expectRejectionMatching(
+        dbAcceptPlatformInvitation(db, {
+          authUserId: randomUUID(),
+          emailNormalized: 'impostor@example.test',
+          invitationId: inviteId,
+        }),
+        /no valid pending platform invitation/i,
+      );
+      await client.query('ROLLBACK TO SAVEPOINT wrong_email_chk');
+
+      // Expiry enforcement rejected (respecting platform_invitations_expiry_after_create_chk).
+      await client.query('SAVEPOINT expired_invite_chk');
+      await client.query(
+        `UPDATE app.platform_invitations
+         SET created_at = now() - interval '2 days', expires_at = now() - interval '1 hour'
+         WHERE id = $1::uuid`,
+        [inviteId],
+      );
+      await expectRejectionMatching(
+        dbAcceptPlatformInvitation(db, {
+          authUserId: randomUUID(),
+          emailNormalized: targetEmail,
+          invitationId: inviteId,
+        }),
+        /no valid pending platform invitation/i,
+      );
+      await client.query('ROLLBACK TO SAVEPOINT expired_invite_chk');
+
+      // Issuer authority revalidation: create a secondary issuer, invite target, then suspend issuer before acceptance.
+      const tempIssuerProfileRes = await client.query<{ id: string }>(
+        `INSERT INTO app.user_profiles (auth_user_id, display_name, status)
+         VALUES ($1::uuid, 'Temporary Issuer', 'active')
+         RETURNING id`,
+        [randomUUID()],
+      );
+      const tempIssuerProfileId = tempIssuerProfileRes.rows[0]!.id;
+      const tempIssuerAssignRes = await client.query<{ id: string }>(
+        `INSERT INTO app.platform_admin_assignments (user_profile_id, platform_role, status, granted_by_user_id)
+         VALUES ($1::uuid, 'platform_super_admin', 'active', $2::uuid)
+         RETURNING id`,
+        [tempIssuerProfileId, existingLiveAdminProfileId],
+      );
+      const tempIssuerAssignId = tempIssuerAssignRes.rows[0]!.id;
+
+      const issuerCheckEmail = `issuer-reval-${Date.now()}@example.test`;
+      const issuerInviteId = await dbPlatformCreateAdminInvitation(db, {
+        actorUserId: tempIssuerProfileId,
+        emailNormalized: issuerCheckEmail,
+        displayName: 'Issuer Reval Invitee',
+        tokenHash: createHash('sha256').update(randomUUID()).digest('hex'),
+        expiresAt: new Date(Date.now() + 86_400_000),
+      });
+
+      const suspendedIssuerStatus = await dbPlatformTransitionAdminAssignment(db, {
+        actorUserId: existingLiveAdminProfileId,
+        assignmentId: tempIssuerAssignId,
+        action: 'suspend',
+        reason: 'Issuer authority revoked before invite accepted',
+      });
+      expect(suspendedIssuerStatus).toBe('suspended');
+
+      await client.query('SAVEPOINT issuer_reval_chk');
+      await expectRejectionMatching(
+        dbAcceptPlatformInvitation(db, {
+          authUserId: randomUUID(),
+          emailNormalized: issuerCheckEmail,
+          invitationId: issuerInviteId,
+        }),
+        /issuer no longer holds active platform administrator authority/i,
+      );
+      await client.query('ROLLBACK TO SAVEPOINT issuer_reval_chk');
+
+      // Revoked invitation blocks acceptance AND blocks resend.
+      await dbPlatformRevokeInvitation(db, {
+        actorUserId: existingLiveAdminProfileId,
+        invitationId: inviteId,
+        reason: 'Revoked during lifecycle security check',
+      });
+
+      await client.query('SAVEPOINT revoked_accept_chk');
+      await expectRejectionMatching(
+        dbAcceptPlatformInvitation(db, {
+          authUserId: randomUUID(),
+          emailNormalized: targetEmail,
+          invitationId: inviteId,
+        }),
+        /no valid pending platform invitation/i,
+      );
+      await client.query('ROLLBACK TO SAVEPOINT revoked_accept_chk');
+
+      await client.query('SAVEPOINT revoked_resend_chk');
+      await expectRejectionMatching(
+        dbPlatformPrepareResendInvitation(db, {
+          actorUserId: existingLiveAdminProfileId,
+          invitationId: inviteId,
+          newTokenHash: createHash('sha256').update(randomUUID()).digest('hex'),
+          newExpiresAt: new Date(Date.now() + 86_400_000),
+        }),
+        /cannot resend revoked invitation/i,
+      );
+      await client.query('ROLLBACK TO SAVEPOINT revoked_resend_chk');
     });
   });
 });

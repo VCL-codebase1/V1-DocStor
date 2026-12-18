@@ -8,8 +8,17 @@ export const SUPABASE_ADMIN_PORT = Symbol('SUPABASE_ADMIN_PORT');
 export interface SupabaseAdminUserMeta {
   id: string;
   email: string;
+  isConfirmed: boolean;
   factorsCount: number;
   hasVerifiedTotp: boolean;
+}
+
+export interface GenerateInviteLinkResult {
+  authUserId: string | null;
+  actionLink: string | null;
+  hashedToken?: string | null;
+  verificationType?: 'invite' | 'magiclink';
+  error?: string;
 }
 
 export interface SupabaseAdminPort {
@@ -19,7 +28,8 @@ export interface SupabaseAdminPort {
     email: string;
     redirectTo: string;
     metadata?: Record<string, unknown>;
-  }): Promise<{ authUserId: string | null; actionLink: string | null; error?: string }>;
+    existingUnconfirmed?: boolean;
+  }): Promise<GenerateInviteLinkResult>;
   listAuthUsersMap(): Promise<Map<string, SupabaseAdminUserMeta>>;
 }
 
@@ -67,6 +77,8 @@ export class SupabaseAdminService implements SupabaseAdminPort {
   private mapSupabaseUser(user: {
     id: string;
     email?: string | null;
+    email_confirmed_at?: string | null;
+    last_sign_in_at?: string | null;
     factors?: Array<{ factor_type?: string; status?: string }> | null;
   }): SupabaseAdminUserMeta | null {
     if (!user.email) {
@@ -79,6 +91,7 @@ export class SupabaseAdminService implements SupabaseAdminPort {
     return {
       id: user.id,
       email: user.email.toLowerCase(),
+      isConfirmed: Boolean(user.email_confirmed_at || user.last_sign_in_at),
       factorsCount: factors.length,
       hasVerifiedTotp,
     };
@@ -123,7 +136,8 @@ export class SupabaseAdminService implements SupabaseAdminPort {
     email: string;
     redirectTo: string;
     metadata?: Record<string, unknown>;
-  }): Promise<{ authUserId: string | null; actionLink: string | null; error?: string }> {
+    existingUnconfirmed?: boolean;
+  }): Promise<GenerateInviteLinkResult> {
     if (this.customPort) {
       return this.customPort.generateInviteLink(params);
     }
@@ -135,27 +149,61 @@ export class SupabaseAdminService implements SupabaseAdminPort {
       };
     }
 
-    const { data, error } = await this.client.auth.admin.generateLink({
-      type: 'invite',
-      email: params.email.trim().toLowerCase(),
+    const normalizedEmail = params.email.trim().toLowerCase();
+
+    if (!params.existingUnconfirmed) {
+      const { data, error } = await this.client.auth.admin.generateLink({
+        type: 'invite',
+        email: normalizedEmail,
+        options: {
+          redirectTo: params.redirectTo,
+          data: params.metadata,
+        },
+      });
+
+      if (!error) {
+        return {
+          authUserId: data.user?.id ?? null,
+          actionLink: data.properties?.action_link ?? null,
+          hashedToken: data.properties?.hashed_token ?? null,
+          verificationType: 'invite',
+        };
+      }
+
+      if (!error.message.toLowerCase().includes('already')) {
+        this.logger.warn(`Failed to generate Supabase invite link: ${error.message}`);
+        return {
+          authUserId: null,
+          actionLink: null,
+          error: error.message.slice(0, 200),
+        };
+      }
+    }
+
+    const { data: magicData, error: magicError } = await this.client.auth.admin.generateLink({
+      type: 'magiclink',
+      email: normalizedEmail,
       options: {
         redirectTo: params.redirectTo,
-        data: params.metadata,
       },
     });
 
-    if (error) {
-      this.logger.warn(`Failed to generate Supabase invite link: ${error.message}`);
+    if (magicError) {
+      this.logger.warn(
+        `Failed to generate onboarding magiclink for unconfirmed user: ${magicError.message}`,
+      );
       return {
         authUserId: null,
         actionLink: null,
-        error: error.message.slice(0, 200),
+        error: magicError.message.slice(0, 200),
       };
     }
 
     return {
-      authUserId: data.user?.id ?? null,
-      actionLink: data.properties?.action_link ?? null,
+      authUserId: magicData.user?.id ?? null,
+      actionLink: magicData.properties?.action_link ?? null,
+      hashedToken: magicData.properties?.hashed_token ?? null,
+      verificationType: 'magiclink',
     };
   }
 

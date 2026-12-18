@@ -198,6 +198,23 @@ export class AuthController {
       });
     }
 
+    if (match.mfaRequired && principal.claims.aal !== 'aal2') {
+      await this.authAudit.recordSecurityEvent({
+        tenantId: match.tenantId,
+        actorUserId: principal.identity.userProfileId,
+        actorType: 'user',
+        eventType: 'auth.workspace.mfa_required_denied',
+        targetEntityType: 'tenant',
+        targetEntityId: match.tenantId,
+        outcome: 'denied',
+        correlationId: principal.correlationId,
+      });
+      throw new ForbiddenException({
+        code: 'MFA_VERIFICATION_REQUIRED',
+        message: 'Multi-factor authentication verification is required for this tenant workspace.',
+      });
+    }
+
     await this.authAudit.recordSecurityEvent({
       tenantId: match.tenantId,
       actorUserId: principal.identity.userProfileId,

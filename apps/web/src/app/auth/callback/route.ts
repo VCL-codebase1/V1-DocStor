@@ -41,7 +41,18 @@ function selectCallbackVerifier(
 export async function GET(request: NextRequest): Promise<NextResponse> {
   const requestUrl = new URL(request.url);
   const { searchParams, origin } = requestUrl;
-  const safeNext = sanitizeRedirectPath(searchParams.get('next'), '/dashboard');
+  const safeNextPath = sanitizeRedirectPath(searchParams.get('next'), '/dashboard');
+
+  const targetUrl = new URL(`${origin}${safeNextPath}`);
+  const invitation = searchParams.get('invitation');
+  const scope = searchParams.get('scope');
+  if (invitation && !targetUrl.searchParams.has('invitation')) {
+    targetUrl.searchParams.set('invitation', invitation);
+  }
+  if (scope && !targetUrl.searchParams.has('scope')) {
+    targetUrl.searchParams.set('scope', scope);
+  }
+  const safeNext = `${targetUrl.pathname}${targetUrl.search}`;
 
   const supabase = await createSupabaseServerClient();
   if (!supabase) {

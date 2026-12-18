@@ -439,13 +439,48 @@ export class PlatformService {
     }
 
     const actorUserId = principal.identity.userProfileId;
-    const [overview, tenantRows, auditRows] = await this.runStore(async (store) =>
-      Promise.all([
-        store.getOverview(actorUserId),
-        store.listTenants({ actorUserId, limit: 5, offset: 0 }),
-        store.listAuditEvents({ actorUserId, limit: 8, offset: 0 }),
-      ]),
-    );
+    const { overview, tenantRows, auditRows, archivedRows } = await this.runStore(async (store) => {
+      const ov = await store.getOverview(actorUserId);
+      const tenants = await store.listTenants({ actorUserId, limit: 10, offset: 0 });
+      const audits = await store.listAuditEvents({ actorUserId, limit: 8, offset: 0 });
+      const breakdown = Array.isArray(ov.lifecycle_breakdown) ? ov.lifecycle_breakdown : [];
+      const hasArchived = breakdown.some(
+        (item) => String(item.status) === 'archived' && Number(item.count ?? 0) > 0,
+      );
+      const archived = hasArchived
+        ? await store.listTenants({ actorUserId, status: 'archived', limit: 100, offset: 0 })
+        : [];
+      return {
+        overview: ov,
+        tenantRows: tenants,
+        auditRows: audits,
+        archivedRows: archived.filter((row) => row.status === 'archived'),
+      };
+    });
+
+    const lifecycleBreakdown = Array.isArray(overview.lifecycle_breakdown)
+      ? overview.lifecycle_breakdown.map((item) => ({
+          status: String(item.status),
+          count: Number(item.count ?? 0),
+        }))
+      : [];
+
+    const archivedCount = lifecycleBreakdown.find((b) => b.status === 'archived')?.count ?? 0;
+    const operationalTenantCount = Math.max(0, Number(overview.tenant_count ?? 0) - archivedCount);
+
+    let archivedAllocatedBytes = 0n;
+    let archivedUsedBytes = 0n;
+    for (const row of archivedRows) {
+      archivedAllocatedBytes += BigInt(row.allocated_quota_bytes ?? '0');
+      archivedUsedBytes += BigInt(row.used_bytes ?? '0');
+    }
+
+    const rawAllocatedBytes = BigInt(overview.total_allocated_bytes ?? '0');
+    const rawUsedBytes = BigInt(overview.total_used_bytes ?? '0');
+    const operationalAllocatedBytes =
+      rawAllocatedBytes > archivedAllocatedBytes ? rawAllocatedBytes - archivedAllocatedBytes : 0n;
+    const operationalUsedBytes =
+      rawUsedBytes > archivedUsedBytes ? rawUsedBytes - archivedUsedBytes : 0n;
 
     return {
       status: 'authenticated_platform_console',
@@ -454,25 +489,23 @@ export class PlatformService {
       boundaryStatement:
         'Platform Administration provides tenant lifecycle governance only and grants zero automatic access to tenant documents, customer content, or tenant approvals.',
       bootstrapCompleted: overview.bootstrap_completed,
-      tenantCount: Number(overview.tenant_count ?? 0),
+      tenantCount: operationalTenantCount,
       activeTenants: Number(overview.active_tenants ?? 0),
       suspendedTenants: Number(overview.suspended_tenants ?? 0),
       activePlatformAdmins: Number(overview.active_platform_admins ?? 0),
       pendingInvitations: Number(overview.pending_invitations ?? 0),
-      totalAllocatedStorageBytes: String(overview.total_allocated_bytes ?? '0'),
-      totalUsedStorageBytes: String(overview.total_used_bytes ?? '0'),
+      totalAllocatedStorageBytes: operationalAllocatedBytes.toString(),
+      totalUsedStorageBytes: operationalUsedBytes.toString(),
       serviceHealth: {
         api: 'ok',
         database: 'connected',
         emailProvider: emailProviderStatus,
       },
-      lifecycleBreakdown: Array.isArray(overview.lifecycle_breakdown)
-        ? overview.lifecycle_breakdown.map((item) => ({
-            status: String(item.status),
-            count: Number(item.count ?? 0),
-          }))
-        : [],
-      recentTenants: tenantRows.map((row) => this.mapTenantSummary(row)),
+      lifecycleBreakdown,
+      recentTenants: tenantRows
+        .filter((row) => row.status !== 'archived')
+        .slice(0, 5)
+        .map((row) => this.mapTenantSummary(row)),
       recentActivity: auditRows.map((row) => this.mapAuditEvent(row)),
     };
   }
@@ -566,11 +599,13 @@ export class PlatformService {
     let actionUrl: string | null = null;
     let isReconciledExisting = false;
 
-    if (existingAuthUser) {
+    const activatePath = `/auth/activate?invitation=${encodeURIComponent(params.invitationId)}&scope=${params.scope}`;
+
+    if (existingAuthUser?.isConfirmed) {
       isReconciledExisting = true;
-      actionUrl = `${appBaseUrl}/auth/activate?invitation=${encodeURIComponent(params.invitationId)}&scope=${params.scope}`;
+      actionUrl = `${appBaseUrl}/login?next=${encodeURIComponent(activatePath)}`;
     } else {
-      const redirectTo = `${appBaseUrl}/auth/callback?next=/auth/activate&invitation=${encodeURIComponent(params.invitationId)}&scope=${params.scope}`;
+      const redirectTo = `${appBaseUrl}${activatePath}`;
       const generated = await this.supabaseAdmin.generateInviteLink({
         email: normalizedEmail,
         redirectTo,
@@ -578,8 +613,15 @@ export class PlatformService {
           docstor_invitation_id: params.invitationId,
           docstor_scope: params.scope,
         },
+        existingUnconfirmed: Boolean(existingAuthUser),
       });
-      if (!generated.actionLink) {
+
+      if (generated.hashedToken) {
+        const verificationType = generated.verificationType ?? 'invite';
+        actionUrl = `${appBaseUrl}/auth/activate?token_hash=${encodeURIComponent(generated.hashedToken)}&type=${verificationType}&invitation=${encodeURIComponent(params.invitationId)}&scope=${params.scope}`;
+      } else if (generated.actionLink) {
+        actionUrl = generated.actionLink;
+      } else {
         const errMsg = generated.error ?? 'Unable to generate Supabase Auth onboarding link.';
         await this.runStore((store) =>
           store.updateInvitationDelivery({
@@ -593,7 +635,6 @@ export class PlatformService {
         );
         return { deliveryStatus: 'failed', deliveryError: errMsg };
       }
-      actionUrl = generated.actionLink;
     }
 
     const template =

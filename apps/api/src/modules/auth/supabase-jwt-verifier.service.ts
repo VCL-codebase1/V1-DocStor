@@ -32,6 +32,16 @@ const claimsSchema = z.object({
 
 const ALLOWED_JWT_ALGORITHMS = ['ES256', 'RS256', 'EdDSA'];
 
+function isMfaAmrMethod(method: string): boolean {
+  const normalized = method.toLowerCase();
+  return (
+    normalized === 'totp' ||
+    normalized === 'webauthn' ||
+    normalized === 'mfa' ||
+    normalized.startsWith('mfa/')
+  );
+}
+
 @Injectable()
 export class SupabaseJwtVerifierService {
   private readonly expectedIssuer: string | null;
@@ -101,8 +111,10 @@ export class SupabaseJwtVerifierService {
 
       const aal = parsed.data.aal ?? 'aal1';
       const totpAmr = parsed.data.amr
-        ?.filter((entry) => ['totp', 'mfa', 'webauthn'].includes(entry.method.toLowerCase()))
+        ?.filter((entry) => isMfaAmrMethod(entry.method))
         .sort((a, b) => b.timestamp - a.timestamp)[0];
+      const sessionStartedAt =
+        parsed.data.amr?.map((entry) => entry.timestamp).sort((a, b) => a - b)[0] ?? null;
 
       return {
         sub: parsed.data.sub,
@@ -111,8 +123,9 @@ export class SupabaseJwtVerifierService {
         audience: parsed.data.aud,
         sessionId: parsed.data.session_id ?? null,
         aal,
+        sessionStartedAt,
         issuedAt: parsed.data.iat ?? null,
-        mfaVerifiedAt: totpAmr?.timestamp ?? (aal === 'aal2' ? (parsed.data.iat ?? null) : null),
+        mfaVerifiedAt: totpAmr?.timestamp ?? null,
         expiresAt: parsed.data.exp,
       };
     } catch (error) {

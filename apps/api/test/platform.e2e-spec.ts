@@ -44,7 +44,8 @@ describe('Platform Administration Console & Branded Email API (e2e)', () => {
   const originalEnv = { ...process.env };
 
   let emailMode: 'sent' | 'failed' | 'not_configured' = 'sent';
-  let emailExistingUser = false;
+  let emailExistingUser: 'none' | 'confirmed' | 'unconfirmed' = 'none';
+  let includeArchivedArtifact = false;
   let activeAdminCount = 2;
   let tenantStatus = 'active';
   let invitationDeliveryRecords: Array<{
@@ -60,10 +61,13 @@ describe('Platform Administration Console & Branded Email API (e2e)', () => {
     aal?: 'aal1' | 'aal2';
     sessionId?: string;
     iatOffsetSeconds?: number;
+    passwordOffsetSeconds?: number;
     mfaOffsetSeconds?: number | null;
+    mfaMethod?: string;
   }): Promise<string> {
     const nowSec = Math.floor(Date.now() / 1000);
     const iat = nowSec - (params.iatOffsetSeconds ?? 5);
+    const passwordTs = nowSec - (params.passwordOffsetSeconds ?? params.iatOffsetSeconds ?? 5);
     const mfaTs = params.mfaOffsetSeconds === null ? null : nowSec - (params.mfaOffsetSeconds ?? 5);
 
     const payload: Record<string, unknown> = {
@@ -73,10 +77,10 @@ describe('Platform Administration Console & Branded Email API (e2e)', () => {
       amr:
         (params.aal ?? 'aal2') === 'aal2' && mfaTs !== null
           ? [
-              { method: 'password', timestamp: iat },
-              { method: 'totp', timestamp: mfaTs },
+              { method: 'password', timestamp: passwordTs },
+              { method: params.mfaMethod ?? 'totp', timestamp: mfaTs },
             ]
-          : [{ method: 'password', timestamp: iat }],
+          : [{ method: 'password', timestamp: passwordTs }],
     };
 
     return new SignJWT(payload)
@@ -217,37 +221,62 @@ describe('Platform Administration Console & Branded Email API (e2e)', () => {
       async getOverview() {
         return {
           bootstrap_completed: true,
-          tenant_count: '2',
+          tenant_count: includeArchivedArtifact ? '3' : '2',
           active_tenants: '2',
           suspended_tenants: '0',
           active_platform_admins: String(activeAdminCount),
           pending_invitations: '1',
-          total_allocated_bytes: '107374182400',
+          total_allocated_bytes: includeArchivedArtifact ? '161061273600' : '107374182400',
           total_used_bytes: '0',
-          lifecycle_breakdown: [{ status: 'active', count: 2 }],
+          lifecycle_breakdown: includeArchivedArtifact
+            ? [
+                { status: 'active', count: 2 },
+                { status: 'archived', count: 1 },
+              ]
+            : [{ status: 'active', count: 2 }],
         };
       },
-      async listTenants() {
-        return [
-          {
-            id: EXISTING_TENANT_ID,
-            display_name: 'Meridian Holdings (Demo)',
-            legal_name: 'Meridian Holdings Limited',
-            slug: 'meridian-holdings-demo',
-            tenant_type: 'enterprise',
-            status: tenantStatus,
-            country_code: 'NG',
-            timezone: 'Africa/Lagos',
-            locale: 'en-GB',
-            allocated_quota_bytes: '53687091200',
-            used_bytes: '0',
-            active_member_count: '0',
-            pending_admin_invitations: '0',
-            created_at: new Date(),
-            updated_at: new Date(),
-            total_count: '1',
-          },
-        ];
+      async listTenants(params) {
+        const archivedRow = {
+          id: '10000000-0000-4000-8000-000000000099',
+          display_name: 'Integration Synthetic Tenant',
+          legal_name: 'Integration Synthetic Tenant Ltd',
+          slug: 'it-synthetic-archived',
+          tenant_type: 'enterprise',
+          status: 'archived',
+          country_code: 'NG',
+          timezone: 'Africa/Lagos',
+          locale: 'en-GB',
+          allocated_quota_bytes: '53687091200',
+          used_bytes: '0',
+          active_member_count: '0',
+          pending_admin_invitations: '0',
+          created_at: new Date(),
+          updated_at: new Date(),
+          total_count: '1',
+        };
+        if (params?.status === 'archived') {
+          return includeArchivedArtifact ? [archivedRow] : [];
+        }
+        const activeRow = {
+          id: EXISTING_TENANT_ID,
+          display_name: 'Meridian Holdings (Demo)',
+          legal_name: 'Meridian Holdings Limited',
+          slug: 'meridian-holdings-demo',
+          tenant_type: 'enterprise',
+          status: tenantStatus,
+          country_code: 'NG',
+          timezone: 'Africa/Lagos',
+          locale: 'en-GB',
+          allocated_quota_bytes: '53687091200',
+          used_bytes: '0',
+          active_member_count: '0',
+          pending_admin_invitations: '0',
+          created_at: new Date(),
+          updated_at: new Date(),
+          total_count: includeArchivedArtifact ? '2' : '1',
+        };
+        return includeArchivedArtifact ? [archivedRow, activeRow] : [activeRow];
       },
       async getTenant(_actorId, tenantId) {
         if (tenantId !== EXISTING_TENANT_ID && tenantId !== CREATED_TENANT_ID) {
@@ -440,12 +469,13 @@ describe('Platform Administration Console & Branded Email API (e2e)', () => {
     const fakeSupabaseAdmin: SupabaseAdminPort = {
       isConfigured: () => true,
       async findUserByEmail(email) {
-        if (emailExistingUser) {
+        if (emailExistingUser === 'confirmed' || emailExistingUser === 'unconfirmed') {
           return {
             id: 'existing-auth-user-uuid',
             email,
-            factorsCount: 1,
-            hasVerifiedTotp: true,
+            isConfirmed: emailExistingUser === 'confirmed',
+            factorsCount: emailExistingUser === 'confirmed' ? 1 : 0,
+            hasVerifiedTotp: emailExistingUser === 'confirmed',
           };
         }
         return null;
@@ -454,6 +484,8 @@ describe('Platform Administration Console & Branded Email API (e2e)', () => {
         return {
           authUserId: 'new-auth-user-uuid',
           actionLink: `https://e2e-platform.supabase.co/auth/v1/verify?redirect_to=${encodeURIComponent(params.redirectTo)}`,
+          hashedToken: params.existingUnconfirmed ? 'hashed-magic-tok' : 'hashed-invite-tok',
+          verificationType: params.existingUnconfirmed ? 'magiclink' : 'invite',
         };
       },
       async listAuthUsersMap() {
@@ -463,6 +495,7 @@ describe('Platform Administration Console & Branded Email API (e2e)', () => {
             {
               id: PLATFORM_ADMIN_AUTH_ID,
               email: 'admin@v1-docstor.test',
+              isConfirmed: true,
               factorsCount: 1,
               hasVerifiedTotp: true,
             },
@@ -493,7 +526,7 @@ describe('Platform Administration Console & Branded Email API (e2e)', () => {
 
   beforeEach(() => {
     emailMode = 'sent';
-    emailExistingUser = false;
+    emailExistingUser = 'none';
     activeAdminCount = 2;
     tenantStatus = 'active';
     invitationDeliveryRecords = [];
@@ -598,6 +631,82 @@ describe('Platform Administration Console & Branded Email API (e2e)', () => {
       .set('Authorization', `Bearer ${freshToken}`)
       .send({ reason: 'Compliance hold' })
       .expect(201);
+
+    // Refreshed access token (recent iat) must NOT bypass 12h max session age from original amr login.
+    const refreshedAgedSessionToken = await signToken({
+      sub: PLATFORM_ADMIN_AUTH_ID,
+      aal: 'aal2',
+      iatOffsetSeconds: 5,
+      passwordOffsetSeconds: 13 * 3600,
+      mfaOffsetSeconds: 10,
+      sessionId: 'sess-aged-refreshed',
+    });
+    const refreshedAgedRes = await request(app.getHttpServer())
+      .get('/api/v1/platform/overview')
+      .set('Authorization', `Bearer ${refreshedAgedSessionToken}`)
+      .expect(401);
+    expect(refreshedAgedRes.body.code).toBe('SESSION_EXPIRED');
+
+    // Refreshed access token with stale TOTP amr (25m old) must fail step-up MFA.
+    const refreshedStaleMfaToken = await signToken({
+      sub: PLATFORM_ADMIN_AUTH_ID,
+      aal: 'aal2',
+      iatOffsetSeconds: 5,
+      passwordOffsetSeconds: 25 * 60,
+      mfaOffsetSeconds: 25 * 60,
+      sessionId: 'sess-stale-mfa-refreshed',
+    });
+    const refreshedStepUpRes = await request(app.getHttpServer())
+      .post(`/api/v1/platform/tenants/${EXISTING_TENANT_ID}/reactivate`)
+      .set('Authorization', `Bearer ${refreshedStaleMfaToken}`)
+      .send({ reason: 'Stale MFA refresh test' })
+      .expect(403);
+    expect(refreshedStepUpRes.body.code).toBe('STEP_UP_MFA_REQUIRED');
+
+    // aal2 claim with NO MFA amr entry cannot fabricate freshness from iat.
+    const noMfaAmrToken = await signToken({
+      sub: PLATFORM_ADMIN_AUTH_ID,
+      aal: 'aal2',
+      iatOffsetSeconds: 5,
+      mfaOffsetSeconds: null,
+      sessionId: 'sess-no-mfa-amr',
+    });
+    const noAmrRes = await request(app.getHttpServer())
+      .post(`/api/v1/platform/tenants/${EXISTING_TENANT_ID}/reactivate`)
+      .set('Authorization', `Bearer ${noMfaAmrToken}`)
+      .send({ reason: 'Missing MFA AMR check' })
+      .expect(403);
+    expect(noAmrRes.body.code).toBe('STEP_UP_MFA_REQUIRED');
+
+    // Recognises Supabase mfa/totp method string for valid fresh step-up.
+    const mfaPrefixToken = await signToken({
+      sub: PLATFORM_ADMIN_AUTH_ID,
+      aal: 'aal2',
+      mfaMethod: 'mfa/totp',
+      sessionId: 'sess-mfa-prefix',
+    });
+    await request(app.getHttpServer())
+      .post(`/api/v1/platform/tenants/${EXISTING_TENANT_ID}/reactivate`)
+      .set('Authorization', `Bearer ${mfaPrefixToken}`)
+      .send({ reason: 'Valid mfa/totp prefix step-up' })
+      .expect(201);
+  });
+
+  it('excludes archived artifacts from operational overview tenant count, storage totals, and recentTenants', async () => {
+    includeArchivedArtifact = true;
+    const freshToken = await signToken({ sub: PLATFORM_ADMIN_AUTH_ID, aal: 'aal2' });
+
+    const overviewRes = await request(app.getHttpServer())
+      .get('/api/v1/platform/overview')
+      .set('Authorization', `Bearer ${freshToken}`)
+      .expect(200);
+
+    expect(overviewRes.body.tenantCount).toBe(2);
+    expect(overviewRes.body.totalAllocatedStorageBytes).toBe('107374182400');
+    expect(
+      overviewRes.body.recentTenants.every((t: { status: string }) => t.status !== 'archived'),
+    ).toBe(true);
+    includeArchivedArtifact = false;
   });
 
   it('provisions tenant and dispatches branded Resend invitation, preserving tenant if email fails', async () => {
@@ -644,11 +753,11 @@ describe('Platform Administration Console & Branded Email API (e2e)', () => {
     expect(invitationDeliveryRecords.at(-1)?.deliveryError).toContain('rate limit');
   });
 
-  it('reconciles existing Auth users safely without calling generateInviteLink password reset', async () => {
-    emailExistingUser = true;
+  it('reconciles confirmed Auth users via login-first link and regenerates token_hash for unconfirmed Auth users', async () => {
+    emailExistingUser = 'confirmed';
     const freshToken = await signToken({ sub: PLATFORM_ADMIN_AUTH_ID, aal: 'aal2' });
 
-    const res = await request(app.getHttpServer())
+    const confirmedRes = await request(app.getHttpServer())
       .post('/api/v1/platform/administrators/invite')
       .set('Authorization', `Bearer ${freshToken}`)
       .send({
@@ -658,8 +767,23 @@ describe('Platform Administration Console & Branded Email API (e2e)', () => {
       })
       .expect(201);
 
-    expect(res.body.deliveryStatus).toBe('reconciled_existing_user');
-    expect(sentEmails[0]?.html).toContain('/auth/activate');
+    expect(confirmedRes.body.deliveryStatus).toBe('reconciled_existing_user');
+    expect(sentEmails[0]?.html).toContain('/login?next=');
+
+    emailExistingUser = 'unconfirmed';
+    const unconfirmedRes = await request(app.getHttpServer())
+      .post('/api/v1/platform/administrators/invite')
+      .set('Authorization', `Bearer ${freshToken}`)
+      .send({
+        email: 'pending.retry@docstor.test',
+        displayName: 'Unconfirmed Retry Operator',
+        platformRole: 'platform_super_admin',
+      })
+      .expect(201);
+
+    expect(unconfirmedRes.body.deliveryStatus).toBe('sent');
+    expect(sentEmails[1]?.html).toContain('/auth/activate?token_hash=hashed-magic-tok');
+    expect(sentEmails[1]?.html).toContain('type=magiclink');
   });
 
   it('enforces LAST_PLATFORM_ADMIN_PROTECTED conflict (409) when attempting to revoke sole admin', async () => {

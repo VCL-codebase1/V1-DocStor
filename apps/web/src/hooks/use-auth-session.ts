@@ -3,6 +3,7 @@
 import { useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { App } from 'antd';
 import type { AuthenticatedUserContext } from '@v1-docstor/contracts';
 import { fetchCurrentUserContext, recordLogoutAuditRequest } from '@/lib/api-client';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
@@ -10,6 +11,7 @@ import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 export function useAuthSession() {
   const router = useRouter();
   const queryClient = useQueryClient();
+  const { modal } = App.useApp();
 
   const query = useQuery<AuthenticatedUserContext | null>({
     queryKey: ['auth-session-context'],
@@ -36,7 +38,7 @@ export function useAuthSession() {
     },
   });
 
-  const signOut = useCallback(async () => {
+  const performSignOut = useCallback(async () => {
     const supabase = getSupabaseBrowserClient();
     if (supabase) {
       const {
@@ -48,9 +50,24 @@ export function useAuthSession() {
       await supabase.auth.signOut();
     }
     queryClient.removeQueries({ queryKey: ['auth-session-context'] });
+    queryClient.removeQueries({ queryKey: ['platform'] });
     router.replace('/login');
     router.refresh();
   }, [queryClient, router]);
+
+  const signOut = useCallback(() => {
+    modal.confirm({
+      title: 'Sign out',
+      content: 'Are you sure you want to sign out?',
+      okText: 'Yes',
+      cancelText: 'No',
+      okButtonProps: { danger: true },
+      centered: true,
+      maskClosable: false,
+      keyboard: false,
+      onOk: performSignOut,
+    });
+  }, [modal, performSignOut]);
 
   return {
     userContext: query.data ?? null,

@@ -7,9 +7,10 @@
         "parameters": [
           {
             "name": "tenantId",
-            "required": true,
+            "required": false,
             "in": "query",
             "schema": {
+              "format": "uuid",
               "type": "string"
             }
           }
@@ -17,6 +18,12 @@
         "responses": {
           "200": {
             "description": "Verified user profile and workspace capabilities."
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer JWT."
+          },
+          "403": {
+            "description": "Unlinked, suspended, or unauthorised workspace context."
           }
         },
         "security": [
@@ -52,32 +59,41 @@
         "parameters": [
           {
             "name": "tenantId",
-            "required": true,
+            "required": false,
             "in": "query",
             "schema": {
+              "format": "uuid",
               "type": "string"
             }
           },
           {
             "name": "companyId",
-            "required": true,
+            "required": false,
             "in": "query",
             "schema": {
+              "format": "uuid",
               "type": "string"
             }
           },
           {
             "name": "departmentId",
-            "required": true,
+            "required": false,
             "in": "query",
             "schema": {
+              "format": "uuid",
               "type": "string"
             }
           }
         ],
         "responses": {
           "200": {
-            "description": ""
+            "description": "Effective permissions evaluated for the requested scope."
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer JWT."
+          },
+          "403": {
+            "description": "Caller is not an active member of the requested tenant."
           }
         },
         "security": [

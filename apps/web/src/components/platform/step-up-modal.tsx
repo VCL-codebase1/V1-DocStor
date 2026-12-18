@@ -59,6 +59,8 @@ export function StepUpMfaModal({ open, onCancel, onVerified }: StepUpMfaModalPro
       onCancel={submitting ? undefined : onCancel}
       footer={null}
       centered
+      maskClosable={false}
+      keyboard={false}
       width={440}
       title={
         <div className="flex items-center gap-2 text-[#29251F]">

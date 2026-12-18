@@ -40,6 +40,7 @@ const USERS = {
   platformSuperAdminAuthId: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
   platformSupportReservedAuthId: 'ffffffff-ffff-4fff-8fff-ffffffffffff',
   inviteeAuthId: '99999999-9999-4999-8999-999999999999',
+  mfaEnforcedTenantUserAuthId: '12121212-1212-4121-8121-121212121212',
 };
 
 describe('Authentication, Identity Resolution, RBAC & Platform Boundary (e2e)', () => {
@@ -165,6 +166,17 @@ describe('Authentication, Identity Resolution, RBAC & Platform Boundary (e2e)', 
                 status: 'active',
               },
             };
+          case USERS.mfaEnforcedTenantUserAuthId:
+            return {
+              userProfileId: '01000000-0000-4000-8000-000000000006',
+              authUserId,
+              displayName: 'MFA Enforced Tenant Admin',
+              firstName: 'Sam',
+              lastName: 'Taylor',
+              accountStatus: 'active',
+              lastLoginAt: null,
+              platformAssignment: null,
+            };
           default:
             return null;
         }
@@ -181,6 +193,7 @@ describe('Authentication, Identity Resolution, RBAC & Platform Boundary (e2e)', 
               lifecycleStatus: 'active',
               membershipId: '03000000-0000-4000-8000-000000000001',
               platformRole: null,
+              mfaRequired: false,
               roles: [
                 {
                   assignmentId: '04000000-0000-4000-8000-000000000001',
@@ -196,6 +209,32 @@ describe('Authentication, Identity Resolution, RBAC & Platform Boundary (e2e)', 
             },
           ];
         }
+        if (userProfileId === '01000000-0000-4000-8000-000000000006') {
+          return [
+            {
+              workspaceType: 'tenant',
+              tenantId: TENANT_2,
+              tenantName: 'Helios Infrastructure Group',
+              tenantSlug: 'helios-group',
+              lifecycleStatus: 'active',
+              membershipId: '03000000-0000-4000-8000-000000000006',
+              platformRole: null,
+              mfaRequired: true,
+              roles: [
+                {
+                  assignmentId: '04000000-0000-4000-8000-000000000006',
+                  scopeLevel: 'tenant',
+                  companyId: null,
+                  companyName: null,
+                  departmentId: null,
+                  departmentName: null,
+                  roleCode: 'tenant_admin',
+                  roleName: 'Tenant Administrator',
+                },
+              ],
+            },
+          ];
+        }
         return [];
       },
 
@@ -205,6 +244,9 @@ describe('Authentication, Identity Resolution, RBAC & Platform Boundary (e2e)', 
           userProfileId === '01000000-0000-4000-8000-000000000003' &&
           (!companyId || companyId === COMPANY_A)
         ) {
+          return ['document:approve', 'document:read', 'tenant:read'];
+        }
+        if (tenantId === TENANT_2 && userProfileId === '01000000-0000-4000-8000-000000000006') {
           return ['document:approve', 'document:read', 'tenant:read'];
         }
         return [];
@@ -430,5 +472,75 @@ describe('Authentication, Identity Resolution, RBAC & Platform Boundary (e2e)', 
       .set('X-Company-Id', COMPANY_B)
       .expect(403);
     expect(siblingDenied.body.code).toBe('INSUFFICIENT_PERMISSION');
+  });
+
+  it('enforces tenant mfaRequired policy across /me, workspace selection, and protected tenant routes', async () => {
+    const optionalMfaToken = await signToken({ sub: USERS.companyManagerAuthId, aal: 'aal1' });
+    const meOptional = await request(app.getHttpServer())
+      .get('/api/v1/me')
+      .set('Authorization', `Bearer ${optionalMfaToken}`)
+      .expect(200);
+    expect(meOptional.body.activeWorkspace.mfaRequired).toBe(false);
+
+    await request(app.getHttpServer())
+      .post('/api/v1/auth/workspace')
+      .set('Authorization', `Bearer ${optionalMfaToken}`)
+      .send({ workspaceType: 'tenant', tenantId: TENANT_1 })
+      .expect(201);
+
+    await request(app.getHttpServer())
+      .get('/api/v1/test-protected/approve-document')
+      .set('Authorization', `Bearer ${optionalMfaToken}`)
+      .set('X-Tenant-Id', TENANT_1)
+      .set('X-Company-Id', COMPANY_A)
+      .expect(200);
+
+    const adminAal2Token = await signToken({ sub: USERS.platformSuperAdminAuthId, aal: 'aal2' });
+    const meAdmin = await request(app.getHttpServer())
+      .get('/api/v1/me')
+      .set('Authorization', `Bearer ${adminAal2Token}`)
+      .expect(200);
+    expect(meAdmin.body.activeWorkspace.mfaRequired).toBe(true);
+
+    const enforcedAal1Token = await signToken({
+      sub: USERS.mfaEnforcedTenantUserAuthId,
+      aal: 'aal1',
+    });
+    const meEnforced = await request(app.getHttpServer())
+      .get('/api/v1/me')
+      .set('Authorization', `Bearer ${enforcedAal1Token}`)
+      .expect(200);
+    expect(meEnforced.body.activeWorkspace.mfaRequired).toBe(true);
+
+    const wsDenied = await request(app.getHttpServer())
+      .post('/api/v1/auth/workspace')
+      .set('Authorization', `Bearer ${enforcedAal1Token}`)
+      .send({ workspaceType: 'tenant', tenantId: TENANT_2 })
+      .expect(403);
+    expect(wsDenied.body.code).toBe('MFA_VERIFICATION_REQUIRED');
+
+    const routeDenied = await request(app.getHttpServer())
+      .get('/api/v1/test-protected/approve-document')
+      .set('Authorization', `Bearer ${enforcedAal1Token}`)
+      .set('X-Tenant-Id', TENANT_2)
+      .expect(403);
+    expect(routeDenied.body.code).toBe('MFA_VERIFICATION_REQUIRED');
+
+    const enforcedAal2Token = await signToken({
+      sub: USERS.mfaEnforcedTenantUserAuthId,
+      aal: 'aal2',
+    });
+    await request(app.getHttpServer())
+      .post('/api/v1/auth/workspace')
+      .set('Authorization', `Bearer ${enforcedAal2Token}`)
+      .send({ workspaceType: 'tenant', tenantId: TENANT_2 })
+      .expect(201);
+
+    const routeAllowed = await request(app.getHttpServer())
+      .get('/api/v1/test-protected/approve-document')
+      .set('Authorization', `Bearer ${enforcedAal2Token}`)
+      .set('X-Tenant-Id', TENANT_2)
+      .expect(200);
+    expect(routeAllowed.body.approved).toBe(true);
   });
 });

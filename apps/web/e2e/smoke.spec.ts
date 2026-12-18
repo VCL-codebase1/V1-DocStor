@@ -109,12 +109,12 @@ test.describe('V1-DocStor Authentication & Security Smoke Suite (PROMPT-004)', (
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.getByRole('link', { name: 'Forgot password?' }).click();
     await expect(page).toHaveURL(/\/forgot-password$/);
-    await expect(page.getByText('Reset your password')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Reset your password' })).toBeVisible();
     await capture(page, '03-forgot-password.png');
 
     // Verify reset-password password policy checklist feedback
     await page.goto('/reset-password', { waitUntil: 'networkidle' });
-    await expect(page.getByText('Set a new password')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Set a new password' })).toBeVisible();
     await expect(page.getByText('At least 12 characters')).toBeVisible();
     await page.getByPlaceholder('Enter strong password').fill('V1DocStor!2026');
     await capture(page, '04-reset-password.png');

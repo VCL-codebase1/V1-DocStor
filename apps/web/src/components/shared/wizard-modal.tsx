@@ -96,7 +96,8 @@ export function WizardModal({
       centered
       destroyOnHidden
       closable={!submitting}
-      maskClosable={!submitting}
+      maskClosable={false}
+      keyboard={false}
       styles={{
         body: { padding: '24px 24px 20px' },
       }}
@@ -114,7 +115,7 @@ export function WizardModal({
 
           {/* Thin linear step-progress bar matching designer multi-step modal pattern */}
           <div
-            className="mt-3 h-[3px] w-full overflow-hidden rounded-full"
+            className="mt-3 h-0.75 w-full overflow-hidden rounded-full"
             style={{ backgroundColor: UI_COLORS.trackBg }}
             role="progressbar"
             aria-valuenow={progressPercent}
@@ -152,7 +153,13 @@ export function WizardModal({
           </div>
         ) : null}
 
-        <div className="max-h-[60vh] overflow-y-auto pr-1">{step?.content}</div>
+        <div className="max-h-[60vh] overflow-y-auto pr-1">
+          {steps.map((s, idx) => (
+            <div key={s.key} className={idx === safeIndex ? 'block' : 'hidden'}>
+              {s.content}
+            </div>
+          ))}
+        </div>
 
         {isLast && confirmationText && onConfirmedChange ? (
           <div className="pt-1">
@@ -216,7 +223,7 @@ export function WizardReviewGrid({ fields }: { fields: WizardSummaryField[] }) {
       {fields.map((field) => (
         <div key={field.label}>
           <div className="text-[12px] font-medium text-[#5F5F5F]">{field.label}</div>
-          <div className="mt-0.5 text-[14px] font-semibold text-[#29251F] break-words">
+          <div className="mt-0.5 text-[14px] font-semibold text-[#29251F] wrap-break-word">
             {field.value}
           </div>
           {field.secondaryValue ? (

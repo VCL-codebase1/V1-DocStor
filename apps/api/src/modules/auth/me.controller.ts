@@ -1,5 +1,13 @@
 import { Controller, ForbiddenException, Get, Inject, Query } from '@nestjs/common';
-import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiForbiddenResponse,
+  ApiOkResponse,
+  ApiOperation,
+  ApiQuery,
+  ApiTags,
+  ApiUnauthorizedResponse,
+} from '@nestjs/swagger';
 import {
   type AuthenticatedUserContext,
   type PermissionsResponse,
@@ -37,7 +45,10 @@ export class MeController {
     summary:
       'Resolve verified Supabase user to Docstor application profile, workspaces and permissions',
   })
+  @ApiQuery({ name: 'tenantId', required: false, format: 'uuid' })
   @ApiOkResponse({ description: 'Verified user profile and workspace capabilities.' })
+  @ApiUnauthorizedResponse({ description: 'Missing, invalid, or expired bearer JWT.' })
+  @ApiForbiddenResponse({ description: 'Unlinked, suspended, or unauthorised workspace context.' })
   async getMe(
     @CurrentPrincipal() principal: AuthenticatedPrincipal,
     @Query('tenantId') requestedTenantId?: string,
@@ -58,6 +69,7 @@ export class MeController {
             membershipId: null,
             roles: [],
             platformRole: principal.identity.platformAssignment.platformRole,
+            mfaRequired: true,
           }
         : null;
 
@@ -164,6 +176,12 @@ export class MeController {
   @ApiOperation({
     summary: 'Evaluate effective RBAC permissions for a tenant and optional company/department',
   })
+  @ApiQuery({ name: 'tenantId', required: false, format: 'uuid' })
+  @ApiQuery({ name: 'companyId', required: false, format: 'uuid' })
+  @ApiQuery({ name: 'departmentId', required: false, format: 'uuid' })
+  @ApiOkResponse({ description: 'Effective permissions evaluated for the requested scope.' })
+  @ApiUnauthorizedResponse({ description: 'Missing, invalid, or expired bearer JWT.' })
+  @ApiForbiddenResponse({ description: 'Caller is not an active member of the requested tenant.' })
   async getPermissions(
     @CurrentPrincipal() principal: AuthenticatedPrincipal,
     @Query('tenantId') tenantId?: string,

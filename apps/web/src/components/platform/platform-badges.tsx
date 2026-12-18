@@ -91,6 +91,19 @@ export function AuditOutcomeTag({ outcome }: { outcome: string }) {
   return <Tag color="red">Failure</Tag>;
 }
 
+export function AdminStatusTag({ status }: { status: string }) {
+  switch (status) {
+    case 'active':
+      return <Tag color="green">Active</Tag>;
+    case 'suspended':
+      return <Tag color="orange">Suspended</Tag>;
+    case 'revoked':
+      return <Tag color="red">Revoked</Tag>;
+    default:
+      return <Tag>{status}</Tag>;
+  }
+}
+
 interface ReasonConfirmModalProps {
   open: boolean;
   title: string;
@@ -132,6 +145,8 @@ export function ReasonConfirmModal({
       footer={null}
       centered
       destroyOnHidden
+      maskClosable={false}
+      keyboard={false}
       width={460}
       title={title}
     >

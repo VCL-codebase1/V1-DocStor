@@ -18,6 +18,7 @@ import {
   dbAcceptPlatformInvitation,
   evaluateTenantPermissions as dbEvaluateTenantPermissions,
   getPlatformBootstrapStatus as dbGetPlatformBootstrapStatus,
+  getTenantMfaRequired as dbGetTenantMfaRequired,
   listActiveRoleAssignments as dbListActiveRoleAssignments,
   listUserWorkspaces as dbListUserWorkspaces,
   lookupUserIdentity as dbLookupUserIdentity,
@@ -136,23 +137,27 @@ export class IdentityResolutionService {
 
     const summaries: WorkspaceSummary[] = [];
     for (const ws of rawWorkspaces) {
-      const assignments = await this.databaseService.withTenantContext(
+      const { assignments, mfaRequired } = await this.databaseService.withTenantContext(
         ws.tenant_id,
         async (db) => {
           const rows = await dbListActiveRoleAssignments(db, {
             tenantId: ws.tenant_id,
             membershipId: ws.membership_id,
           });
-          return rows.map<RoleAssignmentSummary>((row) => ({
-            assignmentId: row.assignmentId,
-            scopeLevel: row.scopeLevel as RoleAssignmentSummary['scopeLevel'],
-            companyId: row.companyId,
-            companyName: row.companyName,
-            departmentId: row.departmentId,
-            departmentName: row.departmentName,
-            roleCode: row.roleCode,
-            roleName: row.roleName,
-          }));
+          const tenantMfaRequired = await dbGetTenantMfaRequired(db, ws.tenant_id);
+          return {
+            assignments: rows.map<RoleAssignmentSummary>((row) => ({
+              assignmentId: row.assignmentId,
+              scopeLevel: row.scopeLevel as RoleAssignmentSummary['scopeLevel'],
+              companyId: row.companyId,
+              companyName: row.companyName,
+              departmentId: row.departmentId,
+              departmentName: row.departmentName,
+              roleCode: row.roleCode,
+              roleName: row.roleName,
+            })),
+            mfaRequired: tenantMfaRequired,
+          };
         },
         userProfileId,
       );
@@ -166,6 +171,7 @@ export class IdentityResolutionService {
         membershipId: ws.membership_id,
         roles: assignments,
         platformRole: null,
+        mfaRequired,
       });
     }
 
