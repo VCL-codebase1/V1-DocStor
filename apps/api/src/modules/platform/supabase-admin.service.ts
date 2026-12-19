@@ -21,6 +21,13 @@ export interface GenerateInviteLinkResult {
   error?: string;
 }
 
+export interface GenerateRecoveryLinkResult {
+  authUserId: string | null;
+  actionLink: string | null;
+  hashedToken?: string | null;
+  error?: string;
+}
+
 export interface SupabaseAdminPort {
   isConfigured(): boolean;
   findUserByEmail(email: string): Promise<SupabaseAdminUserMeta | null>;
@@ -30,6 +37,10 @@ export interface SupabaseAdminPort {
     metadata?: Record<string, unknown>;
     existingUnconfirmed?: boolean;
   }): Promise<GenerateInviteLinkResult>;
+  generateRecoveryLink?(params: {
+    email: string;
+    redirectTo: string;
+  }): Promise<GenerateRecoveryLinkResult>;
   listAuthUsersMap(): Promise<Map<string, SupabaseAdminUserMeta>>;
 }
 
@@ -204,6 +215,46 @@ export class SupabaseAdminService implements SupabaseAdminPort {
       actionLink: magicData.properties?.action_link ?? null,
       hashedToken: magicData.properties?.hashed_token ?? null,
       verificationType: 'magiclink',
+    };
+  }
+
+  async generateRecoveryLink(params: {
+    email: string;
+    redirectTo: string;
+  }): Promise<GenerateRecoveryLinkResult> {
+    if (this.customPort?.generateRecoveryLink) {
+      return this.customPort.generateRecoveryLink(params);
+    }
+    if (!this.client) {
+      return {
+        authUserId: null,
+        actionLink: null,
+        error: 'Supabase administrative credentials are not configured.',
+      };
+    }
+
+    const normalizedEmail = params.email.trim().toLowerCase();
+    const { data, error } = await this.client.auth.admin.generateLink({
+      type: 'recovery',
+      email: normalizedEmail,
+      options: {
+        redirectTo: params.redirectTo,
+      },
+    });
+
+    if (error) {
+      this.logger.warn(`Failed to generate Supabase recovery link: ${error.message}`);
+      return {
+        authUserId: null,
+        actionLink: null,
+        error: error.message.slice(0, 200),
+      };
+    }
+
+    return {
+      authUserId: data.user?.id ?? null,
+      actionLink: data.properties?.action_link ?? null,
+      hashedToken: data.properties?.hashed_token ?? null,
     };
   }
 

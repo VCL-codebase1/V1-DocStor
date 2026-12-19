@@ -1,4 +1,5 @@
 import { Global, Module } from '@nestjs/common';
+import { SUPABASE_ADMIN_PORT, SupabaseAdminService } from '../platform/supabase-admin.service.js';
 import { AuthAuditService } from './auth-audit.service.js';
 import { AuthController } from './auth.controller.js';
 import { JwtAuthGuard } from './auth.guards.js';
@@ -21,9 +22,11 @@ import {
     { provide: SUPABASE_JWKS_RESOLVER, useValue: undefined },
     { provide: IDENTITY_STORE_PORT, useValue: undefined },
     { provide: PRIVILEGED_SESSION_STORE_PORT, useValue: undefined },
+    { provide: SUPABASE_ADMIN_PORT, useValue: undefined },
     SupabaseJwtVerifierService,
     IdentityResolutionService,
     PrivilegedSessionService,
+    SupabaseAdminService,
     AuthAuditService,
     JwtAuthGuard,
     RateLimitGuard,
@@ -32,6 +35,7 @@ import {
     SupabaseJwtVerifierService,
     IdentityResolutionService,
     PrivilegedSessionService,
+    SupabaseAdminService,
     AuthAuditService,
     JwtAuthGuard,
     RateLimitGuard,

@@ -7,7 +7,7 @@ import { PasswordRulesChecklist } from '@/components/auth/password-rules-checkli
 import { useResetPassword, type ResetPasswordValues } from '@/hooks/use-reset-password';
 
 export function ResetPasswordView() {
-  const { submitting, errorMessage, completed, handleSubmit } = useResetPassword();
+  const { verifyingLink, submitting, errorMessage, completed, handleSubmit } = useResetPassword();
   const [draftPassword, setDraftPassword] = useState('');
 
   if (completed) {
@@ -70,8 +70,8 @@ export function ResetPasswordView() {
           htmlType="submit"
           size="large"
           block
-          loading={submitting}
-          disabled={submitting}
+          loading={verifyingLink || submitting}
+          disabled={verifyingLink || submitting}
           className="font-semibold"
           style={{ backgroundColor: '#764E01', borderColor: '#764E01', height: 44 }}
         >

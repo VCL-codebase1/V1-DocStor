@@ -1,4 +1,3 @@
-import { jest } from '@jest/globals';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose';
@@ -845,7 +844,9 @@ describe('Platform Administration Console & Branded Email API (e2e)', () => {
   it('enforces idle expiry without silent revival and immediate logout revocation for privileged sessions', async () => {
     const idleSessionId = 'sess-idle-revoke-test';
     const baseNow = Date.now();
-    const dateSpy = jest.spyOn(Date, 'now').mockReturnValue(baseNow);
+    const originalDateNow = Date.now;
+    let mockedNow = baseNow;
+    Date.now = () => mockedNow;
 
     try {
       const token = await signToken({
@@ -860,7 +861,7 @@ describe('Platform Administration Console & Branded Email API (e2e)', () => {
         .expect(200);
 
       // Advance clock 31 minutes past lastSeen (exceeding 30-minute idle timeout).
-      dateSpy.mockReturnValue(baseNow + 31 * 60_000);
+      mockedNow = baseNow + 31 * 60_000;
       const idleToken = await signToken({
         sub: PLATFORM_ADMIN_AUTH_ID,
         aal: 'aal2',
@@ -880,7 +881,7 @@ describe('Platform Administration Console & Branded Email API (e2e)', () => {
       expect(reviveRes.body.code).toBe('SESSION_EXPIRED');
 
       // Fresh session revoked immediately upon logout-audit.
-      dateSpy.mockReturnValue(baseNow);
+      mockedNow = baseNow;
       const logoutSessionId = 'sess-explicit-logout-test';
       const logoutToken = await signToken({
         sub: PLATFORM_ADMIN_AUTH_ID,
@@ -903,7 +904,7 @@ describe('Platform Administration Console & Branded Email API (e2e)', () => {
         .expect(401);
       expect(postLogoutRes.body.code).toBe('SESSION_EXPIRED');
     } finally {
-      dateSpy.mockRestore();
+      Date.now = originalDateNow;
     }
   });
 });

@@ -3,22 +3,42 @@ import {
   Body,
   Controller,
   ForbiddenException,
+  Headers,
+  HttpCode,
+  HttpStatus,
   Inject,
   NotFoundException,
   Post,
+  ServiceUnavailableException,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ConfigService } from '@nestjs/config';
+import {
+  ApiBadRequestResponse,
+  ApiBearerAuth,
+  ApiOkResponse,
+  ApiOperation,
+  ApiServiceUnavailableResponse,
+  ApiTags,
+  ApiTooManyRequestsResponse,
+} from '@nestjs/swagger';
 import {
   acceptInvitationRequestSchema,
+  forgotPasswordSchema,
   hasPrivilegedTenantAdminPermission,
   workspaceSelectionSchema,
 } from '@v1-docstor/contracts';
+import { randomUUID } from 'node:crypto';
+import type { ApiEnv } from '../../config/env.schema.js';
+import { renderPasswordRecoveryEmail } from '../email/email-templates.js';
+import { EmailService } from '../email/email.service.js';
+import { SupabaseAdminService } from '../platform/supabase-admin.service.js';
 import { AuthAuditService } from './auth-audit.service.js';
 import {
   AllowPendingActivation,
   AllowUnassigned,
   AllowUnlinkedIdentity,
   CurrentPrincipal,
+  Public,
 } from './auth.decorators.js';
 import type { AuthenticatedPrincipal } from './auth.types.js';
 import { IdentityResolutionService } from './identity-resolution.service.js';
@@ -29,13 +49,169 @@ import { PrivilegedSessionService } from './privileged-session.service.js';
 @Controller('auth')
 export class AuthController {
   constructor(
+    @Inject(ConfigService)
+    private readonly configService: ConfigService<ApiEnv, true>,
     @Inject(IdentityResolutionService)
     private readonly identityResolution: IdentityResolutionService,
     @Inject(PrivilegedSessionService)
     private readonly privilegedSessions: PrivilegedSessionService,
+    @Inject(SupabaseAdminService)
+    private readonly supabaseAdmin: SupabaseAdminService,
+    @Inject(EmailService)
+    private readonly emailService: EmailService,
     @Inject(AuthAuditService)
     private readonly authAudit: AuthAuditService,
   ) {}
+
+  @Public()
+  @Post('forgot-password')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary:
+      'Request a branded password recovery email (non-enumerating, rate-limited, Resend-delivered)',
+  })
+  @ApiOkResponse({
+    description:
+      'Request accepted. If an active confirmed account matches, a branded recovery link was sent.',
+  })
+  @ApiBadRequestResponse({ description: 'Invalid email address format.' })
+  @ApiTooManyRequestsResponse({ description: 'Too many recovery requests from this client.' })
+  @ApiServiceUnavailableResponse({ description: 'Recovery or email delivery service unavailable.' })
+  async forgotPassword(
+    @Body() rawBody: unknown,
+    @Headers('x-correlation-id') rawCorrelationId?: string,
+  ): Promise<{ status: 'accepted' }> {
+    const parsed = forgotPasswordSchema.safeParse(rawBody ?? {});
+    if (!parsed.success) {
+      throw new BadRequestException({
+        code: 'VALIDATION_FAILED',
+        message: 'Enter a valid work email address.',
+      });
+    }
+
+    if (!this.supabaseAdmin.isConfigured() || !this.emailService.isConfigured()) {
+      throw new ServiceUnavailableException({
+        code: 'RECOVERY_UNAVAILABLE',
+        message:
+          'Password recovery email service is currently unavailable. Contact your administrator.',
+      });
+    }
+
+    const correlationId = rawCorrelationId?.trim() || randomUUID();
+    const email = parsed.data.email;
+
+    const authUser = await this.supabaseAdmin.findUserByEmail(email);
+    if (!authUser || !authUser.isConfirmed) {
+      await this.authAudit
+        .recordSecurityEvent({
+          actorUserId: null,
+          actorType: 'system',
+          eventType: 'auth.password_recovery.ignored',
+          targetEntityType: 'password_recovery',
+          targetEntityId: null,
+          outcome: 'denied',
+          correlationId,
+          metadata: { reason: authUser ? 'unconfirmed_account' : 'unknown_email' },
+        })
+        .catch(() => undefined);
+      return { status: 'accepted' };
+    }
+
+    const identity = await this.identityResolution.findIdentityByAuthUserId(authUser.id);
+    if (!identity || identity.accountStatus !== 'active') {
+      await this.authAudit
+        .recordSecurityEvent({
+          actorUserId: identity?.userProfileId ?? null,
+          actorType: 'system',
+          eventType: 'auth.password_recovery.ignored',
+          targetEntityType: 'user_profile',
+          targetEntityId: identity?.userProfileId ?? authUser.id,
+          outcome: 'denied',
+          correlationId,
+          metadata: { reason: identity ? identity.accountStatus : 'identity_unlinked' },
+        })
+        .catch(() => undefined);
+      return { status: 'accepted' };
+    }
+
+    const appBaseUrl = this.configService.get('APP_BASE_URL', { infer: true }).replace(/\/$/, '');
+    const redirectTo = `${appBaseUrl}/reset-password`;
+    const linkResult = await this.supabaseAdmin.generateRecoveryLink({
+      email,
+      redirectTo,
+    });
+
+    const actionUrl = linkResult.hashedToken
+      ? `${appBaseUrl}/reset-password?token_hash=${encodeURIComponent(linkResult.hashedToken)}&type=recovery`
+      : linkResult.actionLink;
+
+    if (!actionUrl) {
+      await this.authAudit
+        .recordSecurityEvent({
+          actorUserId: identity.userProfileId,
+          actorType: 'system',
+          eventType: 'auth.password_recovery.link_failed',
+          targetEntityType: 'user_profile',
+          targetEntityId: identity.userProfileId,
+          outcome: 'failure',
+          correlationId,
+        })
+        .catch(() => undefined);
+      throw new ServiceUnavailableException({
+        code: 'RECOVERY_UNAVAILABLE',
+        message: 'Unable to prepare password recovery link right now. Please try again shortly.',
+      });
+    }
+
+    const template = renderPasswordRecoveryEmail({
+      actionUrl,
+      expiresMinutes: 60,
+    });
+    const sendResult = await this.emailService.sendEmail({
+      to: email,
+      channel: 'security',
+      template,
+    });
+
+    if (sendResult.status !== 'sent') {
+      await this.authAudit
+        .recordSecurityEvent({
+          actorUserId: identity.userProfileId,
+          actorType: 'system',
+          eventType: 'auth.password_recovery.delivery_failed',
+          targetEntityType: 'user_profile',
+          targetEntityId: identity.userProfileId,
+          outcome: 'failure',
+          correlationId,
+          metadata: {
+            delivery_status: sendResult.status,
+            error: sendResult.error,
+          },
+        })
+        .catch(() => undefined);
+      throw new ServiceUnavailableException({
+        code: 'EMAIL_DELIVERY_FAILED',
+        message: 'Unable to send recovery email right now. Please try again shortly.',
+      });
+    }
+
+    await this.authAudit
+      .recordSecurityEvent({
+        actorUserId: identity.userProfileId,
+        actorType: 'user',
+        eventType: 'auth.password_recovery.sent',
+        targetEntityType: 'user_profile',
+        targetEntityId: identity.userProfileId,
+        outcome: 'success',
+        correlationId,
+        metadata: {
+          provider_message_id: sendResult.providerRef,
+        },
+      })
+      .catch(() => undefined);
+
+    return { status: 'accepted' };
+  }
 
   @Post('activate')
   @AllowPendingActivation()

@@ -11,6 +11,14 @@ import {
   type IdentityStorePort,
 } from '../src/modules/auth/identity-resolution.service.js';
 import { SUPABASE_JWKS_RESOLVER } from '../src/modules/auth/supabase-jwt-verifier.service.js';
+import {
+  EMAIL_TRANSPORT_CLIENT,
+  type EmailTransportClient,
+} from '../src/modules/email/email.service.js';
+import {
+  SUPABASE_ADMIN_PORT,
+  type SupabaseAdminPort,
+} from '../src/modules/platform/supabase-admin.service.js';
 
 @Controller('test-protected')
 class TestProtectedController {
@@ -42,12 +50,15 @@ const USERS = {
   inviteeAuthId: '99999999-9999-4999-8999-999999999999',
   mfaEnforcedTenantUserAuthId: '12121212-1212-4121-8121-121212121212',
   privilegedTenantAdminOptionalMfaAuthId: '34343434-3434-4343-8343-343434343434',
+  alwaysPendingRecoveryAuthId: '56565656-5656-4565-8565-565656565656',
 };
 
 describe('Authentication, Identity Resolution, RBAC & Platform Boundary (e2e)', () => {
   let app: INestApplication;
   let signingKey: Awaited<ReturnType<typeof generateKeyPair>>['privateKey'];
   let pendingActivated = false;
+  let recoveryEmailMode: 'sent' | 'failed' = 'sent';
+  let sentRecoveryEmails: Array<{ to: string[]; subject: string; html: string }> = [];
 
   const originalEnv = { ...process.env };
 
@@ -84,6 +95,8 @@ describe('Authentication, Identity Resolution, RBAC & Platform Boundary (e2e)', 
     process.env.NODE_ENV = 'test';
     process.env.CORS_ORIGIN = 'http://localhost:3000';
     process.env.SUPABASE_URL = 'https://e2e-project.supabase.co';
+    process.env.APP_BASE_URL = 'http://localhost:3000';
+    process.env.RESEND_API_KEY = 're_test_key_placeholder';
     delete process.env.DATABASE_URL;
 
     const fakeStore: IdentityStorePort = {
@@ -186,6 +199,17 @@ describe('Authentication, Identity Resolution, RBAC & Platform Boundary (e2e)', 
               firstName: 'Casey',
               lastName: 'Brooks',
               accountStatus: 'active',
+              lastLoginAt: null,
+              platformAssignment: null,
+            };
+          case USERS.alwaysPendingRecoveryAuthId:
+            return {
+              userProfileId: '01000000-0000-4000-8000-000000000008',
+              authUserId,
+              displayName: 'Still Pending User',
+              firstName: null,
+              lastName: null,
+              accountStatus: 'pending_activation',
               lastLoginAt: null,
               platformAssignment: null,
             };
@@ -334,6 +358,87 @@ describe('Authentication, Identity Resolution, RBAC & Platform Boundary (e2e)', 
       },
     };
 
+    const fakeEmailClient: EmailTransportClient = {
+      async send(payload) {
+        if (recoveryEmailMode === 'failed') {
+          return {
+            error: {
+              name: 'validation_error',
+              message: 'SMTP/API temporary outage',
+              statusCode: 503,
+            },
+          };
+        }
+        sentRecoveryEmails.push({ to: payload.to, subject: payload.subject, html: payload.html });
+        return { id: 're_recovery_123', error: null };
+      },
+    };
+
+    const fakeSupabaseAdmin: SupabaseAdminPort = {
+      isConfigured: () => true,
+      async findUserByEmail(email) {
+        if (email === 'active.recovery@example.test') {
+          return {
+            id: USERS.companyManagerAuthId,
+            email,
+            isConfirmed: true,
+            factorsCount: 0,
+            hasVerifiedTotp: false,
+          };
+        }
+        if (email === 'suspended.recovery@example.test') {
+          return {
+            id: USERS.suspendedAuthId,
+            email,
+            isConfirmed: true,
+            factorsCount: 0,
+            hasVerifiedTotp: false,
+          };
+        }
+        if (email === 'deactivated.recovery@example.test') {
+          return {
+            id: USERS.deactivatedAuthId,
+            email,
+            isConfirmed: true,
+            factorsCount: 0,
+            hasVerifiedTotp: false,
+          };
+        }
+        if (email === 'pending.recovery@example.test') {
+          return {
+            id: USERS.alwaysPendingRecoveryAuthId,
+            email,
+            isConfirmed: true,
+            factorsCount: 0,
+            hasVerifiedTotp: false,
+          };
+        }
+        if (email === 'unconfirmed.recovery@example.test') {
+          return {
+            id: USERS.companyManagerAuthId,
+            email,
+            isConfirmed: false,
+            factorsCount: 0,
+            hasVerifiedTotp: false,
+          };
+        }
+        return null;
+      },
+      async generateInviteLink() {
+        return { authUserId: null, actionLink: null };
+      },
+      async generateRecoveryLink(params) {
+        return {
+          authUserId: USERS.companyManagerAuthId,
+          actionLink: `https://e2e-project.supabase.co/auth/v1/verify?redirect_to=${encodeURIComponent(params.redirectTo)}`,
+          hashedToken: 'hashed-recovery-tok-123',
+        };
+      },
+      async listAuthUsersMap() {
+        return new Map();
+      },
+    };
+
     const moduleRef = await Test.createTestingModule({
       imports: [AppModule, TestProtectedRoutesModule],
     })
@@ -341,6 +446,10 @@ describe('Authentication, Identity Resolution, RBAC & Platform Boundary (e2e)', 
       .useValue(jwksResolver)
       .overrideProvider(IDENTITY_STORE_PORT)
       .useValue(fakeStore)
+      .overrideProvider(SUPABASE_ADMIN_PORT)
+      .useValue(fakeSupabaseAdmin)
+      .overrideProvider(EMAIL_TRANSPORT_CLIENT)
+      .useValue(fakeEmailClient)
       .compile();
 
     app = moduleRef.createNestApplication();
@@ -633,5 +742,55 @@ describe('Authentication, Identity Resolution, RBAC & Platform Boundary (e2e)', 
       .set('X-Tenant-Id', TENANT_1)
       .expect(200);
     expect(routeAllowed.body.approved).toBe(true);
+  });
+
+  it('dispatches branded password recovery email via Resend without enumerating accounts and surfaces delivery failures', async () => {
+    recoveryEmailMode = 'sent';
+    sentRecoveryEmails = [];
+
+    // Invalid email rejected with 400
+    const invalidRes = await request(app.getHttpServer())
+      .post('/api/v1/auth/forgot-password')
+      .send({ email: 'not-an-email' })
+      .expect(400);
+    expect(invalidRes.body.code).toBe('VALIDATION_FAILED');
+    expect(sentRecoveryEmails).toHaveLength(0);
+
+    // Unknown, unconfirmed, suspended, deactivated, and pending accounts return generic 200 and send 0 emails
+    for (const email of [
+      'unknown@example.test',
+      'unconfirmed.recovery@example.test',
+      'suspended.recovery@example.test',
+      'deactivated.recovery@example.test',
+      'pending.recovery@example.test',
+    ]) {
+      const res = await request(app.getHttpServer())
+        .post('/api/v1/auth/forgot-password')
+        .send({ email })
+        .expect(200);
+      expect(res.body.status).toBe('accepted');
+    }
+    expect(sentRecoveryEmails).toHaveLength(0);
+
+    // Active confirmed account dispatches branded Resend email containing token_hash recovery link
+    const okRes = await request(app.getHttpServer())
+      .post('/api/v1/auth/forgot-password')
+      .send({ email: 'Active.Recovery@Example.Test' })
+      .expect(200);
+    expect(okRes.body.status).toBe('accepted');
+    expect(sentRecoveryEmails).toHaveLength(1);
+    expect(sentRecoveryEmails[0]?.to).toEqual(['active.recovery@example.test']);
+    expect(sentRecoveryEmails[0]?.subject).toBe('Docstor Security: Reset Your Password');
+    expect(sentRecoveryEmails[0]?.html).toContain(
+      '/reset-password?token_hash=hashed-recovery-tok-123&amp;type=recovery',
+    );
+
+    // Provider delivery error surfaces honest 503 EMAIL_DELIVERY_FAILED instead of silent success
+    recoveryEmailMode = 'failed';
+    const failRes = await request(app.getHttpServer())
+      .post('/api/v1/auth/forgot-password')
+      .send({ email: 'active.recovery@example.test' })
+      .expect(503);
+    expect(failRes.body.code).toBe('EMAIL_DELIVERY_FAILED');
   });
 });

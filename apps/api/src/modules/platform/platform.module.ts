@@ -7,7 +7,6 @@ import { PlatformOverviewController } from './platform-overview.controller.js';
 import { PlatformSettingsController } from './platform-settings.controller.js';
 import { PlatformTenantsController } from './platform-tenants.controller.js';
 import { PLATFORM_STORE_PORT, PlatformService } from './platform.service.js';
-import { SUPABASE_ADMIN_PORT, SupabaseAdminService } from './supabase-admin.service.js';
 
 @Module({
   imports: [EmailModule],
@@ -19,12 +18,7 @@ import { SUPABASE_ADMIN_PORT, SupabaseAdminService } from './supabase-admin.serv
     PlatformAuditController,
     PlatformSettingsController,
   ],
-  providers: [
-    { provide: SUPABASE_ADMIN_PORT, useValue: undefined },
-    { provide: PLATFORM_STORE_PORT, useValue: undefined },
-    SupabaseAdminService,
-    PlatformService,
-  ],
-  exports: [SupabaseAdminService, PlatformService],
+  providers: [{ provide: PLATFORM_STORE_PORT, useValue: undefined }, PlatformService],
+  exports: [PlatformService],
 })
 export class PlatformModule {}

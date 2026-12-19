@@ -105,6 +105,42 @@
         "tags": ["Identity & Context"]
       }
     },
+    "/api/v1/auth/forgot-password": {
+      "post": {
+        "operationId": "AuthController_forgotPassword",
+        "parameters": [
+          {
+            "name": "x-correlation-id",
+            "required": true,
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Request accepted. If an active confirmed account matches, a branded recovery link was sent."
+          },
+          "400": {
+            "description": "Invalid email address format."
+          },
+          "429": {
+            "description": "Too many recovery requests from this client."
+          },
+          "503": {
+            "description": "Recovery or email delivery service unavailable."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Request a branded password recovery email (non-enumerating, rate-limited, Resend-delivered)",
+        "tags": ["Authentication Lifecycle"]
+      }
+    },
     "/api/v1/auth/activate": {
       "post": {
         "operationId": "AuthController_activateAccount",

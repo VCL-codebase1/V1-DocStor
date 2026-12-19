@@ -155,6 +155,44 @@ export function recordLogoutAuditRequest(accessToken: string) {
   });
 }
 
+export async function requestPasswordRecovery(payload: {
+  email: string;
+}): Promise<{ status: 'accepted' }> {
+  const baseUrl = webEnv.NEXT_PUBLIC_API_URL.replace(/\/$/, '');
+  const response = await fetch(`${baseUrl}/auth/forgot-password`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(payload),
+    cache: 'no-store',
+  });
+
+  if (!response.ok) {
+    let message = 'Unable to process your request right now. Please try again shortly.';
+    let code: string | undefined;
+    try {
+      const errorPayload = (await response.json()) as {
+        message?: string | string[];
+        code?: string;
+      };
+      if (typeof errorPayload.message === 'string') {
+        message = errorPayload.message;
+      } else if (Array.isArray(errorPayload.message) && errorPayload.message.length > 0) {
+        message = errorPayload.message.join(', ');
+      }
+      if (typeof errorPayload.code === 'string') {
+        code = errorPayload.code;
+      }
+    } catch {
+      // Fall back to safe generic message.
+    }
+    throw new ApiRequestError(message, response.status, code);
+  }
+
+  return (await response.json()) as { status: 'accepted' };
+}
+
 function buildQueryString(params: Record<string, string | number | undefined | null>): string {
   const sp = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
