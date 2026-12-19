@@ -1,4 +1,4 @@
-import { CompaniesView } from '@/components/tenant/organisation/companies-view';
+import { CompaniesView } from '@/components/tenant/organisation/companies/companies-view';
 
 export default function OrganisationPage() {
   return <CompaniesView />;

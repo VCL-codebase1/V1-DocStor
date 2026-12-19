@@ -1,4 +1,4 @@
-import { CompanyDetailView } from '@/components/tenant/organisation/company-detail-view';
+import { CompanyDetailView } from '@/components/tenant/organisation/companies/company-detail-view';
 
 export default async function OrganisationCompanyDetailPage({
   params,

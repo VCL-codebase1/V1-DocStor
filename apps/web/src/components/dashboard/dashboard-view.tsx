@@ -24,7 +24,7 @@ import { DemoBanner } from '@/components/shared/demo-banner';
 import { MetricCard } from '@/components/shared/metric-card';
 import { PageHeader } from '@/components/shared/page-header';
 import { EmptyState, ErrorState, LoadingState } from '@/components/shared/state-feedback';
-import { formatBytesCompact, formatDateShort } from '@/components/tenant/tenant-badges';
+import { formatBytesCompact, formatDateShort } from '@/components/tenant/shared/tenant-badges';
 import { useTenantApi } from '@/hooks/tenant/use-tenant-api';
 import { useDashboardData } from '@/hooks/use-dashboard-data';
 import { fetchDashboardOverview } from '@/lib/tenant-api-client';

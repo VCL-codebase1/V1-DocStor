@@ -1,4 +1,4 @@
-import { RoleEditorView } from '@/components/tenant/admin/role-editor-view';
+import { RoleEditorView } from '@/components/tenant/roles/role-editor-view';
 
 export default async function AdministrationRoleDetailPage({
   params,

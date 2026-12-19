@@ -1,4 +1,4 @@
-import { UserMembershipDetailView } from '@/components/tenant/admin/user-membership-detail-view';
+import { UserMembershipDetailView } from '@/components/tenant/users/user-membership-detail-view';
 
 export default async function AdministrationUserDetailPage({
   params,

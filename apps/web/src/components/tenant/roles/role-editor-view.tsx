@@ -1,97 +1,39 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import Link from 'next/link';
 import { ArrowLeftOutlined, SaveOutlined } from '@ant-design/icons';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, App, Button, Card, Form, Input, Select, Skeleton, Tag } from 'antd';
 import { ROLE_SCOPE_TYPES, type RoleScopeType } from '@v1-docstor/contracts';
 import { StepUpMfaModal } from '@/components/platform/step-up-modal';
 import { PageHeader } from '@/components/shared/page-header';
 import { ErrorState } from '@/components/shared/state-feedback';
-import { PermissionMatrix } from '@/components/tenant/admin/permission-matrix';
-import { OrgStatusTag } from '@/components/tenant/tenant-badges';
-import { AdministrationTabs } from '@/components/tenant/tenant-section-tabs';
-import { useTenantApi } from '@/hooks/tenant/use-tenant-api';
-import { fetchPermissionsCatalogue, fetchRoleDetail, updateRole } from '@/lib/tenant-api-client';
+import { PermissionMatrix } from '@/components/tenant/roles/permission-matrix';
+import { OrgStatusTag } from '@/components/tenant/shared/tenant-badges';
+import { AdministrationTabs } from '@/components/tenant/shared/tenant-section-tabs';
+import { useRoleEditor } from '@/hooks/tenant/use-roles';
 import { UI_COLORS } from '@/theme/brand-theme';
 
 export function RoleEditorView({ roleId }: { roleId: string }) {
   const { message } = App.useApp();
-  const queryClient = useQueryClient();
-  const {
-    tenantId,
-    userProfileId,
-    hasPermission,
-    getAccessToken,
-    handleApiError,
-    stepUpOpen,
-    setStepUpOpen,
-  } = useTenantApi();
-
+  const vm = useRoleEditor(roleId);
   const [form] = Form.useForm<{
     name: string;
     description: string;
     allowedScopes: RoleScopeType[];
   }>();
-  const [draftCodes, setDraftCodes] = useState<string[] | null>(null);
-
-  const roleQuery = useQuery({
-    queryKey: ['tenant', tenantId, userProfileId, 'role-detail', roleId],
-    enabled: Boolean(tenantId && roleId),
-    queryFn: async () => {
-      const token = await getAccessToken();
-      return fetchRoleDetail(token, tenantId!, roleId);
-    },
-  });
-
-  const permissionsQuery = useQuery({
-    queryKey: ['tenant', tenantId, userProfileId, 'permissions-catalogue'],
-    enabled: Boolean(tenantId),
-    queryFn: async () => {
-      const token = await getAccessToken();
-      return fetchPermissionsCatalogue(token, tenantId!);
-    },
-  });
 
   useEffect(() => {
-    if (roleQuery.data) {
-      form.setFieldsValue({
-        name: roleQuery.data.name,
-        description: roleQuery.data.description ?? '',
-        allowedScopes: roleQuery.data.allowedScopes,
-      });
-    }
-  }, [roleQuery.data, form]);
+    const r = vm.roleQuery.data;
+    if (!r) return;
+    form.setFieldsValue({
+      name: r.name,
+      description: r.description ?? '',
+      allowedScopes: r.allowedScopes,
+    });
+  }, [vm.roleQuery.data, form]);
 
-  const selectedCodes = draftCodes ?? roleQuery.data?.permissionCodes ?? [];
-
-  const canEdit = hasPermission('rbac:role_update', 'rbac:manage');
-
-  const saveMutation = useMutation({
-    mutationFn: async (values: {
-      name: string;
-      description: string;
-      allowedScopes: RoleScopeType[];
-    }) => {
-      const token = await getAccessToken();
-      return updateRole(token, tenantId!, roleId, {
-        name: values.name,
-        description: values.description || null,
-        allowedScopes: values.allowedScopes,
-        permissionCodes: selectedCodes,
-      });
-    },
-    onSuccess: () => {
-      message.success('Role updated.');
-      setDraftCodes(null);
-      void queryClient.invalidateQueries({ queryKey: ['tenant', tenantId] });
-      void queryClient.invalidateQueries({ queryKey: ['auth-session-context'] });
-    },
-    onError: (err) => handleApiError(err, 'Unable to update role.'),
-  });
-
-  if (roleQuery.isLoading || permissionsQuery.isLoading) {
+  if (vm.roleQuery.isLoading || vm.permissionsQuery.isLoading) {
     return (
       <div>
         <AdministrationTabs />
@@ -100,26 +42,31 @@ export function RoleEditorView({ roleId }: { roleId: string }) {
     );
   }
 
-  if (roleQuery.isError || !roleQuery.data || permissionsQuery.isError || !permissionsQuery.data) {
+  if (
+    vm.roleQuery.isError ||
+    !vm.roleQuery.data ||
+    vm.permissionsQuery.isError ||
+    !vm.permissionsQuery.data
+  ) {
     return (
       <div>
         <AdministrationTabs />
         <ErrorState
           title="Unable to load role details"
           description={
-            roleQuery.error instanceof Error ? roleQuery.error.message : 'Unexpected error.'
+            vm.roleQuery.error instanceof Error ? vm.roleQuery.error.message : 'Unexpected error.'
           }
           onRetry={() => {
-            void roleQuery.refetch();
-            void permissionsQuery.refetch();
+            void vm.roleQuery.refetch();
+            void vm.permissionsQuery.refetch();
           }}
         />
       </div>
     );
   }
 
-  const role = roleQuery.data;
-  const isReadOnly = !canEdit || role.isSystemTemplate || role.status !== 'active';
+  const role = vm.roleQuery.data;
+  const isReadOnly = !vm.canEdit || role.isSystemTemplate || role.status !== 'active';
 
   return (
     <div className="space-y-4">
@@ -137,7 +84,7 @@ export function RoleEditorView({ roleId }: { roleId: string }) {
               <Button
                 type="primary"
                 icon={<SaveOutlined />}
-                loading={saveMutation.isPending}
+                loading={vm.saveMutation.isPending}
                 onClick={() => void form.submit()}
               >
                 Save changes
@@ -163,7 +110,7 @@ export function RoleEditorView({ roleId }: { roleId: string }) {
           form={form}
           layout="vertical"
           disabled={isReadOnly}
-          onFinish={(values) => saveMutation.mutate(values)}
+          onFinish={(values) => vm.saveMutation.mutate(values)}
         >
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <Form.Item label="Role name" name="name" rules={[{ required: true, min: 2 }]}>
@@ -188,18 +135,18 @@ export function RoleEditorView({ roleId }: { roleId: string }) {
 
       <Card title="Permission matrix" style={{ borderColor: UI_COLORS.border }}>
         <PermissionMatrix
-          permissions={permissionsQuery.data}
-          selectedCodes={selectedCodes}
-          onChange={setDraftCodes}
+          permissions={vm.permissionsQuery.data}
+          selectedCodes={vm.selectedCodes}
+          onChange={vm.setDraftCodes}
           disabled={isReadOnly}
         />
       </Card>
 
       <StepUpMfaModal
-        open={stepUpOpen}
-        onCancel={() => setStepUpOpen(false)}
+        open={vm.stepUpOpen}
+        onCancel={() => vm.setStepUpOpen(false)}
         onVerified={() => {
-          setStepUpOpen(false);
+          vm.setStepUpOpen(false);
           message.success('Identity verified. Please retry saving changes.');
         }}
       />
