@@ -81,9 +81,10 @@ export function UserMembershipDetailView({ membershipId }: { membershipId: strin
   const [selectedRoleScope, setSelectedRoleScope] = useState<RoleScopeType>('tenant');
   const [selectedRoleCompany, setSelectedRoleCompany] = useState<string | undefined>(undefined);
 
-  const canUpdate = hasPermission('membership:update', 'users:manage');
-  const canManageLifecycle = hasPermission('membership:manage_lifecycle', 'users:manage');
-  const canAssignRoles = hasPermission('role:assign', 'roles:manage');
+  const canUpdate = hasPermission('membership:manage');
+  const canAssignScope = hasPermission('membership:assign_scope', 'membership:manage');
+  const canManageLifecycle = hasPermission('membership:suspend', 'membership:manage');
+  const canAssignRoles = hasPermission('rbac:role_assign', 'rbac:manage');
 
   const detailQuery = useQuery({
     queryKey: ['tenant', tenantId, userProfileId, 'membership-detail', membershipId],
@@ -378,7 +379,7 @@ export function UserMembershipDetailView({ membershipId }: { membershipId: strin
         title="Organisational memberships"
         style={{ borderColor: UI_COLORS.border }}
         extra={
-          canUpdate ? (
+          canAssignScope ? (
             <Space>
               <Button
                 size="small"
@@ -413,7 +414,7 @@ export function UserMembershipDetailView({ membershipId }: { membershipId: strin
                     {cm.isPrimary ? <Tag color="gold">Primary</Tag> : null}
                     <OrgStatusTag status={cm.status} />
                   </div>
-                  {canUpdate && cm.status === 'active' ? (
+                  {canAssignScope && cm.status === 'active' ? (
                     <Button size="small" danger onClick={() => removeCompanyMutation.mutate(cm.id)}>
                       Remove
                     </Button>
@@ -424,7 +425,7 @@ export function UserMembershipDetailView({ membershipId }: { membershipId: strin
                     {cm.departments.map((dm) => (
                       <Tag
                         key={dm.id}
-                        closable={canUpdate && dm.status === 'active'}
+                        closable={canAssignScope && dm.status === 'active'}
                         onClose={(e) => {
                           e.preventDefault();
                           removeDeptMutation.mutate(dm.id);

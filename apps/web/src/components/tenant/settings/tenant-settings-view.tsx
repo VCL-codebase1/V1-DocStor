@@ -44,7 +44,7 @@ export function TenantSettingsView() {
   } = useTenantApi();
 
   const [form] = Form.useForm<UpdateTenantSettingsInput>();
-  const canEdit = hasPermission('tenant:settings:manage', 'tenant:manage');
+  const canEdit = hasPermission('tenant:configure');
 
   const query = useQuery({
     queryKey: ['tenant', tenantId, userProfileId, 'settings'],
@@ -134,7 +134,7 @@ export function TenantSettingsView() {
               loading={mutation.isPending}
               onClick={() => void form.submit()}
             >
-              Save settings
+              {settings.settingsReviewedAt ? 'Save settings' : 'Save & mark reviewed'}
             </Button>
           ) : null
         }

@@ -27,7 +27,7 @@ export function UsersDirectoryView() {
   const [page, setPage] = useState(1);
   const [inviteOpen, setInviteOpen] = useState(false);
 
-  const canInvite = hasPermission('invitation:create', 'users:manage');
+  const canInvite = hasPermission('membership:invite', 'invitation:manage', 'membership:manage');
 
   const companiesQuery = useQuery({
     queryKey: ['tenant', tenantId, userProfileId, 'companies-filter-list'],

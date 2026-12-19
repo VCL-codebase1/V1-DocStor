@@ -56,8 +56,8 @@ export function RolesDirectoryView() {
   const [createForm] = Form.useForm<CreateRoleInput>();
   const [duplicateForm] = Form.useForm<DuplicateRoleInput>();
 
-  const canCreate = hasPermission('role:create', 'roles:manage');
-  const canArchive = hasPermission('role:delete', 'roles:manage');
+  const canCreate = hasPermission('rbac:role_create', 'rbac:manage');
+  const canArchive = hasPermission('rbac:role_update', 'rbac:manage');
 
   const query = useQuery({
     queryKey: ['tenant', tenantId, userProfileId, 'roles', { page, search, typeFilter }],

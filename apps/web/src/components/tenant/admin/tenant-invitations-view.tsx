@@ -59,8 +59,8 @@ export function TenantInvitationsView() {
   const [revokeTarget, setRevokeTarget] = useState<TenantInvitationItem | null>(null);
   const [reason, setReason] = useState('');
 
-  const canCreate = hasPermission('invitation:create', 'users:manage');
-  const canRevoke = hasPermission('invitation:revoke', 'users:manage');
+  const canCreate = hasPermission('membership:invite', 'invitation:manage');
+  const canRevoke = hasPermission('invitation:manage', 'membership:invite');
 
   const query = useQuery({
     queryKey: ['tenant', tenantId, userProfileId, 'invitations', { page, search, status }],

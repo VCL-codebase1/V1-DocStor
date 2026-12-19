@@ -36,14 +36,32 @@ function computeQuotaPercent(usedBytes: string, allocatedBytes: string): number 
 export function TenantAdminOverviewView() {
   const { tenantId, userProfileId, hasPermission, getAccessToken } = useTenantApi();
 
-  const canManageSettings = hasPermission('tenant:settings:manage', 'tenant:manage');
-  const canManageOrg = hasPermission('company:read', 'company:create', 'organisation:manage');
-  const canManageUsers = hasPermission('membership:read', 'users:manage');
-  const canManageRoles = hasPermission('role:read', 'roles:manage');
+  const canManageSettings = hasPermission('tenant:configure', 'tenant:read');
+  const canManageOrg = hasPermission(
+    'organisation:read',
+    'organisation:manage',
+    'company:create',
+    'company:update',
+    'department:create',
+    'branch:create',
+  );
+  const canManageUsers = hasPermission(
+    'membership:read',
+    'membership:manage',
+    'membership:invite',
+    'membership:suspend',
+  );
+  const canManageRoles = hasPermission(
+    'rbac:read',
+    'rbac:manage',
+    'rbac:role_create',
+    'rbac:role_update',
+    'rbac:role_assign',
+  );
   const canManageInvitations = hasPermission(
     'invitation:read',
-    'invitation:create',
-    'users:manage',
+    'invitation:manage',
+    'membership:invite',
   );
   const canReadAudit = hasPermission('audit:read');
 

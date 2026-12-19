@@ -66,7 +66,7 @@ export function RoleEditorView({ roleId }: { roleId: string }) {
 
   const selectedCodes = draftCodes ?? roleQuery.data?.permissionCodes ?? [];
 
-  const canEdit = hasPermission('role:update', 'roles:manage');
+  const canEdit = hasPermission('rbac:role_update', 'rbac:manage');
 
   const saveMutation = useMutation({
     mutationFn: async (values: {
