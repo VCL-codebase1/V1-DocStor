@@ -1,0 +1,46 @@
+'use client';
+
+import { useQuery } from '@tanstack/react-query';
+import { useTenantApi } from '@/hooks/tenant/use-tenant-api';
+import {
+  fetchBranches,
+  fetchCompanies,
+  fetchDepartments,
+  fetchMemberships,
+} from '@/lib/tenant-api-client';
+
+export function useDocLookupCompanies() {
+  const { tenantId, userProfileId, getAccessToken } = useTenantApi();
+  return useQuery({
+    queryKey: ['documents', tenantId, userProfileId, 'lookup-companies'],
+    enabled: Boolean(tenantId),
+    queryFn: async () => fetchCompanies(await getAccessToken(), tenantId!, { pageSize: 100 }),
+  });
+}
+
+export function useDocLookupDepartments() {
+  const { tenantId, userProfileId, getAccessToken } = useTenantApi();
+  return useQuery({
+    queryKey: ['documents', tenantId, userProfileId, 'lookup-departments'],
+    enabled: Boolean(tenantId),
+    queryFn: async () => fetchDepartments(await getAccessToken(), tenantId!, { pageSize: 100 }),
+  });
+}
+
+export function useDocLookupBranches() {
+  const { tenantId, userProfileId, getAccessToken } = useTenantApi();
+  return useQuery({
+    queryKey: ['documents', tenantId, userProfileId, 'lookup-branches'],
+    enabled: Boolean(tenantId),
+    queryFn: async () => fetchBranches(await getAccessToken(), tenantId!, { pageSize: 100 }),
+  });
+}
+
+export function useDocLookupMembers() {
+  const { tenantId, userProfileId, getAccessToken } = useTenantApi();
+  return useQuery({
+    queryKey: ['documents', tenantId, userProfileId, 'lookup-members'],
+    enabled: Boolean(tenantId),
+    queryFn: async () => fetchMemberships(await getAccessToken(), tenantId!, { pageSize: 100 }),
+  });
+}

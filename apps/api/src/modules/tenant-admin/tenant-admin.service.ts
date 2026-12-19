@@ -11,11 +11,15 @@ import type {
   UpdateTenantSettingsInput,
 } from '@v1-docstor/contracts';
 import {
+  dbGetDocumentDashboardStats,
+  dbGetMembershipClearanceMap,
+  dbGetReservedBytesForTenant,
   dbGetTenantCounts,
   dbGetTenantSettings,
   dbListTenantAuditEvents,
   dbRecordTenantAuditEvent,
   eq,
+  sql,
   tenantSettings,
   tenants,
   type DbAuditEventRow,
@@ -50,6 +54,7 @@ function buildOnboardingChecklist(params: {
   customRoles: number;
   totalInvitations: number;
   activeMembers: number;
+  totalLibraries?: number;
 }): TenantOnboardingChecklist {
   const milestones: TenantOnboardingMilestone[] = [
     {
@@ -111,10 +116,9 @@ function buildOnboardingChecklist(params: {
     {
       key: 'document_library_setup',
       title: 'Document Library setup',
-      description:
-        'Private object storage, folder governance and document uploads (upcoming phase).',
-      status: 'upcoming',
-      href: null,
+      description: 'Create your first tenant or company document library for controlled files.',
+      status: (params.totalLibraries ?? 0) > 0 ? 'completed' : 'pending',
+      href: '/documents/libraries',
     },
   ];
 
@@ -353,6 +357,11 @@ export class TenantAdminService {
       );
       const settings = await dbGetTenantSettings(db, auth.tenantId);
       const counts = await dbGetTenantCounts(db, auth.tenantId, null);
+      const libRes = await db.execute(sql`
+        SELECT count(*)::int AS cnt FROM app.document_libraries
+        WHERE tenant_id = ${auth.tenantId}::uuid AND status = 'active'
+      `);
+      const totalLibraries = Number((libRes.rows[0] as { cnt: number } | undefined)?.cnt ?? 0);
       return buildOnboardingChecklist({
         settingsReviewedAt: settings?.settings_reviewed_at ?? null,
         totalCompanies: Number(counts.total_companies),
@@ -361,6 +370,7 @@ export class TenantAdminService {
         customRoles: Number(counts.custom_roles),
         totalInvitations: Number(counts.total_invitations),
         activeMembers: Number(counts.active_members),
+        totalLibraries,
       });
     });
   }
@@ -405,6 +415,65 @@ export class TenantAdminService {
         'rbac:manage',
       );
 
+      // Authoritative live document & storage stats scoped to caller's permissions and clearance.
+      const memRes = await db.execute(sql`
+        SELECT id FROM app.tenant_memberships
+        WHERE tenant_id = ${auth.tenantId}::uuid
+          AND user_profile_id = ${auth.actorUserId}::uuid
+          AND status = 'active'
+        LIMIT 1
+      `);
+      const membershipId = (memRes.rows[0] as { id: string } | undefined)?.id ?? null;
+      const hasTenantDocRead = auth.scoped.tenantPermissions.includes('document:read');
+      const allowedDocCompanyIds = Object.entries(auth.scoped.companyPermissions)
+        .filter(([, perms]) => perms.includes('document:read'))
+        .map(([cid]) => cid);
+      const allowedDocDeptIds = Object.entries(auth.scoped.departmentPermissions)
+        .filter(([, perms]) => perms.includes('document:read'))
+        .map(([did]) => did);
+      const clearance = membershipId
+        ? await dbGetMembershipClearanceMap(db, auth.tenantId, membershipId)
+        : { tenantRank: 2, companyRanks: {}, departmentRanks: {} };
+      const docStats = membershipId
+        ? await dbGetDocumentDashboardStats(db, {
+            tenantId: auth.tenantId,
+            membershipId,
+            hasTenantRead: hasTenantDocRead,
+            allowedCompanyIds: allowedDocCompanyIds,
+            allowedDepartmentIds: allowedDocDeptIds,
+            tenantClearanceRank: clearance.tenantRank,
+          })
+        : {
+            totalDocuments: 0,
+            totalLibraries: 0,
+            filesAwaitingProcessing: 0,
+            quarantinedOrFailedFiles: 0,
+            documentsByCompany: [],
+            documentsByCategory: [],
+          };
+      const reservedBytes = hasTenantDashboard
+        ? await dbGetReservedBytesForTenant(db, auth.tenantId)
+        : null;
+      const canReadDocAudit =
+        this.scope.hasTenantPermission(auth, 'document:audit_read', 'audit:read') ||
+        (this.scope.getAuthorisedCompanyIdsFor(auth, 'document:audit_read', 'audit:read')?.length ??
+          0) > 0;
+      const recentDocumentRows = canReadDocAudit
+        ? (
+            await dbListTenantAuditEvents(db, {
+              tenantId: auth.tenantId,
+              allowedCompanyIds: auditCompanyIds,
+              limit: 6,
+              offset: 0,
+            })
+          ).filter(
+            (ev) =>
+              ev.event_type.startsWith('document.') ||
+              ev.event_type.startsWith('library.') ||
+              ev.event_type.startsWith('folder.'),
+          )
+        : [];
+
       return {
         tenantId: settings.tenant_id,
         tenantName: settings.display_name,
@@ -419,7 +488,15 @@ export class TenantAdminService {
         configuredRolesCount: hasTenantDashboard ? Number(counts.configured_roles) : 0,
         allocatedQuotaBytes: hasTenantDashboard ? settings.allocated_quota_bytes : null,
         usedBytes: hasTenantDashboard ? settings.used_bytes : null,
-        documentsStatus: 'upcoming',
+        reservedBytes,
+        documentsStatus: 'live',
+        totalDocuments: docStats.totalDocuments,
+        totalLibraries: docStats.totalLibraries,
+        filesAwaitingProcessing: canManageTenantOnboarding ? docStats.filesAwaitingProcessing : 0,
+        quarantinedOrFailedFiles: canManageTenantOnboarding ? docStats.quarantinedOrFailedFiles : 0,
+        documentsByCompany: docStats.documentsByCompany,
+        documentsByCategory: docStats.documentsByCategory,
+        recentDocumentActivity: recentDocumentRows.map(mapAuditRow),
         onboarding: canManageTenantOnboarding
           ? buildOnboardingChecklist({
               settingsReviewedAt: settings.settings_reviewed_at,
@@ -429,6 +506,7 @@ export class TenantAdminService {
               customRoles: Number(counts.custom_roles),
               totalInvitations: Number(counts.total_invitations),
               activeMembers,
+              totalLibraries: docStats.totalLibraries,
             })
           : null,
         recentActivity: recentRows.map(mapAuditRow),

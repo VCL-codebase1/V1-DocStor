@@ -42,9 +42,15 @@ export function AdministrationTabs() {
       ? '/administration/invitations'
       : pathname.startsWith('/administration/audit')
         ? '/administration/audit'
-        : pathname.startsWith('/administration/users')
-          ? '/administration/users'
-          : '/administration';
+        : pathname.startsWith('/administration/document-categories')
+          ? '/administration/document-categories'
+          : pathname.startsWith('/administration/document-numbering')
+            ? '/administration/document-numbering'
+            : pathname.startsWith('/administration/document-clearance')
+              ? '/administration/document-clearance'
+              : pathname.startsWith('/administration/users')
+                ? '/administration/users'
+                : '/administration';
 
   return (
     <Tabs
@@ -57,6 +63,18 @@ export function AdministrationTabs() {
         {
           key: '/administration/invitations',
           label: <Link href="/administration/invitations">Invitations</Link>,
+        },
+        {
+          key: '/administration/document-categories',
+          label: <Link href="/administration/document-categories">Categories</Link>,
+        },
+        {
+          key: '/administration/document-numbering',
+          label: <Link href="/administration/document-numbering">Numbering</Link>,
+        },
+        {
+          key: '/administration/document-clearance',
+          label: <Link href="/administration/document-clearance">Clearance</Link>,
         },
         {
           key: '/administration/audit',

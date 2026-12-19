@@ -179,7 +179,24 @@ export interface TenantDashboardOverview {
   configuredRolesCount: number;
   allocatedQuotaBytes: string | null;
   usedBytes: string | null;
-  documentsStatus: 'upcoming';
+  reservedBytes: string | null;
+  documentsStatus: 'live';
+  totalDocuments: number;
+  totalLibraries: number;
+  filesAwaitingProcessing: number;
+  quarantinedOrFailedFiles: number;
+  documentsByCompany: Array<{
+    companyId: string | null;
+    companyName: string;
+    count: number;
+  }>;
+  documentsByCategory: Array<{
+    categoryId: string;
+    categoryCode: string;
+    categoryName: string;
+    count: number;
+  }>;
+  recentDocumentActivity: TenantAuditEventItem[];
   onboarding: TenantOnboardingChecklist | null;
   recentActivity: TenantAuditEventItem[];
 }

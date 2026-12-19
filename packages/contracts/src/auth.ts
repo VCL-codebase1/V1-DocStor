@@ -47,6 +47,18 @@ export const PRIVILEGED_TENANT_ADMIN_PERMISSIONS = [
   'rbac:delegate',
   'record:manage',
   'audit:read',
+  'library:create',
+  'library:update',
+  'library:archive',
+  'folder:archive',
+  'document_category:manage',
+  'document_numbering:manage',
+  'document:access_grant',
+  'document:access_revoke',
+  'document:classification_manage',
+  'document:clearance_manage',
+  'document:archive',
+  'document:audit_read',
 ] as const;
 
 export function hasPrivilegedTenantAdminPermission(permissions: readonly string[]): boolean {
@@ -89,6 +101,17 @@ export const AUTH_ERROR_CODES = [
   'INSUFFICIENT_PERMISSION',
   'SESSION_EXPIRED',
   'RATE_LIMITED',
+  'STORAGE_QUOTA_EXCEEDED',
+  'CLEARANCE_INSUFFICIENT',
+  'FILE_QUARANTINED',
+  'FILE_NOT_AVAILABLE',
+  'UPLOAD_SESSION_EXPIRED',
+  'UPLOAD_SESSION_INVALID',
+  'INVALID_FILE_TYPE',
+  'FILE_TOO_LARGE',
+  'OBJECT_KEY_MISMATCH',
+  'INVALID_LIFECYCLE_TRANSITION',
+  'SCANNER_UNAVAILABLE',
 ] as const;
 export type AuthErrorCode = (typeof AUTH_ERROR_CODES)[number];
 

@@ -113,12 +113,28 @@ export const apiEnvSchema = z
     PRIVILEGED_SESSION_IDLE_MINUTES: z.coerce.number().int().min(5).max(1440).default(30),
     PRIVILEGED_SESSION_MAX_HOURS: z.coerce.number().int().min(1).max(72).default(12),
     STEP_UP_MAX_AGE_MINUTES: z.coerce.number().int().min(1).max(60).default(15),
+    SUPABASE_STORAGE_QUARANTINE_BUCKET: z.string().trim().min(1).default('document-quarantine'),
+    SUPABASE_STORAGE_FILES_BUCKET: z.string().trim().min(1).default('document-files'),
+    UPLOAD_SESSION_TTL_MINUTES: z.coerce.number().int().min(5).max(120).default(15),
+    SIGNED_URL_TTL_SECONDS: z.coerce.number().int().min(15).max(300).default(60),
+    HIGHLY_RESTRICTED_SIGNED_URL_TTL_SECONDS: z.coerce.number().int().min(10).max(120).default(30),
+    CLAMD_HOST: optionalTrimmedString,
+    CLAMD_PORT: z.coerce.number().int().min(1).max(65535).default(3310),
+    CLAMD_TIMEOUT_MS: z.coerce.number().int().min(1000).max(60000).default(15000),
+    DOCUMENT_WORKER_ENABLED: booleanStringSchema,
+    DOCUMENT_WORKER_POLL_MS: z.coerce.number().int().min(1000).max(60000).default(5000),
+    ALLOW_SYNTHETIC_FIXTURE_VERIFICATION: booleanStringSchema,
   })
   .transform((env) => ({
     ...env,
     APP_ENV: env.APP_ENV ?? env.NODE_ENV,
     APP_BASE_URL: env.APP_BASE_URL ?? env.CORS_ORIGIN[0] ?? 'http://localhost:3000',
     SWAGGER_ENABLED: env.SWAGGER_ENABLED ?? env.NODE_ENV !== 'production',
+    DOCUMENT_WORKER_ENABLED: env.DOCUMENT_WORKER_ENABLED ?? env.NODE_ENV !== 'test',
+    ALLOW_SYNTHETIC_FIXTURE_VERIFICATION:
+      (env.APP_ENV ?? env.NODE_ENV) === 'production'
+        ? false
+        : (env.ALLOW_SYNTHETIC_FIXTURE_VERIFICATION ?? false),
   }));
 
 export type ApiEnv = z.infer<typeof apiEnvSchema>;

@@ -1,0 +1,157 @@
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  Inject,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common';
+import {
+  ApiBearerAuth,
+  ApiForbiddenResponse,
+  ApiOperation,
+  ApiTags,
+  ApiUnauthorizedResponse,
+} from '@nestjs/swagger';
+import {
+  createDocumentVersionSchema,
+  docReasonSchema,
+  documentListQuerySchema,
+  registerDocumentSchema,
+  updateDocumentSchema,
+} from '@v1-docstor/contracts';
+import { CurrentPrincipal, RequireStepUp } from '../auth/auth.decorators.js';
+import type { AuthenticatedPrincipal } from '../auth/auth.types.js';
+import { DocumentsService } from './documents.service.js';
+
+@ApiTags('Documents & Versions')
+@ApiBearerAuth()
+@ApiUnauthorizedResponse({ description: 'Missing, invalid, or expired bearer session.' })
+@ApiForbiddenResponse({ description: 'Insufficient permission, scope, clearance, or MFA.' })
+@Controller('documents')
+export class DocumentsController {
+  constructor(
+    @Inject(DocumentsService)
+    private readonly service: DocumentsService,
+  ) {}
+
+  @Get()
+  @ApiOperation({
+    summary: 'Search and list documents filtered strictly by authorised scope and clearance',
+  })
+  listDocuments(
+    @CurrentPrincipal() principal: AuthenticatedPrincipal,
+    @Query() rawQuery: Record<string, unknown>,
+  ) {
+    const parsed = documentListQuerySchema.safeParse(rawQuery);
+    if (!parsed.success) {
+      throw new BadRequestException({
+        code: 'VALIDATION_FAILED',
+        message: parsed.error.issues[0]?.message ?? 'Invalid document query.',
+      });
+    }
+    return this.service.listDocuments(principal, parsed.data);
+  }
+
+  @Post()
+  @ApiOperation({ summary: 'Register a new document and allocate an atomic reference number' })
+  registerDocument(
+    @CurrentPrincipal() principal: AuthenticatedPrincipal,
+    @Body() rawBody: unknown,
+  ) {
+    const parsed = registerDocumentSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      throw new BadRequestException({
+        code: 'VALIDATION_FAILED',
+        message: parsed.error.issues[0]?.message ?? 'Invalid document registration payload.',
+      });
+    }
+    return this.service.registerDocument(principal, parsed.data);
+  }
+
+  @Get(':documentId')
+  @ApiOperation({ summary: 'Get authorised document detail, versions, files and capabilities' })
+  getDocument(
+    @CurrentPrincipal() principal: AuthenticatedPrincipal,
+    @Param('documentId', new ParseUUIDPipe()) documentId: string,
+  ) {
+    return this.service.getDocumentDetail(principal, documentId);
+  }
+
+  @Patch(':documentId')
+  @ApiOperation({
+    summary:
+      'Update authorised document metadata or folder location (classification downgrade requires fresh MFA)',
+  })
+  updateDocument(
+    @CurrentPrincipal() principal: AuthenticatedPrincipal,
+    @Param('documentId', new ParseUUIDPipe()) documentId: string,
+    @Body() rawBody: unknown,
+  ) {
+    const parsed = updateDocumentSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      throw new BadRequestException({
+        code: 'VALIDATION_FAILED',
+        message: parsed.error.issues[0]?.message ?? 'Invalid document update payload.',
+      });
+    }
+    return this.service.updateDocument(principal, documentId, parsed.data);
+  }
+
+  @Post(':documentId/archive')
+  @RequireStepUp()
+  @ApiOperation({ summary: 'Archive a document while preserving versions, files and audit trail' })
+  archiveDocument(
+    @CurrentPrincipal() principal: AuthenticatedPrincipal,
+    @Param('documentId', new ParseUUIDPipe()) documentId: string,
+    @Body() rawBody: unknown,
+  ) {
+    const parsed = docReasonSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      throw new BadRequestException({
+        code: 'VALIDATION_FAILED',
+        message: parsed.error.issues[0]?.message ?? 'Archive reason is required.',
+      });
+    }
+    return this.service.archiveDocument(principal, documentId, parsed.data.reason);
+  }
+
+  @Get(':documentId/versions')
+  @ApiOperation({ summary: 'List immutable version history for an authorised document' })
+  listVersions(
+    @CurrentPrincipal() principal: AuthenticatedPrincipal,
+    @Param('documentId', new ParseUUIDPipe()) documentId: string,
+  ) {
+    return this.service.listVersions(principal, documentId);
+  }
+
+  @Get(':documentId/activity')
+  @ApiOperation({ summary: 'List authorised immutable audit activity for a document' })
+  listActivity(
+    @CurrentPrincipal() principal: AuthenticatedPrincipal,
+    @Param('documentId', new ParseUUIDPipe()) documentId: string,
+  ) {
+    return this.service.listActivity(principal, documentId);
+  }
+
+  @Post(':documentId/versions')
+  @ApiOperation({ summary: 'Create a new draft revision without overwriting previous versions' })
+  createVersion(
+    @CurrentPrincipal() principal: AuthenticatedPrincipal,
+    @Param('documentId', new ParseUUIDPipe()) documentId: string,
+    @Body() rawBody: unknown,
+  ) {
+    const parsed = createDocumentVersionSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      throw new BadRequestException({
+        code: 'VALIDATION_FAILED',
+        message: parsed.error.issues[0]?.message ?? 'Invalid document version payload.',
+      });
+    }
+    return this.service.createVersion(principal, documentId, parsed.data);
+  }
+}

@@ -7,3 +7,4 @@ export * from './rbac.js';
 export * from './invitations.js';
 export * from './platform.js';
 export * from './audit.js';
+export * from './documents.js';
