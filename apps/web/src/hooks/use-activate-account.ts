@@ -8,7 +8,6 @@ import {
   passwordPolicySchema,
   sanitizeRedirectPath,
 } from '@v1-docstor/contracts';
-import type { EmailOtpType } from '@supabase/supabase-js';
 import {
   acceptInvitationRequest,
   activateProfileRequest,
@@ -16,17 +15,13 @@ import {
   fetchCurrentUserContext,
 } from '@/lib/api-client';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
+import { verifyAuthLinkFromBrowser } from '@/lib/supabase/link-verification';
 
 export interface ActivateAccountValues {
   displayName: string;
   password: string;
   confirmPassword: string;
 }
-
-const VALID_OTP_TYPES = new Set<string>(['invite', 'signup', 'recovery', 'magiclink', 'email']);
-
-// Deduplicate single-use token verification across React StrictMode double-mounts.
-const verificationPromises = new Map<string, Promise<string | null>>();
 
 function resolvePostActivationTarget(
   context: AuthenticatedUserContext,
@@ -115,67 +110,21 @@ export function useActivateAccount() {
         return;
       }
 
-      // 1. Handle implicit/hash invite redirect (#access_token=...&refresh_token=...) safely.
-      if (typeof window !== 'undefined' && window.location.hash.length > 1) {
-        const hashParams = new URLSearchParams(window.location.hash.slice(1));
-        const accessToken = hashParams.get('access_token');
-        const refreshToken = hashParams.get('refresh_token');
-        if (accessToken && refreshToken) {
-          await supabase.auth.setSession({
-            access_token: accessToken,
-            refresh_token: refreshToken,
-          });
-        }
-        window.history.replaceState(null, '', window.location.pathname + window.location.search);
-      }
+      const currentParams =
+        typeof window !== 'undefined'
+          ? new URL(window.location.href).searchParams
+          : new URLSearchParams(searchParams.toString());
+      const currentHash = typeof window !== 'undefined' ? window.location.hash : '';
 
-      const currentUrl = typeof window !== 'undefined' ? new URL(window.location.href) : null;
-      const tokenHash =
-        currentUrl?.searchParams.get('token_hash') ?? searchParams.get('token_hash');
-      const otpType = currentUrl?.searchParams.get('type') ?? searchParams.get('type');
-      const code = currentUrl?.searchParams.get('code') ?? searchParams.get('code');
-
-      let linkError: string | null = null;
-
-      // 2. Handle OTP token_hash query parameters (?token_hash=...&type=invite|magiclink).
-      if (tokenHash && otpType && VALID_OTP_TYPES.has(otpType)) {
-        const cacheKey = `otp:${otpType}:${tokenHash}`;
-        let pending = verificationPromises.get(cacheKey);
-        if (!pending) {
-          pending = supabase.auth
-            .verifyOtp({
-              token_hash: tokenHash,
-              type: otpType as EmailOtpType,
-            })
-            .then(({ error }) =>
-              error
-                ? 'This activation link is invalid or has already been used/expired. Ask your administrator to resend the invitation.'
-                : null,
-            );
-          verificationPromises.set(cacheKey, pending);
-        }
-        linkError = await pending;
-      }
-
-      // 3. Handle PKCE authorization code (?code=...).
-      if (code) {
-        const cacheKey = `code:${code}`;
-        let pending = verificationPromises.get(cacheKey);
-        if (!pending) {
-          pending = supabase.auth
-            .exchangeCodeForSession(code)
-            .then(({ error }) =>
-              error
-                ? 'This verification code is invalid or expired. Ask your administrator to resend the invitation.'
-                : null,
-            );
-          verificationPromises.set(cacheKey, pending);
-        }
-        const codeError = await pending;
-        if (!linkError && codeError) {
-          linkError = codeError;
-        }
-      }
+      const { errorMessage: linkError } = await verifyAuthLinkFromBrowser(supabase, {
+        searchParams: currentParams,
+        hash: currentHash,
+        mode: 'activation',
+        invalidOtpMessage:
+          'This activation link is invalid or has already been used/expired. Ask your administrator to resend the invitation.',
+        invalidCodeMessage:
+          'This verification code is invalid or expired. Ask your administrator to resend the invitation.',
+      });
 
       const {
         data: { session },
@@ -197,14 +146,6 @@ export function useActivateAccount() {
         setIsExistingActiveUser(existingActive);
         setEmail(session?.user.email ?? null);
         setLoadingSession(false);
-
-        if (typeof window !== 'undefined' && (tokenHash || code)) {
-          const cleanUrl = new URL(window.location.href);
-          cleanUrl.searchParams.delete('token_hash');
-          cleanUrl.searchParams.delete('type');
-          cleanUrl.searchParams.delete('code');
-          window.history.replaceState(null, '', cleanUrl.pathname + cleanUrl.search);
-        }
       }
     }
 
