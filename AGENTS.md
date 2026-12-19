@@ -18,12 +18,19 @@ These instructions apply to all AI coding agents and contributors working in the
 - Configure colours centrally in `apps/web/src/theme/brand-theme.ts` via Ant Design Design Tokens and CSS variables. Avoid hard-coding colours across components.
 - Keep semantic status colours (`success`, `warning`, `error`, `info`) distinct from decorative brand accents.
 - Prefer native Ant Design components (`Layout`, `Menu`, `Table`, `Form`, `Card`, `Tag`, `Alert`, `Result`, `Skeleton`, `Empty`) with Tailwind used only for supplementary layout/spacing.
-- Use text-based **V1-DocStor** branding until an official corporate logo is provided.
+- Use the official **Docstor** logo asset (and the symbol-only mark when the sidebar is collapsed).
+- **Modal & destructive/session UX:** Set `maskClosable={false}` and `keyboard={false}` on form and confirmation `<Modal>` dialogs (close only via Cancel/Close buttons). Require an explicit confirmation prompt before signing out. Keep `<WizardModal>` strictly to interactive input/review steps so **Review** is the final step that submits to the API; render post-submit outcomes in a separate `<Modal>`.
 
-## 3. Code Quality & Strict TypeScript
+## 3. Code Quality, Modularity & Strict TypeScript
 
 - Keep `strict: true` and `noUncheckedIndexedAccess: true` enabled across all packages. Never disable strict checks or add `@ts-ignore` / `any` shortcuts to silence errors.
 - Keep browser-safe packages (`packages/contracts`) completely free of Node.js APIs, database drivers, or server credentials.
+- **Frontend modularity & separation of concerns:** Keep App Router `page.tsx` files as thin wrappers. Organise UI by domain/feature folders (`apps/web/src/components/<domain>/<feature>/`), separate TanStack Query/state/mutation logic into custom hooks (`apps/web/src/hooks/<domain>/`), and reuse shared primitives (tables, badges, `LifecycleReasonModal`). Target ~60–180 lines per file and avoid `>200`-line UI monoliths from the start.
+- **Verified RBAC, Drizzle & PostgreSQL invariants:**
+  - Always match frontend `hasPermission` / `requiredAnyPermissions` checks strictly against exact permission codes in `packages/database/src/permissions-catalogue.ts`.
+  - Never pass raw JavaScript arrays directly into Drizzle `sql` `ANY(${arr}::uuid[])` / `ANY(${arr}::text[])` expressions — always use `sqlUuidArray` / `sqlTextArray` from `@v1-docstor/database`.
+  - Include `#variable_conflict use_column` in PL/pgSQL `RETURNS TABLE (...)` functions whose output column names match table columns, and never edit already-applied migrations (use additive migrations instead).
+  - In seeds and migrations, resolve persisted roles/entities by natural unique keys (e.g., `(tenant_id, code)`), never by array index order.
 
 ## 4. Security, Multi-Tenancy & Data Integrity
 
