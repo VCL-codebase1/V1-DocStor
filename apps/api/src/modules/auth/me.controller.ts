@@ -1,10 +1,20 @@
 import { Controller, ForbiddenException, Get, Inject, Query } from '@nestjs/common';
-import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
-import type {
-  AuthenticatedUserContext,
-  PermissionsResponse,
-  WorkspacesResponse,
-  WorkspaceSummary,
+import {
+  ApiBearerAuth,
+  ApiForbiddenResponse,
+  ApiOkResponse,
+  ApiOperation,
+  ApiQuery,
+  ApiTags,
+  ApiUnauthorizedResponse,
+} from '@nestjs/swagger';
+import {
+  type AuthenticatedUserContext,
+  hasPrivilegedTenantAdminPermission,
+  type PermissionsResponse,
+  resolvePlatformPermissions,
+  type WorkspacesResponse,
+  type WorkspaceSummary,
 } from '@v1-docstor/contracts';
 import { z } from 'zod';
 import { AuthAuditService } from './auth-audit.service.js';
@@ -36,7 +46,10 @@ export class MeController {
     summary:
       'Resolve verified Supabase user to Docstor application profile, workspaces and permissions',
   })
+  @ApiQuery({ name: 'tenantId', required: false, format: 'uuid' })
   @ApiOkResponse({ description: 'Verified user profile and workspace capabilities.' })
+  @ApiUnauthorizedResponse({ description: 'Missing, invalid, or expired bearer JWT.' })
+  @ApiForbiddenResponse({ description: 'Unlinked, suspended, or unauthorised workspace context.' })
   async getMe(
     @CurrentPrincipal() principal: AuthenticatedPrincipal,
     @Query('tenantId') requestedTenantId?: string,
@@ -57,6 +70,7 @@ export class MeController {
             membershipId: null,
             roles: [],
             platformRole: principal.identity.platformAssignment.platformRole,
+            mfaRequired: true,
           }
         : null;
 
@@ -91,6 +105,22 @@ export class MeController {
       activeWorkspace = platformWorkspace;
     }
 
+    if (activeWorkspace?.workspaceType === 'tenant' && activeWorkspace.tenantId) {
+      if (hasPrivilegedTenantAdminPermission(effectivePermissions)) {
+        const normalizedWorkspace: WorkspaceSummary = {
+          ...activeWorkspace,
+          mfaRequired: true,
+        };
+        activeWorkspace = normalizedWorkspace;
+        const idx = availableWorkspaces.findIndex(
+          (ws) => ws.workspaceType === 'tenant' && ws.tenantId === normalizedWorkspace.tenantId,
+        );
+        if (idx >= 0) {
+          availableWorkspaces[idx] = normalizedWorkspace;
+        }
+      }
+    }
+
     if (principal.identity.accountStatus === 'active' && principal.identity.userProfileId) {
       await this.identityResolution
         .recordLogin(principal.identity.userProfileId)
@@ -114,6 +144,13 @@ export class MeController {
       metadata: { mfa_assurance: principal.claims.aal },
     });
 
+    const activePlatformAssignment =
+      principal.identity.accountStatus === 'active' ? principal.identity.platformAssignment : null;
+    const platformPermissions =
+      activePlatformAssignment?.status === 'active'
+        ? resolvePlatformPermissions(activePlatformAssignment.platformRole)
+        : [];
+
     return {
       userProfileId: principal.identity.userProfileId,
       authUserId: principal.identity.authUserId,
@@ -124,10 +161,12 @@ export class MeController {
       accountStatus: principal.identity.accountStatus,
       mfaAssuranceLevel: principal.claims.aal,
       mfaVerified: principal.claims.aal === 'aal2',
-      platformAssignment:
-        principal.identity.accountStatus === 'active'
-          ? principal.identity.platformAssignment
+      mfaVerifiedAt:
+        principal.claims.mfaVerifiedAt !== null
+          ? new Date(principal.claims.mfaVerifiedAt * 1000).toISOString()
           : null,
+      platformAssignment: activePlatformAssignment,
+      platformPermissions,
       activeWorkspace,
       availableWorkspaces,
       effectivePermissions,
@@ -154,6 +193,12 @@ export class MeController {
   @ApiOperation({
     summary: 'Evaluate effective RBAC permissions for a tenant and optional company/department',
   })
+  @ApiQuery({ name: 'tenantId', required: false, format: 'uuid' })
+  @ApiQuery({ name: 'companyId', required: false, format: 'uuid' })
+  @ApiQuery({ name: 'departmentId', required: false, format: 'uuid' })
+  @ApiOkResponse({ description: 'Effective permissions evaluated for the requested scope.' })
+  @ApiUnauthorizedResponse({ description: 'Missing, invalid, or expired bearer JWT.' })
+  @ApiForbiddenResponse({ description: 'Caller is not an active member of the requested tenant.' })
   async getPermissions(
     @CurrentPrincipal() principal: AuthenticatedPrincipal,
     @Query('tenantId') tenantId?: string,

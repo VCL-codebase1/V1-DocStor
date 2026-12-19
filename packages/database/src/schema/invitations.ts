@@ -4,6 +4,7 @@ import {
   check,
   foreignKey,
   index,
+  integer,
   text,
   timestamp,
   unique,
@@ -29,6 +30,14 @@ export const invitations = appSchema.table(
     tokenHash: text('token_hash').notNull(),
     providerInvitationRef: text('provider_invitation_ref'),
     status: text('status').notNull().default('pending'),
+    deliveryStatus: text('delivery_status').notNull().default('pending'),
+    deliveryError: text('delivery_error'),
+    deliveryAttempts: integer('delivery_attempts').notNull().default(0),
+    lastDeliveryAttemptAt: timestamp('last_delivery_attempt_at', {
+      withTimezone: true,
+      mode: 'date',
+    }),
+    invitationMessage: text('invitation_message'),
     invitedByUserId: uuid('invited_by_user_id')
       .notNull()
       .references(() => userProfiles.id, { onDelete: 'restrict' }),
@@ -60,6 +69,10 @@ export const invitations = appSchema.table(
     check(
       'invitations_status_chk',
       sql`${t.status} IN ('pending', 'accepted', 'expired', 'revoked')`,
+    ),
+    check(
+      'invitations_delivery_chk',
+      sql`${t.deliveryStatus} IN ('pending', 'sent', 'failed', 'not_configured', 'reconciled_existing_user')`,
     ),
     check('invitations_expiry_after_create_chk', sql`${t.expiresAt} > ${t.createdAt}`),
   ],

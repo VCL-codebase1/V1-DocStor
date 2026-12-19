@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { useQueryClient } from '@tanstack/react-query';
 import { sanitizeRedirectPath, signInSchema } from '@v1-docstor/contracts';
 import { ApiRequestError, fetchCurrentUserContext } from '@/lib/api-client';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
@@ -14,6 +15,7 @@ export interface SignInFormValues {
 export function useSignInForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const queryClient = useQueryClient();
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -55,7 +57,13 @@ export function useSignInForm() {
         return;
       }
 
+      if (nextTarget.startsWith('/auth/activate')) {
+        router.replace(nextTarget);
+        return;
+      }
+
       const context = await fetchCurrentUserContext(data.session.access_token);
+      queryClient.setQueryData(['auth-session-context'], context);
 
       if (context.accountStatus === 'pending_activation') {
         router.replace(`/auth/activate?next=${encodeURIComponent(nextTarget)}`);
@@ -67,6 +75,16 @@ export function useSignInForm() {
         !context.mfaVerified
       ) {
         router.replace(`/auth/mfa/enrol?next=${encodeURIComponent('/platform')}`);
+        return;
+      }
+
+      if (
+        context.availableWorkspaces.length === 1 &&
+        context.activeWorkspace?.workspaceType === 'tenant' &&
+        context.activeWorkspace.mfaRequired &&
+        !context.mfaVerified
+      ) {
+        router.replace(`/auth/mfa/enrol?next=${encodeURIComponent(nextTarget)}`);
         return;
       }
 
@@ -93,7 +111,7 @@ export function useSignInForm() {
     } catch (err) {
       if (err instanceof ApiRequestError) {
         if (err.code === 'IDENTITY_UNLINKED') {
-          router.replace('/auth/activate');
+          router.replace(nextTarget.startsWith('/auth/activate') ? nextTarget : '/auth/activate');
           return;
         }
         setErrorMessage(err.message);

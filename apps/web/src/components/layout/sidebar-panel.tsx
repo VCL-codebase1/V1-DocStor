@@ -27,6 +27,7 @@ const GROUP_ORDER: NavGroupId[] = ['workspace', 'governance', 'administration'];
 
 export function SidebarPanel({ collapsed, activeKey, onNavigate }: SidebarPanelProps) {
   const {
+    isDemoTenant,
     workspaces,
     companies,
     selectedWorkspaceId,
@@ -52,7 +53,8 @@ export function SidebarPanel({ collapsed, activeKey, onNavigate }: SidebarPanelP
 
   const activeWorkspace = workspaces.find((w) => w.id === selectedWorkspaceId) ?? workspaces[0];
   const activeCompany = companies.find((c) => c.id === selectedCompanyId) ?? companies[0];
-  const storagePercent = Math.min(100, Math.round((storage.usedGb / storage.quotaGb) * 100));
+  const storagePercent =
+    storage.quotaGb > 0 ? Math.min(100, Math.round((storage.usedGb / storage.quotaGb) * 100)) : 0;
 
   const userFooterMenuItems: MenuProps['items'] = [
     {
@@ -130,7 +132,11 @@ export function SidebarPanel({ collapsed, activeKey, onNavigate }: SidebarPanelP
           >
             <button
               type="button"
-              aria-label="Company scope selector (Demo)"
+              aria-label={
+                isDemoTenant
+                  ? 'Company scope selector (Demo)'
+                  : 'Workspace & company scope selector'
+              }
               className="flex w-full cursor-pointer items-center gap-2.5 rounded-[10px] border border-white/10 bg-white/[0.11] px-2.5 py-2 text-left transition hover:bg-white/[0.16]"
             >
               <Avatar
@@ -175,7 +181,7 @@ export function SidebarPanel({ collapsed, activeKey, onNavigate }: SidebarPanelP
         {!collapsed ? (
           <div className="mb-2 border-b border-white/12 pb-2">
             <div className="mb-1 flex items-center justify-between text-[11px] text-white/85">
-              <span>Storage (Demo)</span>
+              <span>{storage.isDemo ? 'Storage (Demo)' : 'Storage'}</span>
               <span className="font-semibold">{storagePercent}%</span>
             </div>
             <Progress
@@ -186,7 +192,9 @@ export function SidebarPanel({ collapsed, activeKey, onNavigate }: SidebarPanelP
               railColor="rgba(255,255,255,0.2)"
             />
             <div className="mt-0.5 text-[10.5px] text-white/85">
-              {storage.usedGb} GB of {storage.quotaGb} GB used
+              {storage.quotaGb > 0
+                ? `${storage.usedGb} GB of ${storage.quotaGb} GB used`
+                : 'Quota syncing'}
             </div>
           </div>
         ) : null}

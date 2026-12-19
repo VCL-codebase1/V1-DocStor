@@ -2,14 +2,16 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import type { PlatformOverviewResponse } from '@v1-docstor/contracts';
+import { App } from 'antd';
+import type { LivePlatformOverview } from '@v1-docstor/contracts';
 import { ApiRequestError, fetchPlatformOverview, recordLogoutAuditRequest } from '@/lib/api-client';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 export function usePlatformOverview() {
   const router = useRouter();
+  const { modal } = App.useApp();
   const [loading, setLoading] = useState(true);
-  const [overview, setOverview] = useState<PlatformOverviewResponse | null>(null);
+  const [overview, setOverview] = useState<LivePlatformOverview | null>(null);
   const [errorCode, setErrorCode] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -63,7 +65,7 @@ export function usePlatformOverview() {
     };
   }, [router]);
 
-  const signOut = async () => {
+  const performSignOut = async () => {
     const supabase = getSupabaseBrowserClient();
     if (!supabase) {
       router.replace('/login');
@@ -78,6 +80,20 @@ export function usePlatformOverview() {
     await supabase.auth.signOut();
     router.replace('/login');
     router.refresh();
+  };
+
+  const signOut = () => {
+    modal.confirm({
+      title: 'Sign out',
+      content: 'Are you sure you want to sign out?',
+      okText: 'Yes',
+      cancelText: 'No',
+      okButtonProps: { danger: true },
+      centered: true,
+      maskClosable: false,
+      keyboard: false,
+      onOk: performSignOut,
+    });
   };
 
   return { loading, overview, errorCode, errorMessage, signOut };

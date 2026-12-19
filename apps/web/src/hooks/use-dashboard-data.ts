@@ -1,9 +1,11 @@
 'use client';
 
 import { useMemo, useState, useSyncExternalStore } from 'react';
+import { useAuthSession } from '@/hooks/use-auth-session';
 import { useWorkspaceScope } from '@/hooks/use-sidebar-state';
 import { buildDemoDashboardData } from '@/lib/demo-fixtures';
-import type { ViewStateMode } from '@/types/presentation';
+import { isDemoTenantWorkspace } from '@/lib/workspace-mode';
+import type { MasterDashboardData, ViewStateMode } from '@/types/presentation';
 
 const emptySubscribe = () => () => {};
 
@@ -19,8 +21,73 @@ function readStateQuery(): ViewStateMode {
   return param === 'empty' || param === 'loading' || param === 'error' ? param : 'ready';
 }
 
+function buildLiveTenantEmptyDashboard(params: {
+  displayName: string;
+  workspaceName: string;
+}): MasterDashboardData {
+  return {
+    isDemo: false,
+    userDisplayName: params.displayName,
+    workspaceName: params.workspaceName,
+    companyScopeLabel: 'All companies',
+    metrics: [
+      {
+        key: 'total',
+        label: 'Total documents',
+        value: 0,
+        caption: 'No controlled records yet',
+        tone: 'brand',
+        availability: 'available',
+      },
+      {
+        key: 'pending',
+        label: 'Pending approvals',
+        value: 0,
+        caption: 'Nothing awaiting approval',
+        tone: 'warning',
+        availability: 'available',
+      },
+      {
+        key: 'expiring',
+        label: 'Expiring in 30 days',
+        value: 0,
+        caption: 'No upcoming renewals',
+        tone: 'danger',
+        availability: 'available',
+      },
+      {
+        key: 'overdue',
+        label: 'Overdue reviews',
+        value: 0,
+        caption: 'All reviews up to date',
+        tone: 'info',
+        availability: 'available',
+      },
+    ],
+    companyDistribution: [],
+    lifecycleTotal: 0,
+    lifecycleHeadlineCount: 0,
+    lifecycleHeadlinePercent: 0,
+    lifecycleSegments: [
+      { status: 'effective', label: 'Current approved', count: 0, percentage: 0 },
+      { status: 'draft', label: 'Draft', count: 0, percentage: 0 },
+      { status: 'pending_approval', label: 'Pending approval', count: 0, percentage: 0 },
+      { status: 'archived', label: 'Archived', count: 0, percentage: 0 },
+    ],
+    needsAttention: [],
+    recentActivity: [],
+    capabilities: {
+      canCreateDocument: false,
+      canExportReport: false,
+      canManageFolders: false,
+      canBulkModify: false,
+    },
+  };
+}
+
 export function useDashboardData() {
   const { selectedCompanyId } = useWorkspaceScope();
+  const { userContext } = useAuthSession();
   const [overrideState, setOverrideState] = useState<ViewStateMode | null>(null);
 
   const isClient = useSyncExternalStore(
@@ -29,14 +96,27 @@ export function useDashboardData() {
     () => false,
   );
 
+  const activeWorkspace = userContext?.activeWorkspace;
+  const isDemoTenant = isDemoTenantWorkspace(userContext);
+
   const viewState: ViewStateMode = overrideState ?? (isClient ? readStateQuery() : 'ready');
   const greeting = isClient ? getGreetingForHour(new Date().getHours()) : 'Welcome';
-  const data = useMemo(() => buildDemoDashboardData(selectedCompanyId), [selectedCompanyId]);
+
+  const data = useMemo(() => {
+    if (isDemoTenant) {
+      return buildDemoDashboardData(selectedCompanyId);
+    }
+    return buildLiveTenantEmptyDashboard({
+      displayName: userContext?.displayName ?? 'Administrator',
+      workspaceName: activeWorkspace?.tenantName ?? 'Workspace',
+    });
+  }, [activeWorkspace?.tenantName, isDemoTenant, selectedCompanyId, userContext?.displayName]);
 
   return {
     viewState,
     resetViewState: () => setOverrideState('ready'),
     greeting,
     data,
+    isDemoTenant,
   };
 }

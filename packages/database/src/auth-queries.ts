@@ -2,6 +2,7 @@ import { and, eq, gt, isNull, or, sql } from 'drizzle-orm';
 import type { DatabaseClient } from './client.js';
 import { companies, departments } from './schema/organisation.js';
 import { permissions, roleAssignments, rolePermissions, roles } from './schema/rbac.js';
+import { tenantSettings, tenantStorageUsage } from './schema/tenants.js';
 
 export interface DbIdentityLookupRow {
   id: string;
@@ -167,6 +168,91 @@ export async function evaluateTenantPermissions(
   }
 
   return Array.from(granted).sort();
+}
+
+export async function getTenantMfaRequired(db: DatabaseClient, tenantId: string): Promise<boolean> {
+  const rows = await db
+    .select({ mfaRequired: tenantSettings.mfaRequired })
+    .from(tenantSettings)
+    .where(eq(tenantSettings.tenantId, tenantId))
+    .limit(1);
+  return rows[0]?.mfaRequired ?? true;
+}
+
+export async function getTenantStorageSummary(
+  db: DatabaseClient,
+  tenantId: string,
+): Promise<{ allocatedQuotaBytes: string; usedBytes: string } | null> {
+  const rows = await db
+    .select({
+      allocatedQuotaBytes: tenantStorageUsage.allocatedQuotaBytes,
+      usedBytes: tenantStorageUsage.usedBytes,
+    })
+    .from(tenantStorageUsage)
+    .where(eq(tenantStorageUsage.tenantId, tenantId))
+    .limit(1);
+
+  const row = rows[0];
+  if (!row) {
+    return null;
+  }
+
+  return {
+    allocatedQuotaBytes: row.allocatedQuotaBytes.toString(),
+    usedBytes: row.usedBytes.toString(),
+  };
+}
+
+export interface DbPrivilegedSessionTouchResult {
+  allowed: boolean;
+  denial_reason: string | null;
+  first_seen_at: Date | string;
+  last_seen_at: Date | string;
+}
+
+export async function touchPrivilegedSession(
+  db: DatabaseClient,
+  params: {
+    actorUserId: string;
+    sessionKey: string;
+    authSessionId: string;
+    idleMinutes: number;
+    maxSessionHours: number;
+    claimOriginAt?: Date | null;
+  },
+): Promise<DbPrivilegedSessionTouchResult> {
+  const result = await db.execute(sql`
+    SELECT * FROM app.touch_privileged_session(
+      ${params.actorUserId}::uuid,
+      ${params.sessionKey}::text,
+      ${params.authSessionId}::text,
+      ${params.idleMinutes}::integer,
+      ${params.maxSessionHours}::integer,
+      ${params.claimOriginAt ? params.claimOriginAt.toISOString() : null}::timestamptz
+    )
+  `);
+  const row = result.rows[0] as unknown as DbPrivilegedSessionTouchResult | undefined;
+  if (!row) {
+    throw new Error('app.touch_privileged_session returned no row.');
+  }
+  return row;
+}
+
+export async function revokePrivilegedSession(
+  db: DatabaseClient,
+  params: {
+    actorUserId: string;
+    sessionKey: string;
+    authSessionId: string;
+  },
+): Promise<void> {
+  await db.execute(sql`
+    SELECT app.revoke_privileged_session(
+      ${params.actorUserId}::uuid,
+      ${params.sessionKey}::text,
+      ${params.authSessionId}::text
+    )
+  `);
 }
 
 export async function activateUserProfile(

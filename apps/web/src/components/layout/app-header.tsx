@@ -43,7 +43,7 @@ interface AppHeaderProps {
 
 export function AppHeader({ isDesktop, collapsed, onToggleSidebar, activeItem }: AppHeaderProps) {
   const router = useRouter();
-  const { userProfile } = useWorkspaceScope();
+  const { isDemoTenant, userProfile } = useWorkspaceScope();
   const { userContext, signOut } = useAuthSession();
   const [quickSearch, setQuickSearch] = useState('');
 
@@ -169,17 +169,19 @@ export function AppHeader({ isDesktop, collapsed, onToggleSidebar, activeItem }:
           />
         </div>
 
-        <Tag
-          className="hidden sm:inline-block"
-          style={{
-            backgroundColor: BRAND_COLORS.sunsetYellowSoft,
-            color: BRAND_COLORS.sunsetYellowInk,
-            borderColor: BRAND_COLORS.sunsetYellow,
-            marginInlineEnd: 0,
-          }}
-        >
-          Demo Mode
-        </Tag>
+        {isDemoTenant ? (
+          <Tag
+            className="hidden sm:inline-block"
+            style={{
+              backgroundColor: BRAND_COLORS.sunsetYellowSoft,
+              color: BRAND_COLORS.sunsetYellowInk,
+              borderColor: BRAND_COLORS.sunsetYellow,
+              marginInlineEnd: 0,
+            }}
+          >
+            Demo Mode
+          </Tag>
+        ) : null}
 
         <Popover
           placement="bottomRight"
@@ -197,7 +199,7 @@ export function AppHeader({ isDesktop, collapsed, onToggleSidebar, activeItem }:
 
         <Popover
           placement="bottomRight"
-          title="Notifications (Demo)"
+          title={isDemoTenant ? 'Notifications (Demo)' : 'Notifications'}
           content={
             <div className="max-w-xs text-xs text-[#5F5F5F]">
               Live approval and review notifications will connect once workflow and email services
@@ -207,9 +209,13 @@ export function AppHeader({ isDesktop, collapsed, onToggleSidebar, activeItem }:
           trigger="click"
         >
           <Button type="text" aria-label="Notifications preview">
-            <Badge dot color={BRAND_COLORS.sunsetYellow}>
+            {isDemoTenant ? (
+              <Badge dot color={BRAND_COLORS.sunsetYellow}>
+                <BellOutlined />
+              </Badge>
+            ) : (
               <BellOutlined />
-            </Badge>
+            )}
           </Button>
         </Popover>
 

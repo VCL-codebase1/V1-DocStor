@@ -13,17 +13,34 @@ import type { VerifiedJwtClaims } from './auth.types.js';
 
 export const SUPABASE_JWKS_RESOLVER = Symbol('SUPABASE_JWKS_RESOLVER');
 
+const amrEntrySchema = z.object({
+  method: z.string(),
+  timestamp: z.number().finite(),
+});
+
 const claimsSchema = z.object({
   sub: z.string().uuid(),
   email: z.string().email().optional(),
   iss: z.string().min(1),
   aud: z.union([z.string(), z.array(z.string())]),
   exp: z.number().finite(),
+  iat: z.number().finite().optional(),
   aal: z.enum(['aal1', 'aal2']).optional(),
+  amr: z.array(amrEntrySchema).optional(),
   session_id: z.string().min(1).optional(),
 });
 
 const ALLOWED_JWT_ALGORITHMS = ['ES256', 'RS256', 'EdDSA'];
+
+function isMfaAmrMethod(method: string): boolean {
+  const normalized = method.toLowerCase();
+  return (
+    normalized === 'totp' ||
+    normalized === 'webauthn' ||
+    normalized === 'mfa' ||
+    normalized.startsWith('mfa/')
+  );
+}
 
 @Injectable()
 export class SupabaseJwtVerifierService {
@@ -92,13 +109,23 @@ export class SupabaseJwtVerifierService {
         });
       }
 
+      const aal = parsed.data.aal ?? 'aal1';
+      const totpAmr = parsed.data.amr
+        ?.filter((entry) => isMfaAmrMethod(entry.method))
+        .sort((a, b) => b.timestamp - a.timestamp)[0];
+      const sessionStartedAt =
+        parsed.data.amr?.map((entry) => entry.timestamp).sort((a, b) => a - b)[0] ?? null;
+
       return {
         sub: parsed.data.sub,
         email: parsed.data.email.toLowerCase(),
         issuer: parsed.data.iss,
         audience: parsed.data.aud,
         sessionId: parsed.data.session_id ?? null,
-        aal: parsed.data.aal ?? 'aal1',
+        aal,
+        sessionStartedAt,
+        issuedAt: parsed.data.iat ?? null,
+        mfaVerifiedAt: totpAmr?.timestamp ?? null,
         expiresAt: parsed.data.exp,
       };
     } catch (error) {

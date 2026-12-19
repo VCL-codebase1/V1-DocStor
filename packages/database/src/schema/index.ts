@@ -5,4 +5,5 @@ export * from './identity.js';
 export * from './memberships.js';
 export * from './rbac.js';
 export * from './invitations.js';
+export * from './platform.js';
 export * from './audit.js';

@@ -11,6 +11,14 @@ import {
   type IdentityStorePort,
 } from '../src/modules/auth/identity-resolution.service.js';
 import { SUPABASE_JWKS_RESOLVER } from '../src/modules/auth/supabase-jwt-verifier.service.js';
+import {
+  EMAIL_TRANSPORT_CLIENT,
+  type EmailTransportClient,
+} from '../src/modules/email/email.service.js';
+import {
+  SUPABASE_ADMIN_PORT,
+  type SupabaseAdminPort,
+} from '../src/modules/platform/supabase-admin.service.js';
 
 @Controller('test-protected')
 class TestProtectedController {
@@ -40,12 +48,17 @@ const USERS = {
   platformSuperAdminAuthId: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
   platformSupportReservedAuthId: 'ffffffff-ffff-4fff-8fff-ffffffffffff',
   inviteeAuthId: '99999999-9999-4999-8999-999999999999',
+  mfaEnforcedTenantUserAuthId: '12121212-1212-4121-8121-121212121212',
+  privilegedTenantAdminOptionalMfaAuthId: '34343434-3434-4343-8343-343434343434',
+  alwaysPendingRecoveryAuthId: '56565656-5656-4565-8565-565656565656',
 };
 
 describe('Authentication, Identity Resolution, RBAC & Platform Boundary (e2e)', () => {
   let app: INestApplication;
   let signingKey: Awaited<ReturnType<typeof generateKeyPair>>['privateKey'];
   let pendingActivated = false;
+  let recoveryEmailMode: 'sent' | 'failed' = 'sent';
+  let sentRecoveryEmails: Array<{ to: string[]; subject: string; html: string }> = [];
 
   const originalEnv = { ...process.env };
 
@@ -82,6 +95,8 @@ describe('Authentication, Identity Resolution, RBAC & Platform Boundary (e2e)', 
     process.env.NODE_ENV = 'test';
     process.env.CORS_ORIGIN = 'http://localhost:3000';
     process.env.SUPABASE_URL = 'https://e2e-project.supabase.co';
+    process.env.APP_BASE_URL = 'http://localhost:3000';
+    process.env.RESEND_API_KEY = 're_test_key_placeholder';
     delete process.env.DATABASE_URL;
 
     const fakeStore: IdentityStorePort = {
@@ -165,6 +180,39 @@ describe('Authentication, Identity Resolution, RBAC & Platform Boundary (e2e)', 
                 status: 'active',
               },
             };
+          case USERS.mfaEnforcedTenantUserAuthId:
+            return {
+              userProfileId: '01000000-0000-4000-8000-000000000006',
+              authUserId,
+              displayName: 'MFA Enforced Tenant Admin',
+              firstName: 'Sam',
+              lastName: 'Taylor',
+              accountStatus: 'active',
+              lastLoginAt: null,
+              platformAssignment: null,
+            };
+          case USERS.privilegedTenantAdminOptionalMfaAuthId:
+            return {
+              userProfileId: '01000000-0000-4000-8000-000000000007',
+              authUserId,
+              displayName: 'Privileged Admin Optional Tenant MFA',
+              firstName: 'Casey',
+              lastName: 'Brooks',
+              accountStatus: 'active',
+              lastLoginAt: null,
+              platformAssignment: null,
+            };
+          case USERS.alwaysPendingRecoveryAuthId:
+            return {
+              userProfileId: '01000000-0000-4000-8000-000000000008',
+              authUserId,
+              displayName: 'Still Pending User',
+              firstName: null,
+              lastName: null,
+              accountStatus: 'pending_activation',
+              lastLoginAt: null,
+              platformAssignment: null,
+            };
           default:
             return null;
         }
@@ -181,6 +229,7 @@ describe('Authentication, Identity Resolution, RBAC & Platform Boundary (e2e)', 
               lifecycleStatus: 'active',
               membershipId: '03000000-0000-4000-8000-000000000001',
               platformRole: null,
+              mfaRequired: false,
               roles: [
                 {
                   assignmentId: '04000000-0000-4000-8000-000000000001',
@@ -196,6 +245,58 @@ describe('Authentication, Identity Resolution, RBAC & Platform Boundary (e2e)', 
             },
           ];
         }
+        if (userProfileId === '01000000-0000-4000-8000-000000000006') {
+          return [
+            {
+              workspaceType: 'tenant',
+              tenantId: TENANT_2,
+              tenantName: 'Helios Infrastructure Group',
+              tenantSlug: 'helios-group',
+              lifecycleStatus: 'active',
+              membershipId: '03000000-0000-4000-8000-000000000006',
+              platformRole: null,
+              mfaRequired: true,
+              roles: [
+                {
+                  assignmentId: '04000000-0000-4000-8000-000000000006',
+                  scopeLevel: 'tenant',
+                  companyId: null,
+                  companyName: null,
+                  departmentId: null,
+                  departmentName: null,
+                  roleCode: 'tenant_admin',
+                  roleName: 'Tenant Administrator',
+                },
+              ],
+            },
+          ];
+        }
+        if (userProfileId === '01000000-0000-4000-8000-000000000007') {
+          return [
+            {
+              workspaceType: 'tenant',
+              tenantId: TENANT_1,
+              tenantName: 'Meridian Holdings (Demo)',
+              tenantSlug: 'meridian-demo',
+              lifecycleStatus: 'active',
+              membershipId: '03000000-0000-4000-8000-000000000007',
+              platformRole: null,
+              mfaRequired: false,
+              roles: [
+                {
+                  assignmentId: '04000000-0000-4000-8000-000000000007',
+                  scopeLevel: 'tenant',
+                  companyId: null,
+                  companyName: null,
+                  departmentId: null,
+                  departmentName: null,
+                  roleCode: 'custom_admin',
+                  roleName: 'Custom Workspace Admin',
+                },
+              ],
+            },
+          ];
+        }
         return [];
       },
 
@@ -206,6 +307,18 @@ describe('Authentication, Identity Resolution, RBAC & Platform Boundary (e2e)', 
           (!companyId || companyId === COMPANY_A)
         ) {
           return ['document:approve', 'document:read', 'tenant:read'];
+        }
+        if (tenantId === TENANT_2 && userProfileId === '01000000-0000-4000-8000-000000000006') {
+          return ['document:approve', 'document:read', 'tenant:read'];
+        }
+        if (tenantId === TENANT_1 && userProfileId === '01000000-0000-4000-8000-000000000007') {
+          return [
+            'tenant:configure',
+            'rbac:manage',
+            'document:read',
+            'document:approve',
+            'tenant:read',
+          ];
         }
         return [];
       },
@@ -245,6 +358,87 @@ describe('Authentication, Identity Resolution, RBAC & Platform Boundary (e2e)', 
       },
     };
 
+    const fakeEmailClient: EmailTransportClient = {
+      async send(payload) {
+        if (recoveryEmailMode === 'failed') {
+          return {
+            error: {
+              name: 'validation_error',
+              message: 'SMTP/API temporary outage',
+              statusCode: 503,
+            },
+          };
+        }
+        sentRecoveryEmails.push({ to: payload.to, subject: payload.subject, html: payload.html });
+        return { id: 're_recovery_123', error: null };
+      },
+    };
+
+    const fakeSupabaseAdmin: SupabaseAdminPort = {
+      isConfigured: () => true,
+      async findUserByEmail(email) {
+        if (email === 'active.recovery@example.test') {
+          return {
+            id: USERS.companyManagerAuthId,
+            email,
+            isConfirmed: true,
+            factorsCount: 0,
+            hasVerifiedTotp: false,
+          };
+        }
+        if (email === 'suspended.recovery@example.test') {
+          return {
+            id: USERS.suspendedAuthId,
+            email,
+            isConfirmed: true,
+            factorsCount: 0,
+            hasVerifiedTotp: false,
+          };
+        }
+        if (email === 'deactivated.recovery@example.test') {
+          return {
+            id: USERS.deactivatedAuthId,
+            email,
+            isConfirmed: true,
+            factorsCount: 0,
+            hasVerifiedTotp: false,
+          };
+        }
+        if (email === 'pending.recovery@example.test') {
+          return {
+            id: USERS.alwaysPendingRecoveryAuthId,
+            email,
+            isConfirmed: true,
+            factorsCount: 0,
+            hasVerifiedTotp: false,
+          };
+        }
+        if (email === 'unconfirmed.recovery@example.test') {
+          return {
+            id: USERS.companyManagerAuthId,
+            email,
+            isConfirmed: false,
+            factorsCount: 0,
+            hasVerifiedTotp: false,
+          };
+        }
+        return null;
+      },
+      async generateInviteLink() {
+        return { authUserId: null, actionLink: null };
+      },
+      async generateRecoveryLink(params) {
+        return {
+          authUserId: USERS.companyManagerAuthId,
+          actionLink: `https://e2e-project.supabase.co/auth/v1/verify?redirect_to=${encodeURIComponent(params.redirectTo)}`,
+          hashedToken: 'hashed-recovery-tok-123',
+        };
+      },
+      async listAuthUsersMap() {
+        return new Map();
+      },
+    };
+
     const moduleRef = await Test.createTestingModule({
       imports: [AppModule, TestProtectedRoutesModule],
     })
@@ -252,6 +446,10 @@ describe('Authentication, Identity Resolution, RBAC & Platform Boundary (e2e)', 
       .useValue(jwksResolver)
       .overrideProvider(IDENTITY_STORE_PORT)
       .useValue(fakeStore)
+      .overrideProvider(SUPABASE_ADMIN_PORT)
+      .useValue(fakeSupabaseAdmin)
+      .overrideProvider(EMAIL_TRANSPORT_CLIENT)
+      .useValue(fakeEmailClient)
       .compile();
 
     app = moduleRef.createNestApplication();
@@ -430,5 +628,169 @@ describe('Authentication, Identity Resolution, RBAC & Platform Boundary (e2e)', 
       .set('X-Company-Id', COMPANY_B)
       .expect(403);
     expect(siblingDenied.body.code).toBe('INSUFFICIENT_PERMISSION');
+  });
+
+  it('enforces tenant mfaRequired policy across /me, workspace selection, and protected tenant routes', async () => {
+    const optionalMfaToken = await signToken({ sub: USERS.companyManagerAuthId, aal: 'aal1' });
+    const meOptional = await request(app.getHttpServer())
+      .get('/api/v1/me')
+      .set('Authorization', `Bearer ${optionalMfaToken}`)
+      .expect(200);
+    expect(meOptional.body.activeWorkspace.mfaRequired).toBe(false);
+
+    await request(app.getHttpServer())
+      .post('/api/v1/auth/workspace')
+      .set('Authorization', `Bearer ${optionalMfaToken}`)
+      .send({ workspaceType: 'tenant', tenantId: TENANT_1 })
+      .expect(201);
+
+    await request(app.getHttpServer())
+      .get('/api/v1/test-protected/approve-document')
+      .set('Authorization', `Bearer ${optionalMfaToken}`)
+      .set('X-Tenant-Id', TENANT_1)
+      .set('X-Company-Id', COMPANY_A)
+      .expect(200);
+
+    const adminAal2Token = await signToken({ sub: USERS.platformSuperAdminAuthId, aal: 'aal2' });
+    const meAdmin = await request(app.getHttpServer())
+      .get('/api/v1/me')
+      .set('Authorization', `Bearer ${adminAal2Token}`)
+      .expect(200);
+    expect(meAdmin.body.activeWorkspace.mfaRequired).toBe(true);
+
+    const enforcedAal1Token = await signToken({
+      sub: USERS.mfaEnforcedTenantUserAuthId,
+      aal: 'aal1',
+    });
+    const meEnforced = await request(app.getHttpServer())
+      .get('/api/v1/me')
+      .set('Authorization', `Bearer ${enforcedAal1Token}`)
+      .expect(200);
+    expect(meEnforced.body.activeWorkspace.mfaRequired).toBe(true);
+
+    const wsDenied = await request(app.getHttpServer())
+      .post('/api/v1/auth/workspace')
+      .set('Authorization', `Bearer ${enforcedAal1Token}`)
+      .send({ workspaceType: 'tenant', tenantId: TENANT_2 })
+      .expect(403);
+    expect(wsDenied.body.code).toBe('MFA_VERIFICATION_REQUIRED');
+
+    const routeDenied = await request(app.getHttpServer())
+      .get('/api/v1/test-protected/approve-document')
+      .set('Authorization', `Bearer ${enforcedAal1Token}`)
+      .set('X-Tenant-Id', TENANT_2)
+      .expect(403);
+    expect(routeDenied.body.code).toBe('MFA_VERIFICATION_REQUIRED');
+
+    const enforcedAal2Token = await signToken({
+      sub: USERS.mfaEnforcedTenantUserAuthId,
+      aal: 'aal2',
+    });
+    await request(app.getHttpServer())
+      .post('/api/v1/auth/workspace')
+      .set('Authorization', `Bearer ${enforcedAal2Token}`)
+      .send({ workspaceType: 'tenant', tenantId: TENANT_2 })
+      .expect(201);
+
+    const routeAllowed = await request(app.getHttpServer())
+      .get('/api/v1/test-protected/approve-document')
+      .set('Authorization', `Bearer ${enforcedAal2Token}`)
+      .set('X-Tenant-Id', TENANT_2)
+      .expect(200);
+    expect(routeAllowed.body.approved).toBe(true);
+  });
+
+  it('mandates MFA (AAL2) for privileged tenant administrators even when tenant-wide mfaRequired is false', async () => {
+    const privAdminAal1 = await signToken({
+      sub: USERS.privilegedTenantAdminOptionalMfaAuthId,
+      aal: 'aal1',
+    });
+
+    const meRes = await request(app.getHttpServer())
+      .get('/api/v1/me')
+      .set('Authorization', `Bearer ${privAdminAal1}`)
+      .expect(200);
+    expect(meRes.body.activeWorkspace.mfaRequired).toBe(true);
+
+    const wsDenied = await request(app.getHttpServer())
+      .post('/api/v1/auth/workspace')
+      .set('Authorization', `Bearer ${privAdminAal1}`)
+      .send({ workspaceType: 'tenant', tenantId: TENANT_1 })
+      .expect(403);
+    expect(wsDenied.body.code).toBe('MFA_VERIFICATION_REQUIRED');
+
+    const routeDenied = await request(app.getHttpServer())
+      .get('/api/v1/test-protected/approve-document')
+      .set('Authorization', `Bearer ${privAdminAal1}`)
+      .set('X-Tenant-Id', TENANT_1)
+      .expect(403);
+    expect(routeDenied.body.code).toBe('MFA_VERIFICATION_REQUIRED');
+
+    const privAdminAal2 = await signToken({
+      sub: USERS.privilegedTenantAdminOptionalMfaAuthId,
+      aal: 'aal2',
+    });
+    await request(app.getHttpServer())
+      .post('/api/v1/auth/workspace')
+      .set('Authorization', `Bearer ${privAdminAal2}`)
+      .send({ workspaceType: 'tenant', tenantId: TENANT_1 })
+      .expect(201);
+
+    const routeAllowed = await request(app.getHttpServer())
+      .get('/api/v1/test-protected/approve-document')
+      .set('Authorization', `Bearer ${privAdminAal2}`)
+      .set('X-Tenant-Id', TENANT_1)
+      .expect(200);
+    expect(routeAllowed.body.approved).toBe(true);
+  });
+
+  it('dispatches branded password recovery email via Resend without enumerating accounts and surfaces delivery failures', async () => {
+    recoveryEmailMode = 'sent';
+    sentRecoveryEmails = [];
+
+    // Invalid email rejected with 400
+    const invalidRes = await request(app.getHttpServer())
+      .post('/api/v1/auth/forgot-password')
+      .send({ email: 'not-an-email' })
+      .expect(400);
+    expect(invalidRes.body.code).toBe('VALIDATION_FAILED');
+    expect(sentRecoveryEmails).toHaveLength(0);
+
+    // Unknown, unconfirmed, suspended, deactivated, and pending accounts return generic 200 and send 0 emails
+    for (const email of [
+      'unknown@example.test',
+      'unconfirmed.recovery@example.test',
+      'suspended.recovery@example.test',
+      'deactivated.recovery@example.test',
+      'pending.recovery@example.test',
+    ]) {
+      const res = await request(app.getHttpServer())
+        .post('/api/v1/auth/forgot-password')
+        .send({ email })
+        .expect(200);
+      expect(res.body.status).toBe('accepted');
+    }
+    expect(sentRecoveryEmails).toHaveLength(0);
+
+    // Active confirmed account dispatches branded Resend email containing token_hash recovery link
+    const okRes = await request(app.getHttpServer())
+      .post('/api/v1/auth/forgot-password')
+      .send({ email: 'Active.Recovery@Example.Test' })
+      .expect(200);
+    expect(okRes.body.status).toBe('accepted');
+    expect(sentRecoveryEmails).toHaveLength(1);
+    expect(sentRecoveryEmails[0]?.to).toEqual(['active.recovery@example.test']);
+    expect(sentRecoveryEmails[0]?.subject).toBe('Docstor Security: Reset Your Password');
+    expect(sentRecoveryEmails[0]?.html).toContain(
+      '/reset-password?token_hash=hashed-recovery-tok-123&amp;type=recovery',
+    );
+
+    // Provider delivery error surfaces honest 503 EMAIL_DELIVERY_FAILED instead of silent success
+    recoveryEmailMode = 'failed';
+    const failRes = await request(app.getHttpServer())
+      .post('/api/v1/auth/forgot-password')
+      .send({ email: 'active.recovery@example.test' })
+      .expect(503);
+    expect(failRes.body.code).toBe('EMAIL_DELIVERY_FAILED');
   });
 });

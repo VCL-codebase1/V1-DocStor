@@ -22,6 +22,12 @@ test.describe('V1-DocStor Authentication & Security Smoke Suite (PROMPT-004)', (
       '/organisation',
       '/settings',
       '/platform',
+      '/platform/tenants',
+      '/platform/administrators',
+      '/platform/invitations',
+      '/platform/audit',
+      '/platform/security',
+      '/platform/settings',
       '/auth/select-workspace',
       '/auth/mfa/enrol',
     ];
@@ -84,24 +90,31 @@ test.describe('V1-DocStor Authentication & Security Smoke Suite (PROMPT-004)', (
 
     await capture(page, '01-signin-desktop-1440.png');
 
-    // Verify mobile responsiveness on /login
-    await page.setViewportSize({ width: 390, height: 844 });
-    const mobileOverflow = await page.evaluate(
-      () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
-    );
-    expect(mobileOverflow).toBe(false);
+    // Verify responsive viewports on /login without horizontal overflow
+    for (const vp of [
+      { width: 1280, height: 800 },
+      { width: 1024, height: 768 },
+      { width: 768, height: 1024 },
+      { width: 390, height: 844 },
+    ]) {
+      await page.setViewportSize(vp);
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+      );
+      expect(overflow).toBe(false);
+    }
     await capture(page, '02-signin-mobile-390.png');
 
     // Verify password recovery route and navigation
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.getByRole('link', { name: 'Forgot password?' }).click();
     await expect(page).toHaveURL(/\/forgot-password$/);
-    await expect(page.getByText('Reset your password')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Reset your password' })).toBeVisible();
     await capture(page, '03-forgot-password.png');
 
     // Verify reset-password password policy checklist feedback
     await page.goto('/reset-password', { waitUntil: 'networkidle' });
-    await expect(page.getByText('Set a new password')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Set a new password' })).toBeVisible();
     await expect(page.getByText('At least 12 characters')).toBeVisible();
     await page.getByPlaceholder('Enter strong password').fill('V1DocStor!2026');
     await capture(page, '04-reset-password.png');

@@ -98,4 +98,59 @@ describe('SupabaseJwtVerifierService cryptographic verification', () => {
 
     await expect(verifier.verifyAccessToken(expired)).rejects.toThrow(UnauthorizedException);
   });
+
+  it('never fabricates mfaVerifiedAt from refreshed iat and tracks sessionStartedAt from earliest amr', async () => {
+    const { publicKey, privateKey } = await generateKeyPair('ES256');
+    const jwk = await exportJWK(publicKey);
+    jwk.kid = 'test-es256-kid';
+    jwk.alg = 'ES256';
+    jwk.use = 'sig';
+
+    const verifier = new SupabaseJwtVerifierService(
+      createMockConfig(),
+      createLocalJWKSet({ keys: [jwk] }),
+    );
+
+    const nowSec = Math.floor(Date.now() / 1000);
+    const tokenWithoutMfaAmr = await new SignJWT({
+      email: 'admin@example.test',
+      aal: 'aal2',
+      session_id: 'sess-no-amr',
+      amr: [{ method: 'password', timestamp: nowSec - 600 }],
+    })
+      .setProtectedHeader({ alg: 'ES256', kid: 'test-es256-kid' })
+      .setSubject('11111111-1111-4111-8111-111111111111')
+      .setIssuer('https://demo-project.supabase.co/auth/v1')
+      .setAudience('authenticated')
+      .setIssuedAt(nowSec)
+      .setExpirationTime('10m')
+      .sign(privateKey);
+
+    const claimsNoMfaAmr = await verifier.verifyAccessToken(tokenWithoutMfaAmr);
+    expect(claimsNoMfaAmr.mfaVerifiedAt).toBeNull();
+    expect(claimsNoMfaAmr.sessionStartedAt).toBe(nowSec - 600);
+
+    const passwordTs = nowSec - 3600;
+    const mfaTs = nowSec - 1200;
+    const refreshedToken = await new SignJWT({
+      email: 'admin@example.test',
+      aal: 'aal2',
+      session_id: 'sess-mfa-prefix',
+      amr: [
+        { method: 'password', timestamp: passwordTs },
+        { method: 'mfa/totp', timestamp: mfaTs },
+      ],
+    })
+      .setProtectedHeader({ alg: 'ES256', kid: 'test-es256-kid' })
+      .setSubject('11111111-1111-4111-8111-111111111111')
+      .setIssuer('https://demo-project.supabase.co/auth/v1')
+      .setAudience('authenticated')
+      .setIssuedAt(nowSec - 5)
+      .setExpirationTime('10m')
+      .sign(privateKey);
+
+    const claimsRefreshed = await verifier.verifyAccessToken(refreshedToken);
+    expect(claimsRefreshed.sessionStartedAt).toBe(passwordTs);
+    expect(claimsRefreshed.mfaVerifiedAt).toBe(mfaTs);
+  });
 });

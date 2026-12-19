@@ -27,11 +27,21 @@ export function AppShell({ children }: AppShellProps) {
 
   const activeItem = findNavItemByPath(pathname);
 
+  const tenantRequiresMfa = Boolean(
+    userContext?.activeWorkspace?.workspaceType === 'tenant' &&
+    userContext.activeWorkspace.mfaRequired &&
+    !userContext.mfaVerified,
+  );
+
   useEffect(() => {
     if (userContext?.accountStatus === 'pending_activation') {
       router.replace('/auth/activate');
+      return;
     }
-  }, [router, userContext?.accountStatus]);
+    if (tenantRequiresMfa) {
+      router.replace(`/auth/mfa/enrol?next=${encodeURIComponent(pathname || '/dashboard')}`);
+    }
+  }, [pathname, router, tenantRequiresMfa, userContext?.accountStatus]);
 
   const handleNavigate = (href: string) => {
     router.push(href);
@@ -45,7 +55,7 @@ export function AppShell({ children }: AppShellProps) {
   );
   const isPlatformAdmin = userContext?.platformAssignment?.platformRole === 'platform_super_admin';
 
-  if (authLoading) {
+  if (authLoading || tenantRequiresMfa) {
     return (
       <div className="flex min-h-dvh items-center justify-center bg-[#F8F7F4]">
         <Spin size="large" />

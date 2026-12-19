@@ -2,8 +2,7 @@
 
 import { useState } from 'react';
 import { forgotPasswordSchema } from '@v1-docstor/contracts';
-import { webEnv } from '@/config/env';
-import { getSupabaseBrowserClient } from '@/lib/supabase/client';
+import { ApiRequestError, requestPasswordRecovery } from '@/lib/api-client';
 
 export interface ForgotPasswordValues {
   email: string;
@@ -25,20 +24,14 @@ export function useForgotPassword() {
         return;
       }
 
-      const supabase = getSupabaseBrowserClient();
-      if (!supabase) {
-        setErrorMessage('Password recovery is unavailable because authentication is unconfigured.');
-        return;
-      }
-
-      const appBase = webEnv.NEXT_PUBLIC_APP_URL.replace(/\/$/, '');
-      const redirectTo = `${appBase}/auth/callback?next=${encodeURIComponent('/reset-password')}`;
-
-      // Non-enumerating behaviour: always report generic confirmation on valid email submission.
-      await supabase.auth.resetPasswordForEmail(parsed.data.email, { redirectTo });
+      await requestPasswordRecovery({ email: parsed.data.email });
       setSubmitted(true);
-    } catch {
-      setErrorMessage('Unable to process your request right now. Please try again shortly.');
+    } catch (err) {
+      if (err instanceof ApiRequestError) {
+        setErrorMessage(err.message);
+      } else {
+        setErrorMessage('Unable to process your request right now. Please try again shortly.');
+      }
     } finally {
       setSubmitting(false);
     }

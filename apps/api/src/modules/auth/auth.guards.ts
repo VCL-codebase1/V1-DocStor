@@ -5,12 +5,20 @@ import {
   ForbiddenException,
   Inject,
   Injectable,
+  Optional,
   UnauthorizedException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Reflector } from '@nestjs/core';
-import type { ActivePlatformRole } from '@v1-docstor/contracts';
+import {
+  type ActivePlatformRole,
+  hasPrivilegedTenantAdminPermission,
+  type PlatformPermissionCode,
+  resolvePlatformPermissions,
+} from '@v1-docstor/contracts';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
+import type { ApiEnv } from '../../config/env.schema.js';
 import { AuthAuditService } from './auth-audit.service.js';
 import {
   ALLOW_PENDING_ACTIVATION_KEY,
@@ -20,6 +28,8 @@ import {
   REQUIRE_MFA_KEY,
   REQUIRE_PERMISSIONS_KEY,
   REQUIRE_PLATFORM_ADMIN_KEY,
+  REQUIRE_PLATFORM_PERMISSIONS_KEY,
+  REQUIRE_STEP_UP_KEY,
 } from './auth.decorators.js';
 import type {
   AuthenticatedPrincipal,
@@ -27,6 +37,7 @@ import type {
   RequiredPermissionMetadata,
 } from './auth.types.js';
 import { IdentityResolutionService } from './identity-resolution.service.js';
+import { PrivilegedSessionService } from './privileged-session.service.js';
 import { SupabaseJwtVerifierService } from './supabase-jwt-verifier.service.js';
 
 const uuidSchema = z.string().uuid();
@@ -72,8 +83,13 @@ export class JwtAuthGuard implements CanActivate {
     private readonly jwtVerifier: SupabaseJwtVerifierService,
     @Inject(IdentityResolutionService)
     private readonly identityResolution: IdentityResolutionService,
+    @Inject(PrivilegedSessionService)
+    private readonly privilegedSessions: PrivilegedSessionService,
     @Inject(AuthAuditService)
     private readonly authAudit: AuthAuditService,
+    @Optional()
+    @Inject(ConfigService)
+    private readonly configService?: ConfigService<ApiEnv, true>,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -107,9 +123,17 @@ export class JwtAuthGuard implements CanActivate {
       this.reflector.getAllAndOverride<boolean>(ALLOW_UNASSIGNED_KEY, targets),
     );
     const requireMfa = Boolean(this.reflector.getAllAndOverride<boolean>(REQUIRE_MFA_KEY, targets));
+    const requireStepUp = Boolean(
+      this.reflector.getAllAndOverride<boolean>(REQUIRE_STEP_UP_KEY, targets),
+    );
     const requiredPlatformRoles = this.reflector.getAllAndOverride<
       ActivePlatformRole[] | undefined
     >(REQUIRE_PLATFORM_ADMIN_KEY, targets);
+    const requiredPlatformPermissions =
+      this.reflector.getAllAndOverride<PlatformPermissionCode[] | undefined>(
+        REQUIRE_PLATFORM_PERMISSIONS_KEY,
+        targets,
+      ) ?? [];
     const requiredPermissionsMeta = this.reflector.getAllAndOverride<
       RequiredPermissionMetadata | undefined
     >(REQUIRE_PERMISSIONS_KEY, targets);
@@ -199,7 +223,7 @@ export class JwtAuthGuard implements CanActivate {
       });
     }
 
-    if (requireMfa && claims.aal !== 'aal2') {
+    if ((requireMfa || requireStepUp) && claims.aal !== 'aal2') {
       const isActiveSuperAdmin =
         identity.accountStatus === 'active' &&
         identity.platformAssignment?.status === 'active' &&
@@ -221,7 +245,14 @@ export class JwtAuthGuard implements CanActivate {
       });
     }
 
-    if (requiredPlatformRoles && requiredPlatformRoles.length > 0) {
+    const effectivePlatformRoles =
+      requiredPlatformRoles && requiredPlatformRoles.length > 0
+        ? requiredPlatformRoles
+        : requiredPlatformPermissions.length > 0
+          ? (['platform_super_admin'] as ActivePlatformRole[])
+          : undefined;
+
+    if (effectivePlatformRoles && effectivePlatformRoles.length > 0) {
       if (identity.accountStatus !== 'active') {
         throw new ForbiddenException({
           code: 'ACCOUNT_PENDING_ACTIVATION',
@@ -233,7 +264,7 @@ export class JwtAuthGuard implements CanActivate {
       const isApprovedActivePlatformRole =
         assignment !== null &&
         assignment.status === 'active' &&
-        (requiredPlatformRoles as string[]).includes(assignment.platformRole);
+        (effectivePlatformRoles as string[]).includes(assignment.platformRole);
 
       if (!isApprovedActivePlatformRole) {
         await this.authAudit.recordSecurityEvent({
@@ -252,13 +283,133 @@ export class JwtAuthGuard implements CanActivate {
         });
       }
 
+      const nowMs = Date.now();
+      const nowSec = Math.floor(nowMs / 1000);
+      const maxSessionHours =
+        this.configService?.get('PRIVILEGED_SESSION_MAX_HOURS', { infer: true }) ?? 12;
+      const idleMinutes =
+        this.configService?.get('PRIVILEGED_SESSION_IDLE_MINUTES', { infer: true }) ?? 30;
+      const stepUpMaxAgeMinutes =
+        this.configService?.get('STEP_UP_MAX_AGE_MINUTES', { infer: true }) ?? 15;
+
+      const authSessionId = claims.sessionId ?? claims.sub;
+      const sessionKey = `${identity.userProfileId}:${authSessionId}`;
+      const preCheckTimestamps = [claims.sessionStartedAt, claims.issuedAt].filter(
+        (ts): ts is number => ts !== null,
+      );
+      const preCheckOriginSec =
+        preCheckTimestamps.length > 0 ? Math.min(...preCheckTimestamps) : null;
+      const claimOriginAt = preCheckOriginSec !== null ? new Date(preCheckOriginSec * 1000) : null;
+
+      const sessionDecision = await this.privilegedSessions.touchSession({
+        actorUserId: identity.userProfileId,
+        sessionKey,
+        authSessionId,
+        idleMinutes,
+        maxSessionHours,
+        claimOriginAt,
+      });
+
+      if (!sessionDecision.allowed) {
+        if (sessionDecision.denialReason === 'idle_expired') {
+          await this.authAudit.recordSecurityEvent({
+            actorUserId: identity.userProfileId,
+            actorType: 'platform_admin',
+            eventType: 'platform.session.idle_expired',
+            targetEntityType: 'session',
+            targetEntityId: authSessionId,
+            outcome: 'denied',
+            correlationId,
+            metadata: { idle_minutes: idleMinutes },
+          });
+          throw new UnauthorizedException({
+            code: 'SESSION_IDLE_EXPIRED',
+            message: 'Your privileged session expired due to inactivity. Please sign in again.',
+          });
+        }
+
+        await this.authAudit.recordSecurityEvent({
+          actorUserId: identity.userProfileId,
+          actorType: 'platform_admin',
+          eventType:
+            sessionDecision.denialReason === 'revoked'
+              ? 'platform.session.revoked_denied'
+              : 'platform.session.max_age_expired',
+          targetEntityType: 'session',
+          targetEntityId: authSessionId,
+          outcome: 'denied',
+          correlationId,
+          metadata:
+            sessionDecision.denialReason === 'revoked'
+              ? { reason: 'revoked' }
+              : { max_hours: maxSessionHours },
+        });
+        throw new UnauthorizedException({
+          code: 'SESSION_EXPIRED',
+          message:
+            sessionDecision.denialReason === 'revoked'
+              ? 'This privileged session has been ended. Please sign in again.'
+              : 'Privileged session maximum lifetime exceeded. Please sign in again.',
+        });
+      }
+
+      const grantedPlatformPermissions = resolvePlatformPermissions(assignment.platformRole);
+      if (requiredPlatformPermissions.length > 0) {
+        const missing = requiredPlatformPermissions.filter(
+          (perm) => !grantedPlatformPermissions.includes(perm),
+        );
+        if (missing.length > 0) {
+          await this.authAudit.recordSecurityEvent({
+            actorUserId: identity.userProfileId,
+            actorType: 'platform_admin',
+            eventType: 'platform.permission.denied',
+            targetEntityType: 'platform_console',
+            targetEntityId: request.path,
+            outcome: 'denied',
+            correlationId,
+            metadata: {
+              missing_permissions: missing,
+              assigned_role: assignment.platformRole,
+            },
+          });
+          throw new ForbiddenException({
+            code: 'INSUFFICIENT_PERMISSION',
+            message: 'You do not hold the required platform permission for this operation.',
+          });
+        }
+      }
+
+      if (requireStepUp) {
+        const mfaVerifiedAt = claims.mfaVerifiedAt;
+        if (mfaVerifiedAt === null || nowSec - mfaVerifiedAt > stepUpMaxAgeMinutes * 60) {
+          await this.authAudit.recordSecurityEvent({
+            actorUserId: identity.userProfileId,
+            actorType: 'platform_admin',
+            eventType: 'platform.step_up.required_denied',
+            targetEntityType: 'route',
+            targetEntityId: request.path,
+            outcome: 'denied',
+            correlationId,
+            metadata: {
+              mfa_verified_at: mfaVerifiedAt,
+              max_age_minutes: stepUpMaxAgeMinutes,
+            },
+          });
+          throw new ForbiddenException({
+            code: 'STEP_UP_MFA_REQUIRED',
+            message:
+              'Fresh multi-factor authentication is required within the verification window for this sensitive action.',
+          });
+        }
+      }
+
       request.authPrincipal = {
         claims,
         identity,
         workspaces: [],
         activeTenantId: null,
         activePlatformRole: assignment.platformRole,
-        effectivePermissions: [],
+        effectivePermissions: grantedPlatformPermissions,
         correlationId,
       };
       return true;
@@ -330,6 +481,24 @@ export class JwtAuthGuard implements CanActivate {
       });
     }
 
+    if (activeTenantWorkspace.mfaRequired && claims.aal !== 'aal2') {
+      await this.authAudit.recordSecurityEvent({
+        tenantId: activeTenantWorkspace.tenantId,
+        actorUserId: identity.userProfileId,
+        actorType: 'user',
+        eventType: 'auth.tenant_mfa.required_denied',
+        targetEntityType: 'tenant',
+        targetEntityId: activeTenantWorkspace.tenantId,
+        outcome: 'denied',
+        correlationId,
+        metadata: { aal: claims.aal, path: request.path },
+      });
+      throw new ForbiddenException({
+        code: 'MFA_VERIFICATION_REQUIRED',
+        message: 'Multi-factor authentication is required to access this workspace.',
+      });
+    }
+
     const companyId =
       readOptionalUuid(readSingleHeader(request.headers['x-company-id']), 'x-company-id') ??
       readOptionalUuid(request.query?.companyId, 'companyId');
@@ -343,6 +512,28 @@ export class JwtAuthGuard implements CanActivate {
       companyId,
       departmentId,
     });
+
+    if (hasPrivilegedTenantAdminPermission(effectivePermissions) && claims.aal !== 'aal2') {
+      await this.authAudit.recordSecurityEvent({
+        tenantId: activeTenantWorkspace.tenantId,
+        actorUserId: identity.userProfileId,
+        actorType: 'user',
+        eventType: 'auth.tenant_admin_mfa.required_denied',
+        targetEntityType: 'tenant',
+        targetEntityId: activeTenantWorkspace.tenantId,
+        outcome: 'denied',
+        correlationId,
+        metadata: {
+          aal: claims.aal,
+          path: request.path,
+          reason: 'privileged_tenant_admin_permission',
+        },
+      });
+      throw new ForbiddenException({
+        code: 'MFA_VERIFICATION_REQUIRED',
+        message: 'Multi-factor authentication is required for privileged workspace administrators.',
+      });
+    }
 
     const requiredPermissions = requiredPermissionsMeta?.permissions ?? [];
     if (requiredPermissions.length > 0) {

@@ -86,3 +86,10 @@ Before running `pnpm admin:bootstrap`, confirm in the Supabase Dashboard (`Authe
    ```powershell
    pnpm admin:bootstrap --email="<operator-work-email>" --display-name="<Operator Name>"
    ```
+
+## 6. Privileged Platform Console Sessions & Branded Invitation Flows (PROMPT-005)
+
+- **Granular Platform Permissions:** Active `platform_super_admin` operators hold 19 explicit `platform:*` codes checked via `@RequirePlatformPermissions(...)` inside `JwtAuthGuard`. Reserved roles (`platform_support_admin`, `platform_security_auditor`) resolve to zero permissions.
+- **Session Lifetime & Idle Timeout:** Platform Console requests enforce `PRIVILEGED_SESSION_MAX_HOURS` (default `12`h from token `iat`) and server-side activity idle tracking via `PRIVILEGED_SESSION_IDLE_MINUTES` (default `30`m -> `401 SESSION_IDLE_EXPIRED`).
+- **Step-Up Verification:** Sensitive mutations (admin invitations, admin/tenant lifecycle changes, global platform settings updates) require `@RequireStepUp()` checking that `amr` TOTP timestamp (`mfaVerifiedAt`) falls within `STEP_UP_MAX_AGE_MINUTES` (default `15`m -> `403 STEP_UP_MFA_REQUIRED`). The frontend catches `STEP_UP_MFA_REQUIRED` and presents an inline TOTP verification modal (`StepUpMfaModal`) without discarding wizard state.
+- **Console Invitation Onboarding:** Platform Super Administrators and Tenant Administrators onboard via `/auth/callback?next=/auth/activate&invitation=<uuid>&scope=<platform|tenant>` and `POST /api/v1/auth/accept-invitation` (`scope: 'platform' | 'tenant' | 'auto'`), setting their own private password and completing mandatory TOTP MFA enrolment.

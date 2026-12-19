@@ -1,13 +1,19 @@
 'use client';
 
 import { useMemo, useState, useSyncExternalStore } from 'react';
+import { useAuthSession } from '@/hooks/use-auth-session';
 import { DEMO_DOCUMENTS, DEMO_FOLDERS } from '@/lib/demo-fixtures';
+import { isDemoTenantWorkspace } from '@/lib/workspace-mode';
 import type {
   DocumentLibraryFilters,
+  LibraryDocument,
   LibraryFolder,
   PermissionScope,
   ViewStateMode,
 } from '@/types/presentation';
+
+const EMPTY_FOLDERS: LibraryFolder[] = [];
+const EMPTY_DOCUMENTS: LibraryDocument[] = [];
 
 const emptySubscribe = () => () => {};
 
@@ -35,6 +41,8 @@ const LIBRARY_CAPABILITIES: PermissionScope = {
 };
 
 export function useDocumentLibrary() {
+  const { userContext } = useAuthSession();
+  const isDemoTenant = isDemoTenantWorkspace(userContext);
   const isClient = useSyncExternalStore(
     emptySubscribe,
     () => true,
@@ -48,37 +56,40 @@ export function useDocumentLibrary() {
 
   const viewState: ViewStateMode = overrideState ?? (isClient ? readStateQuery() : 'ready');
 
+  const sourceFolders = isDemoTenant ? DEMO_FOLDERS : EMPTY_FOLDERS;
+  const sourceDocuments = isDemoTenant ? DEMO_DOCUMENTS : EMPTY_DOCUMENTS;
+
   const visibleFolders = useMemo(
-    () => DEMO_FOLDERS.filter((folder) => folder.parentId === activeFolderId),
-    [activeFolderId],
+    () => sourceFolders.filter((folder) => folder.parentId === activeFolderId),
+    [activeFolderId, sourceFolders],
   );
 
   const breadcrumbs = useMemo(() => {
     const trail: LibraryFolder[] = [];
     let currentId = activeFolderId;
     while (currentId) {
-      const folder = DEMO_FOLDERS.find((f) => f.id === currentId);
+      const folder = sourceFolders.find((f) => f.id === currentId);
       if (!folder) break;
       trail.unshift(folder);
       currentId = folder.parentId;
     }
     return trail;
-  }, [activeFolderId]);
+  }, [activeFolderId, sourceFolders]);
 
   const filterOptions = useMemo(() => {
     const companies = Array.from(
-      new Map(DEMO_DOCUMENTS.map((d) => [d.companyId, d.companyName])).entries(),
+      new Map(sourceDocuments.map((d) => [d.companyId, d.companyName])).entries(),
     );
-    const departments = Array.from(new Set(DEMO_DOCUMENTS.map((d) => d.department)));
-    const categories = Array.from(new Set(DEMO_DOCUMENTS.map((d) => d.category)));
+    const departments = Array.from(new Set(sourceDocuments.map((d) => d.department)));
+    const categories = Array.from(new Set(sourceDocuments.map((d) => d.category)));
     return { companies, departments, categories };
-  }, []);
+  }, [sourceDocuments]);
 
   const filteredDocuments = useMemo(() => {
     if (viewState === 'empty') return [];
     const query = filters.query.trim().toLowerCase();
 
-    return DEMO_DOCUMENTS.filter((doc) => {
+    return sourceDocuments.filter((doc) => {
       if (activeFolderId && doc.folderId !== activeFolderId) return false;
       if (filters.companyId !== 'all' && doc.companyId !== filters.companyId) return false;
       if (filters.department !== 'all' && doc.department !== filters.department) return false;
@@ -98,7 +109,7 @@ export function useDocumentLibrary() {
         doc.ownerName.toLowerCase().includes(query)
       );
     });
-  }, [activeFolderId, filters, viewState]);
+  }, [activeFolderId, filters, sourceDocuments, viewState]);
 
   const hasActiveFilters = useMemo(
     () =>
@@ -137,7 +148,7 @@ export function useDocumentLibrary() {
     hasActiveFilters,
     filterOptions,
     documents: filteredDocuments,
-    totalLibraryCount: viewState === 'empty' ? 0 : DEMO_DOCUMENTS.length,
+    totalLibraryCount: viewState === 'empty' ? 0 : sourceDocuments.length,
     selectedIds,
     setSelectedIds,
     toggleSelectId: (id: string) =>
@@ -146,6 +157,6 @@ export function useDocumentLibrary() {
       ),
     clearSelection: () => setSelectedIds([]),
     capabilities: LIBRARY_CAPABILITIES,
-    isDemo: true,
+    isDemo: isDemoTenant,
   };
 }

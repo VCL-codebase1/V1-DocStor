@@ -6,17 +6,21 @@ import {
   Optional,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import type {
-  AccountStatus,
-  PlatformRole,
-  RoleAssignmentSummary,
-  WorkspaceSummary,
+import {
+  type AccountStatus,
+  hasPrivilegedTenantAdminPermission,
+  type PlatformRole,
+  type RoleAssignmentSummary,
+  type WorkspaceSummary,
 } from '@v1-docstor/contracts';
 import {
   acceptPendingInvitation as dbAcceptPendingInvitation,
   activateUserProfile as dbActivateUserProfile,
+  dbAcceptPlatformInvitation,
   evaluateTenantPermissions as dbEvaluateTenantPermissions,
   getPlatformBootstrapStatus as dbGetPlatformBootstrapStatus,
+  getTenantMfaRequired as dbGetTenantMfaRequired,
+  getTenantStorageSummary as dbGetTenantStorageSummary,
   listActiveRoleAssignments as dbListActiveRoleAssignments,
   listUserWorkspaces as dbListUserWorkspaces,
   lookupUserIdentity as dbLookupUserIdentity,
@@ -53,6 +57,19 @@ export interface IdentityStorePort {
     userProfileId: string;
     tenantId: string;
     membershipId: string;
+    invitationId: string;
+  }>;
+  acceptPlatformInvitation?(params: {
+    authUserId: string;
+    emailNormalized: string;
+    displayName?: string;
+    firstName?: string;
+    lastName?: string;
+    invitationId?: string;
+  }): Promise<{
+    userProfileId: string;
+    assignmentId: string;
+    platformRole: string;
     invitationId: string;
   }>;
   recordLogin(userProfileId: string): Promise<void>;
@@ -122,26 +139,38 @@ export class IdentityResolutionService {
 
     const summaries: WorkspaceSummary[] = [];
     for (const ws of rawWorkspaces) {
-      const assignments = await this.databaseService.withTenantContext(
-        ws.tenant_id,
-        async (db) => {
-          const rows = await dbListActiveRoleAssignments(db, {
-            tenantId: ws.tenant_id,
-            membershipId: ws.membership_id,
-          });
-          return rows.map<RoleAssignmentSummary>((row) => ({
-            assignmentId: row.assignmentId,
-            scopeLevel: row.scopeLevel as RoleAssignmentSummary['scopeLevel'],
-            companyId: row.companyId,
-            companyName: row.companyName,
-            departmentId: row.departmentId,
-            departmentName: row.departmentName,
-            roleCode: row.roleCode,
-            roleName: row.roleName,
-          }));
-        },
-        userProfileId,
-      );
+      const { assignments, mfaRequired, storageSummary } =
+        await this.databaseService.withTenantContext(
+          ws.tenant_id,
+          async (db) => {
+            const rows = await dbListActiveRoleAssignments(db, {
+              tenantId: ws.tenant_id,
+              membershipId: ws.membership_id,
+            });
+            const tenantMfaRequired = await dbGetTenantMfaRequired(db, ws.tenant_id);
+            const tenantPermissions = await dbEvaluateTenantPermissions(db, {
+              tenantId: ws.tenant_id,
+              userProfileId,
+            });
+            const storage = await dbGetTenantStorageSummary(db, ws.tenant_id);
+            return {
+              assignments: rows.map<RoleAssignmentSummary>((row) => ({
+                assignmentId: row.assignmentId,
+                scopeLevel: row.scopeLevel as RoleAssignmentSummary['scopeLevel'],
+                companyId: row.companyId,
+                companyName: row.companyName,
+                departmentId: row.departmentId,
+                departmentName: row.departmentName,
+                roleCode: row.roleCode,
+                roleName: row.roleName,
+              })),
+              mfaRequired:
+                tenantMfaRequired || hasPrivilegedTenantAdminPermission(tenantPermissions),
+              storageSummary: storage,
+            };
+          },
+          userProfileId,
+        );
 
       summaries.push({
         workspaceType: 'tenant',
@@ -152,6 +181,8 @@ export class IdentityResolutionService {
         membershipId: ws.membership_id,
         roles: assignments,
         platformRole: null,
+        mfaRequired,
+        storageSummary,
       });
     }
 
@@ -266,6 +297,67 @@ export class IdentityResolutionService {
         throw new ForbiddenException({
           code: 'ACCOUNT_SUSPENDED',
           message: 'Your account or workspace membership is not eligible for activation.',
+        });
+      }
+      throw error;
+    }
+  }
+
+  async acceptPlatformInvitation(params: {
+    authUserId: string;
+    emailNormalized: string;
+    displayName?: string;
+    firstName?: string;
+    lastName?: string;
+    invitationId?: string;
+  }): Promise<{
+    scope: 'platform';
+    userProfileId: string;
+    assignmentId: string;
+    platformRole: string;
+    invitationId: string;
+  }> {
+    if (this.customStore) {
+      if (!this.customStore.acceptPlatformInvitation) {
+        throw new NotFoundException({
+          code: 'INVITATION_INVALID',
+          message: 'No valid pending platform invitation exists for your account.',
+        });
+      }
+      const result = await this.customStore.acceptPlatformInvitation(params);
+      return { scope: 'platform', ...result };
+    }
+    this.ensureDbConfigured();
+
+    try {
+      return await this.databaseService.withTransaction(async (db) => {
+        const row = await dbAcceptPlatformInvitation(db, params);
+        if (!row) {
+          throw new NotFoundException({
+            code: 'INVITATION_INVALID',
+            message: 'No valid pending platform invitation exists for your account.',
+          });
+        }
+        return {
+          scope: 'platform' as const,
+          userProfileId: row.user_profile_id,
+          assignmentId: row.assignment_id,
+          platformRole: 'platform_super_admin',
+          invitationId: row.invitation_id,
+        };
+      });
+    } catch (error) {
+      const code = (error as { code?: string }).code;
+      if (code === 'P0002') {
+        throw new NotFoundException({
+          code: 'INVITATION_INVALID',
+          message: 'No valid pending platform invitation exists for your account.',
+        });
+      }
+      if (code === '42501') {
+        throw new ForbiddenException({
+          code: 'ACCOUNT_SUSPENDED',
+          message: 'Your account or platform role assignment is not eligible for activation.',
         });
       }
       throw error;
