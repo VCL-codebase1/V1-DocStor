@@ -1,5 +1,14 @@
 import { sql } from 'drizzle-orm';
-import { check, index, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import {
+  boolean,
+  check,
+  index,
+  integer,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from 'drizzle-orm/pg-core';
 import { appSchema } from './schemas.js';
 
 export const userProfiles = appSchema.table(
@@ -63,5 +72,31 @@ export const platformAdminAssignments = appSchema.table(
       'platform_admin_status_chk',
       sql`${t.status} IN ('active', 'suspended', 'revoked', 'expired')`,
     ),
+  ],
+);
+
+export const platformBootstrapState = appSchema.table(
+  'platform_bootstrap_state',
+  {
+    singletonKey: boolean('singleton_key').primaryKey().default(true),
+    status: text('status').notNull().default('not_started'),
+    platformSuperAdminEmail: text('platform_super_admin_email'),
+    userProfileId: uuid('user_profile_id').references(() => userProfiles.id, {
+      onDelete: 'restrict',
+    }),
+    authUserId: uuid('auth_user_id'),
+    attemptCount: integer('attempt_count').notNull().default(0),
+    startedAt: timestamp('started_at', { withTimezone: true, mode: 'date' }),
+    completedAt: timestamp('completed_at', { withTimezone: true, mode: 'date' }),
+    lastError: text('last_error'),
+    updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+  },
+  (t) => [
+    check('platform_bootstrap_singleton_chk', sql`${t.singletonKey} = true`),
+    check(
+      'platform_bootstrap_status_chk',
+      sql`${t.status} IN ('not_started', 'in_progress', 'completed')`,
+    ),
+    check('platform_bootstrap_attempts_non_negative_chk', sql`${t.attemptCount} >= 0`),
   ],
 );

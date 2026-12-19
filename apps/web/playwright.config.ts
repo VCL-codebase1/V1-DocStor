@@ -19,7 +19,7 @@ export default defineConfig({
   ],
   webServer: {
     command: 'pnpm start',
-    url: 'http://localhost:3000/dashboard',
+    url: 'http://localhost:3000/login',
     reuseExistingServer: !process.env.CI,
     timeout: 60_000,
   },

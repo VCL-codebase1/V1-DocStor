@@ -1,3 +1,4 @@
+export * from './auth-queries.js';
 export * from './schema/index.js';
 export * from './client.js';
 export * from './context.js';

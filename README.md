@@ -6,18 +6,18 @@ V1-DocStor is a secure, multi-tenant enterprise document management, document co
 
 ## Current Implementation Status
 
-**Stage: Database Foundation & Supabase Dev Integration Verified (PROMPT-003 / PROMPT-003A)**
+**Stage: Live Authentication Integration & Security Verified on Dev (PROMPT-004 / PROMPT-004A)**
 
 - Monorepo initialised with `pnpm` workspaces, strict TypeScript (`~6.0.3`), ESLint 9 flat config, and Prettier.
-- Frontend (`apps/web`): Next.js 16 App Router, React 19, Ant Design v6 with `@ant-design/nextjs-registry`, Tailwind CSS v4 cascade layers, official V1-DocStor brand theme, responsive application shell, synthetic demonstration Master Tenant Dashboard, Document Library (folders, breadcrumbs, list/grid views, client-side demo filtering), and split-screen Sign-In preview.
-- Backend (`apps/api`): NestJS 12 modular monolith with `/api/v1` prefix, Zod environment validation, root `.env` / external `V1_DOCSTOR_ENV_FILE` loading, Pino structured logging, explicit CORS, global exception handling, Swagger/OpenAPI at `/api/v1/docs`, `GET /api/v1/health`, and `GET /api/v1/health/ready`.
-- Database (`packages/database`): Drizzle ORM PostgreSQL schema across dedicated `app` (`19` tables) and `audit` (`events`) schemas, tenant-aware composite FKs, advisory-locked hierarchy cycle triggers, immutable audit trigger, `FORCE ROW LEVEL SECURITY`, migration `0002` privilege hardening, restricted runtime role (`v1_docstor_app`, `NOBYPASSRLS`) connected via Supabase Transaction Pooler (`:6543`), Data API isolation (`anon`/`authenticated`/`authenticator` revoked), idempotent two-tenant dev seed, and `31` real Supabase security/isolation test scenarios.
-- Shared packages (`packages/config`, `packages/contracts`): Shared TypeScript/ESLint/Prettier presets and browser-safe Zod schemas.
+- Frontend (`apps/web`): Next.js 16 App Router, React 19, Ant Design v6 with `@ant-design/nextjs-registry`, Tailwind CSS v4 cascade layers, official V1-DocStor brand theme, Supabase SSR session refresh & fail-closed route protection via `src/proxy.ts`, real authentication routes (`/login`, `/forgot-password`, `/reset-password`, `/auth/callback`, `/auth/activate`, `/auth/mfa/enrol`, `/auth/mfa/verify`, `/auth/select-workspace`, `/platform`), responsive application shell with sign-out & permission-aware nav, plus Master Tenant Dashboard & Document Library.
+- Backend (`apps/api`): NestJS 12 modular monolith with `/api/v1` prefix, Zod environment validation, root `.env` / external `V1_DOCSTOR_ENV_FILE` loading, Pino structured logging, explicit CORS, global `RateLimitGuard` and default-deny `JwtAuthGuard`, cryptographic Supabase `ES256` JWKS verification (`jose`), identity resolution + intra-tenant RBAC guards (`/api/v1/me`, `/api/v1/me/workspaces`, `/api/v1/me/permissions`, `/api/v1/auth/*`, `/api/v1/platform/overview`), Swagger/OpenAPI at `/api/v1/docs`, and public `/api/v1/health` + `/api/v1/health/ready`.
+- Database (`packages/database`): Drizzle ORM PostgreSQL schema across dedicated `app` (`20` tables including singleton `app.platform_bootstrap_state`) and `audit` (`events`) schemas (`21` tables total), tenant-aware composite FKs, advisory-locked hierarchy cycle triggers, immutable audit trigger, `FORCE ROW LEVEL SECURITY`, `5` applied migrations (`0000`–`0004`), restricted runtime role (`v1_docstor_app`, `NOBYPASSRLS`) via Supabase Transaction Pooler (`:6543`), Data API isolation (`anon`/`authenticated`/`authenticator` revoked), idempotent two-tenant dev seed, `30` live Supabase integration test calls (`31` baseline scenarios + `7` migration `0003/0004` security tests), and one-time CLI bootstrap (`pnpm admin:bootstrap`).
+- Shared packages (`packages/config`, `packages/contracts`): Shared TypeScript/ESLint/Prettier presets and browser-safe Zod schemas including auth, password policy, and `sanitizeRedirectPath`.
 
-### Known Limitations (Current Stage)
+### Known Limitations & Pending Approvals (Current Stage)
 
-- **No authentication or RBAC engine yet:** Supabase Auth JWT verification, administrator-led invitations, and intra-tenant RBAC guards activate in PROMPT-004; the UI operates in explicitly labelled Demonstration Preview Mode.
-- **Synthetic fixtures only:** Dashboard metrics and Document Library records are demonstration fixtures; document upload, signed storage URLs, and workflows follow in PROMPT-004+.
+- **No initial Platform Administrator created yet:** Migrations `0003` & `0004` are live on Supabase dev, and `pnpm admin:bootstrap --email=<operator>` is implemented and verified, awaiting credential rotation confirmation and explicit project owner authorisation before live account provisioning.
+- **Synthetic workspace fixtures pending PROMPT-005:** Tenant CRUD, document uploads, signed storage URLs, and workflow approvals arrive in PROMPT-005+; existing `/dashboard` and `/documents` screens still show labelled demonstration widgets.
 - **Dev secret-storage exception (ADR-008):** Root gitignored `.env` + external `supabase-dev.env` are approved for local development only and must be replaced by managed secret vaults before staging/production.
 
 ## Technology Stack
@@ -80,7 +80,7 @@ pnpm format:check
 
 | Service                         | Default URL                                 | Notes                                                                    |
 | ------------------------------- | ------------------------------------------- | ------------------------------------------------------------------------ |
-| Frontend (`@v1-docstor/web`)    | `http://localhost:3000`                     | Redirects `/` to `/dashboard`                                            |
+| Frontend (`@v1-docstor/web`)    | `http://localhost:3000`                     | Fail-closed SSR protection redirects unauthenticated routes to `/login`  |
 | Backend API (`@v1-docstor/api`) | `http://localhost:3001/api/v1`              | Global prefix `/api/v1`                                                  |
 | API Liveness Health Check       | `http://localhost:3001/api/v1/health`       | Honest `not_configured` / `connected` / `error` status                   |
 | API Readiness Check             | `http://localhost:3001/api/v1/health/ready` | `200 ready` or `503 not_ready` based on real `SELECT 1` probe            |

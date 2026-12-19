@@ -1,6 +1,10 @@
 'use client';
 
 import { useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { sanitizeRedirectPath, signInSchema } from '@v1-docstor/contracts';
+import { ApiRequestError, fetchCurrentUserContext } from '@/lib/api-client';
+import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 export interface SignInFormValues {
   email: string;
@@ -8,24 +12,103 @@ export interface SignInFormValues {
 }
 
 export function useSignInForm() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
   const [submitting, setSubmitting] = useState(false);
-  const [authNotice, setAuthNotice] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const handleSubmit = async () => {
-    // Deliberately never log credentials or simulate authentication success.
+  const nextTarget = sanitizeRedirectPath(searchParams.get('next'), '/dashboard');
+
+  const handleSubmit = async (values: SignInFormValues) => {
     setSubmitting(true);
-    setAuthNotice(null);
-    await new Promise((resolve) => setTimeout(resolve, 250));
-    setSubmitting(false);
-    setAuthNotice(
-      'Sign-in is currently unavailable in preview mode. Please contact your organisation administrator once workspace authentication is enabled.',
-    );
+    setErrorMessage(null);
+
+    try {
+      const parsed = signInSchema.safeParse(values);
+      if (!parsed.success) {
+        setErrorMessage(parsed.error.issues[0]?.message ?? 'Enter valid credentials.');
+        return;
+      }
+
+      const supabase = getSupabaseBrowserClient();
+      if (!supabase) {
+        setErrorMessage(
+          'Authentication is not configured in this environment. Contact your administrator.',
+        );
+        return;
+      }
+
+      // Deliberately never log passwords or raw tokens.
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: parsed.data.email,
+        password: parsed.data.password,
+      });
+
+      if (error || !data.session) {
+        setErrorMessage('Invalid work email or password.');
+        return;
+      }
+
+      const { data: aalData } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+      if (aalData?.nextLevel === 'aal2' && aalData.currentLevel !== 'aal2') {
+        router.replace(`/auth/mfa/verify?next=${encodeURIComponent(nextTarget)}`);
+        return;
+      }
+
+      const context = await fetchCurrentUserContext(data.session.access_token);
+
+      if (context.accountStatus === 'pending_activation') {
+        router.replace(`/auth/activate?next=${encodeURIComponent(nextTarget)}`);
+        return;
+      }
+
+      if (
+        context.platformAssignment?.platformRole === 'platform_super_admin' &&
+        !context.mfaVerified
+      ) {
+        router.replace(`/auth/mfa/enrol?next=${encodeURIComponent('/platform')}`);
+        return;
+      }
+
+      if (context.availableWorkspaces.length === 0) {
+        await supabase.auth.signOut();
+        setErrorMessage(
+          'No active workspace or platform role is assigned to your account. Contact your administrator.',
+        );
+        return;
+      }
+
+      if (context.availableWorkspaces.length > 1) {
+        router.replace(`/auth/select-workspace?next=${encodeURIComponent(nextTarget)}`);
+        return;
+      }
+
+      if (context.activeWorkspace?.workspaceType === 'platform') {
+        router.replace('/platform');
+        return;
+      }
+
+      router.replace(nextTarget);
+      router.refresh();
+    } catch (err) {
+      if (err instanceof ApiRequestError) {
+        if (err.code === 'IDENTITY_UNLINKED') {
+          router.replace('/auth/activate');
+          return;
+        }
+        setErrorMessage(err.message);
+        return;
+      }
+      setErrorMessage('Unable to sign in right now. Please try again shortly.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return {
     submitting,
-    authNotice,
-    dismissNotice: () => setAuthNotice(null),
+    errorMessage,
+    dismissError: () => setErrorMessage(null),
     handleSubmit,
   };
 }

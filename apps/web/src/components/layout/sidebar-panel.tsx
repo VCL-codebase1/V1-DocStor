@@ -1,10 +1,18 @@
 'use client';
 
 import Link from 'next/link';
-import { CheckOutlined, DownOutlined, MoreOutlined } from '@ant-design/icons';
+import {
+  CheckOutlined,
+  DownOutlined,
+  LogoutOutlined,
+  MoreOutlined,
+  SafetyCertificateOutlined,
+  SwapOutlined,
+} from '@ant-design/icons';
 import { Avatar, Dropdown, Menu, Progress, Tooltip, type MenuProps } from 'antd';
 import { NAV_GROUP_LABELS, NAV_ITEMS } from '@/components/layout/navigation';
 import { BrandLogo } from '@/components/shared/brand-logo';
+import { useAuthSession } from '@/hooks/use-auth-session';
 import { useWorkspaceScope } from '@/hooks/use-sidebar-state';
 import { BRAND_COLORS } from '@/theme/brand-theme';
 import type { NavGroupId } from '@/types/navigation';
@@ -27,10 +35,45 @@ export function SidebarPanel({ collapsed, activeKey, onNavigate }: SidebarPanelP
     userProfile,
     storage,
   } = useWorkspaceScope();
+  const { userContext, signOut } = useAuthSession();
+
+  const effectivePermissions = userContext?.effectivePermissions ?? null;
+  const visibleDisplayName = userContext?.displayName ?? userProfile.displayName;
+  const visibleScopeLabel =
+    userContext?.activeWorkspace?.tenantName ??
+    (userContext?.email ? userContext.email : userProfile.accessScopeLabel);
+  const visibleInitials =
+    visibleDisplayName
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase() ?? '')
+      .join('') || userProfile.initials;
 
   const activeWorkspace = workspaces.find((w) => w.id === selectedWorkspaceId) ?? workspaces[0];
   const activeCompany = companies.find((c) => c.id === selectedCompanyId) ?? companies[0];
   const storagePercent = Math.min(100, Math.round((storage.usedGb / storage.quotaGb) * 100));
+
+  const userFooterMenuItems: MenuProps['items'] = [
+    {
+      key: 'switch-workspace',
+      icon: <SwapOutlined />,
+      label: <Link href="/auth/select-workspace">Switch workspace</Link>,
+    },
+    {
+      key: 'mfa-enrol',
+      icon: <SafetyCertificateOutlined />,
+      label: <Link href="/auth/mfa/enrol">Security &amp; MFA</Link>,
+    },
+    { type: 'divider' },
+    {
+      key: 'sign-out',
+      icon: <LogoutOutlined />,
+      danger: true,
+      label: 'Sign out',
+      onClick: () => void signOut(),
+    },
+  ];
 
   const companyDropdownItems: MenuProps['items'] = companies.map((company) => ({
     key: company.id,
@@ -49,7 +92,14 @@ export function SidebarPanel({ collapsed, activeKey, onNavigate }: SidebarPanelP
     type: 'group' as const,
     key: groupId,
     label: collapsed ? undefined : NAV_GROUP_LABELS[groupId],
-    children: NAV_ITEMS.filter((item) => item.group === groupId).map((item) => ({
+    children: NAV_ITEMS.filter(
+      (item) =>
+        item.group === groupId &&
+        (!effectivePermissions ||
+          effectivePermissions.length === 0 ||
+          !item.requiredPermission ||
+          effectivePermissions.includes(item.requiredPermission)),
+    ).map((item) => ({
       key: item.key,
       icon: item.icon,
       label: (
@@ -141,43 +191,42 @@ export function SidebarPanel({ collapsed, activeKey, onNavigate }: SidebarPanelP
           </div>
         ) : null}
 
-        <Tooltip
-          title={
-            collapsed ? `${userProfile.displayName} (${userProfile.accessScopeLabel})` : undefined
-          }
-        >
-          <Link
-            href="/login"
-            className={`flex items-center rounded-lg py-0.5 text-white no-underline transition hover:bg-white/10 ${
-              collapsed ? 'justify-center px-0' : 'gap-2.5 px-1'
-            }`}
-          >
-            <Avatar
-              size={30}
-              style={{
-                backgroundColor: BRAND_COLORS.sunsetYellow,
-                color: BRAND_COLORS.sunsetYellowInk,
-                fontWeight: 700,
-                fontSize: 11.5,
-                flexShrink: 0,
-              }}
+        <Tooltip title={collapsed ? `${visibleDisplayName} (${visibleScopeLabel})` : undefined}>
+          <Dropdown menu={{ items: userFooterMenuItems }} trigger={['click']} placement="topRight">
+            <button
+              type="button"
+              aria-label="Account and sign out menu"
+              className={`flex w-full cursor-pointer items-center rounded-lg border-0 bg-transparent py-0.5 text-left text-white transition hover:bg-white/10 ${
+                collapsed ? 'justify-center px-0' : 'gap-2.5 px-1'
+              }`}
             >
-              {userProfile.initials}
-            </Avatar>
-            {!collapsed ? (
-              <>
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-[12.5px] font-semibold leading-tight text-white">
-                    {userProfile.displayName}
+              <Avatar
+                size={30}
+                style={{
+                  backgroundColor: BRAND_COLORS.sunsetYellow,
+                  color: BRAND_COLORS.sunsetYellowInk,
+                  fontWeight: 700,
+                  fontSize: 11.5,
+                  flexShrink: 0,
+                }}
+              >
+                {visibleInitials}
+              </Avatar>
+              {!collapsed ? (
+                <>
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-[12.5px] font-semibold leading-tight text-white">
+                      {visibleDisplayName}
+                    </div>
+                    <div className="mt-0.5 truncate text-[10.5px] leading-tight text-white/85">
+                      {visibleScopeLabel}
+                    </div>
                   </div>
-                  <div className="mt-0.5 truncate text-[10.5px] leading-tight text-white/85">
-                    {userProfile.accessScopeLabel}
-                  </div>
-                </div>
-                <MoreOutlined className="text-white/85" />
-              </>
-            ) : null}
-          </Link>
+                  <MoreOutlined className="text-white/85" />
+                </>
+              ) : null}
+            </button>
+          </Dropdown>
         </Tooltip>
       </div>
     </div>

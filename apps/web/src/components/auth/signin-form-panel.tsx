@@ -7,22 +7,18 @@ import { BrandLogo } from '@/components/shared/brand-logo';
 import { useSignInForm, type SignInFormValues } from '@/hooks/use-signin-form';
 
 export function SignInFormPanel() {
-  const { submitting, authNotice, dismissNotice, handleSubmit } = useSignInForm();
+  const { submitting, errorMessage, dismissError, handleSubmit } = useSignInForm();
 
   return (
     <main className="flex w-full flex-col justify-between bg-white px-6 py-6 sm:px-10 lg:w-[51%]">
-      <div className="flex items-center justify-between">
-        <Link href="/dashboard" className="text-[13px] font-medium text-[#764E01] hover:underline">
-          ← Demo Workspace
-        </Link>
-
+      <div className="flex items-center justify-end">
         <Popover
           placement="bottomRight"
           title="Sign-in Support"
           content={
             <div className="max-w-xs text-xs text-[#5F5F5F]">
-              Access is provisioned by your organisation administrator. Self-service password
-              recovery and workspace sign-in are not yet enabled.
+              Docstor accounts are invitation-only and provisioned by your organisation
+              administrator. Use Forgot password if your account is already activated.
             </div>
           }
           trigger="click"
@@ -49,22 +45,22 @@ export function SignInFormPanel() {
           </p>
         </div>
 
-        {authNotice ? (
+        {errorMessage ? (
           <Alert
             className="mb-5"
-            type="info"
+            type="error"
             showIcon
             closable
-            onClose={dismissNotice}
-            title="Authentication pending integration"
-            description={authNotice}
+            onClose={dismissError}
+            title="Sign-in error"
+            description={errorMessage}
           />
         ) : null}
 
         <Form<SignInFormValues>
           layout="vertical"
           requiredMark={false}
-          onFinish={() => void handleSubmit()}
+          onFinish={(values) => void handleSubmit(values)}
         >
           <Form.Item
             label={<span className="text-[13px] font-semibold text-[#29251F]">Work email</span>}
@@ -82,23 +78,12 @@ export function SignInFormPanel() {
             <label htmlFor="signin-password" className="text-[13px] font-semibold text-[#29251F]">
               Password
             </label>
-            <Popover
-              trigger="click"
-              title="Password recovery"
-              content={
-                <div className="max-w-xs text-xs text-[#5F5F5F]">
-                  Self-service password recovery is not yet enabled. Contact your organisation
-                  administrator for account assistance.
-                </div>
-              }
+            <Link
+              href="/forgot-password"
+              className="text-[12.5px] font-semibold text-[#764E01] hover:underline"
             >
-              <button
-                type="button"
-                className="cursor-pointer border-0 bg-transparent p-0 text-[12.5px] font-semibold text-[#764E01] hover:underline"
-              >
-                Forgot password?
-              </button>
-            </Popover>
+              Forgot password?
+            </Link>
           </div>
 
           <Form.Item
@@ -121,6 +106,7 @@ export function SignInFormPanel() {
               size="large"
               block
               loading={submitting}
+              disabled={submitting}
               className="font-semibold"
               style={{ backgroundColor: '#764E01', borderColor: '#764E01', height: 44 }}
             >

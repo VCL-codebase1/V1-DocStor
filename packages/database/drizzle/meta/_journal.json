@@ -22,6 +22,20 @@
       "when": 1797534897587,
       "tag": "0002_privilege_hardening",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797536642463,
+      "tag": "0003_auth_identity_bootstrap",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797539738237,
+      "tag": "0004_auth_function_qualification",
+      "breakpoints": true
     }
   ]
 }
