@@ -32,6 +32,7 @@ import {
   rolePermissions,
   roles,
   sql,
+  sqlUuidArray,
 } from '@v1-docstor/database';
 import { createHash, randomBytes } from 'node:crypto';
 import type { ApiEnv } from '../../config/env.schema.js';
@@ -225,7 +226,7 @@ export class TenantInvitationsService {
           INNER JOIN app.companies c ON c.tenant_id = ica.tenant_id AND c.id = ica.company_id
           LEFT JOIN app.departments d ON d.tenant_id = ica.tenant_id AND d.company_id = ica.company_id AND d.id = ica.department_id
           WHERE ica.tenant_id = ${auth.tenantId}::uuid
-            AND ica.invitation_id = ANY(${invIds}::uuid[])
+            AND ica.invitation_id = ANY(${sqlUuidArray(invIds)})
         `);
         for (const r of compRes.rows as Array<{
           invitation_id: string;
@@ -255,7 +256,7 @@ export class TenantInvitationsService {
           LEFT JOIN app.companies c ON c.tenant_id = ira.tenant_id AND c.id = ira.company_id
           LEFT JOIN app.departments d ON d.tenant_id = ira.tenant_id AND d.company_id = ira.company_id AND d.id = ira.department_id
           WHERE ira.tenant_id = ${auth.tenantId}::uuid
-            AND ira.invitation_id = ANY(${invIds}::uuid[])
+            AND ira.invitation_id = ANY(${sqlUuidArray(invIds)})
         `);
         for (const r of roleRes.rows as Array<{
           invitation_id: string;

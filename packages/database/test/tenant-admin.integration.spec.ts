@@ -6,6 +6,15 @@ import {
   acceptPendingInvitation,
   assertTenantHasRemainingAdmin,
   createDatabasePool,
+  dbGetTenantCounts,
+  dbGetTenantSettings,
+  dbListAuthorisedCompaniesLite,
+  dbListBranches,
+  dbListCompanies,
+  dbListDepartments,
+  dbListPermissionsCatalogue,
+  dbListRoles,
+  dbListTenantAuditEvents,
   dbPlatformCreateTenant,
   evaluateScopedPermissions,
   loadExternalEnvFile,
@@ -572,5 +581,87 @@ describe('V1-DocStor Migration 0007 Tenant Admin, Scoped RBAC & Concurrency (Liv
     expect(admin1AuthId).toBeTruthy();
     expect(admin2AuthId).toBeTruthy();
     expect(regularAuthId).toBeTruthy();
+  });
+
+  it('executes all tenant-admin dashboard and directory queries cleanly with null, empty, and non-empty scope arrays', async () => {
+    await withTenantContext(appPoolA, { tenantId: tenantAId, userId: admin1UserId }, async (db) => {
+      const settings = await dbGetTenantSettings(db, tenantAId);
+      expect(settings?.tenant_id).toBe(tenantAId);
+
+      const countsNull = await dbGetTenantCounts(db, tenantAId, null);
+      expect(Number(countsNull.total_companies)).toBe(2);
+      expect(Number(countsNull.total_departments)).toBe(2);
+
+      const countsEmpty = await dbGetTenantCounts(db, tenantAId, []);
+      expect(Number(countsEmpty.total_companies)).toBe(0);
+      expect(Number(countsEmpty.active_members)).toBe(0);
+
+      const countsScoped = await dbGetTenantCounts(db, tenantAId, [companyA1Id]);
+      expect(Number(countsScoped.total_companies)).toBe(1);
+      expect(Number(countsScoped.total_departments)).toBe(2);
+
+      const companiesLite = await dbListAuthorisedCompaniesLite(db, tenantAId, [companyA1Id]);
+      expect(companiesLite.map((c) => c.id)).toEqual([companyA1Id]);
+
+      const companiesList = await dbListCompanies(db, {
+        tenantId: tenantAId,
+        allowedCompanyIds: [companyA1Id],
+        limit: 10,
+        offset: 0,
+      });
+      expect(companiesList.map((c) => c.id)).toEqual([companyA1Id]);
+
+      const deptsList = await dbListDepartments(db, {
+        tenantId: tenantAId,
+        allowedCompanyIds: [companyA1Id],
+        allowedDepartmentIds: [deptA1Id],
+        limit: 10,
+        offset: 0,
+      });
+      expect(deptsList.length).toBe(2);
+
+      const branchesList = await dbListBranches(db, {
+        tenantId: tenantAId,
+        allowedCompanyIds: [companyA1Id],
+        limit: 10,
+        offset: 0,
+      });
+      expect(branchesList).toEqual([]);
+
+      const rolesList = await dbListRoles(db, {
+        tenantId: tenantAId,
+        type: 'all',
+        limit: 20,
+        offset: 0,
+      });
+      expect(rolesList.length).toBe(6);
+
+      const permsList = await dbListPermissionsCatalogue(db);
+      expect(permsList.length).toBe(37);
+
+      const auditNull = await dbListTenantAuditEvents(db, {
+        tenantId: tenantAId,
+        allowedCompanyIds: null,
+        limit: 6,
+        offset: 0,
+      });
+      expect(Array.isArray(auditNull)).toBe(true);
+
+      const auditEmpty = await dbListTenantAuditEvents(db, {
+        tenantId: tenantAId,
+        allowedCompanyIds: [],
+        limit: 6,
+        offset: 0,
+      });
+      expect(auditEmpty).toEqual([]);
+
+      const auditScoped = await dbListTenantAuditEvents(db, {
+        tenantId: tenantAId,
+        allowedCompanyIds: [companyA1Id],
+        limit: 6,
+        offset: 0,
+      });
+      expect(Array.isArray(auditScoped)).toBe(true);
+    });
   });
 });

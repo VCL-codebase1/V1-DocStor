@@ -27,6 +27,7 @@ import {
   departments,
   eq,
   sql,
+  sqlUuidArray,
   tenantMemberships,
 } from '@v1-docstor/database';
 import type { AuthenticatedPrincipal } from '../auth/auth.types.js';
@@ -68,7 +69,7 @@ export class MembershipsService {
               WHERE cm.tenant_id = tm.tenant_id
                 AND cm.tenant_membership_id = tm.id
                 AND cm.status = 'active'
-                AND cm.company_id = ANY(${allowedCompanyIds}::uuid[])
+                AND cm.company_id = ANY(${sqlUuidArray(allowedCompanyIds)})
             )`;
 
       const res = await db.execute(sql`
@@ -162,7 +163,7 @@ export class MembershipsService {
           INNER JOIN app.companies c ON c.tenant_id = cm.tenant_id AND c.id = cm.company_id
           WHERE cm.tenant_id = ${auth.tenantId}::uuid
             AND cm.status = 'active'
-            AND cm.tenant_membership_id = ANY(${memberIds}::uuid[])
+            AND cm.tenant_membership_id = ANY(${sqlUuidArray(memberIds)})
         `);
         for (const r of cmRes.rows as Array<{
           tenant_membership_id: string;
@@ -182,7 +183,7 @@ export class MembershipsService {
           INNER JOIN app.departments d ON d.tenant_id = dm.tenant_id AND d.company_id = dm.company_id AND d.id = dm.department_id
           WHERE dm.tenant_id = ${auth.tenantId}::uuid
             AND dm.status = 'active'
-            AND cm.tenant_membership_id = ANY(${memberIds}::uuid[])
+            AND cm.tenant_membership_id = ANY(${sqlUuidArray(memberIds)})
         `);
         for (const r of dmRes.rows as Array<{
           tenant_membership_id: string;
@@ -201,7 +202,7 @@ export class MembershipsService {
           INNER JOIN app.roles r ON r.tenant_id = ra.tenant_id AND r.id = ra.role_id
           WHERE ra.tenant_id = ${auth.tenantId}::uuid
             AND ra.status = 'active'
-            AND ra.tenant_membership_id = ANY(${memberIds}::uuid[])
+            AND ra.tenant_membership_id = ANY(${sqlUuidArray(memberIds)})
         `);
         for (const r of raRes.rows as Array<{
           tenant_membership_id: string;

@@ -1,6 +1,34 @@
 import { sql } from 'drizzle-orm';
 import type { DatabaseClient } from './client.js';
 
+/**
+ * Safely serialises a string array as a typed PostgreSQL `uuid[]` literal expression.
+ * Drizzle's `sql` template expands raw JS arrays into parenthesised tuples `($1, $2)`
+ * (or `()` when empty), which breaks PostgreSQL `ANY(...::uuid[])` syntax.
+ */
+export function sqlUuidArray(values: readonly string[]) {
+  if (values.length === 0) {
+    return sql`ARRAY[]::uuid[]`;
+  }
+  return sql`ARRAY[${sql.join(
+    values.map((v) => sql`${v}::uuid`),
+    sql`, `,
+  )}]::uuid[]`;
+}
+
+/**
+ * Safely serialises a string array as a typed PostgreSQL `text[]` literal expression.
+ */
+export function sqlTextArray(values: readonly string[]) {
+  if (values.length === 0) {
+    return sql`ARRAY[]::text[]`;
+  }
+  return sql`ARRAY[${sql.join(
+    values.map((v) => sql`${v}::text`),
+    sql`, `,
+  )}]::text[]`;
+}
+
 export interface DbTenantSettingsRow {
   tenant_id: string;
   slug: string;
@@ -224,14 +252,28 @@ export async function dbGetTenantCounts(
       ? sql`true`
       : allowedCompanyIds.length === 0
         ? sql`false`
-        : sql`id = ANY(${allowedCompanyIds}::uuid[])`;
+        : sql`id = ANY(${sqlUuidArray(allowedCompanyIds)})`;
 
   const childCompanyFilter =
     allowedCompanyIds === null
       ? sql`true`
       : allowedCompanyIds.length === 0
         ? sql`false`
-        : sql`company_id = ANY(${allowedCompanyIds}::uuid[])`;
+        : sql`company_id = ANY(${sqlUuidArray(allowedCompanyIds)})`;
+
+  const memberScopeFilter =
+    allowedCompanyIds === null
+      ? sql`true`
+      : allowedCompanyIds.length === 0
+        ? sql`false`
+        : sql`EXISTS (
+            SELECT 1
+            FROM app.company_memberships cm
+            WHERE cm.tenant_id = tm.tenant_id
+              AND cm.tenant_membership_id = tm.id
+              AND cm.status = 'active'
+              AND cm.company_id = ANY(${sqlUuidArray(allowedCompanyIds)})
+          )`;
 
   const res = await db.execute(sql`
     SELECT
@@ -244,17 +286,7 @@ export async function dbGetTenantCounts(
         FROM app.tenant_memberships tm
         WHERE tm.tenant_id = ${tenantId}::uuid
           AND tm.status = 'active'
-          AND (
-            ${allowedCompanyIds === null}
-            OR EXISTS (
-              SELECT 1
-              FROM app.company_memberships cm
-              WHERE cm.tenant_id = tm.tenant_id
-                AND cm.tenant_membership_id = tm.id
-                AND cm.status = 'active'
-                AND cm.company_id = ANY(${allowedCompanyIds ?? []}::uuid[])
-            )
-          )
+          AND ${memberScopeFilter}
       ) AS active_members,
       (SELECT count(*)::text FROM app.invitations WHERE tenant_id = ${tenantId}::uuid AND status = 'pending' AND expires_at > now()) AS pending_invitations,
       (SELECT count(*)::text FROM app.roles WHERE tenant_id = ${tenantId}::uuid AND status <> 'archived') AS configured_roles,
@@ -275,7 +307,7 @@ export async function dbListAuthorisedCompaniesLite(
       ? sql`true`
       : allowedCompanyIds.length === 0
         ? sql`false`
-        : sql`id = ANY(${allowedCompanyIds}::uuid[])`;
+        : sql`id = ANY(${sqlUuidArray(allowedCompanyIds)})`;
 
   const res = await db.execute(sql`
     SELECT id, display_name, company_code, status
@@ -314,7 +346,7 @@ export async function dbListCompanies(
       ? sql`true`
       : params.allowedCompanyIds.length === 0
         ? sql`false`
-        : sql`c.id = ANY(${params.allowedCompanyIds}::uuid[])`;
+        : sql`c.id = ANY(${sqlUuidArray(params.allowedCompanyIds)})`;
 
   const res = await db.execute(sql`
     SELECT
@@ -403,8 +435,8 @@ export async function dbListDepartments(
     params.allowedCompanyIds === null
       ? sql`true`
       : sql`(
-          d.company_id = ANY(${params.allowedCompanyIds}::uuid[])
-          OR (${params.allowedDepartmentIds?.length ? sql`d.id = ANY(${params.allowedDepartmentIds}::uuid[])` : sql`false`})
+          d.company_id = ANY(${sqlUuidArray(params.allowedCompanyIds)})
+          OR (${params.allowedDepartmentIds?.length ? sql`d.id = ANY(${sqlUuidArray(params.allowedDepartmentIds)})` : sql`false`})
         )`;
 
   const res = await db.execute(sql`
@@ -456,7 +488,7 @@ export async function dbListBranches(
       ? sql`true`
       : params.allowedCompanyIds.length === 0
         ? sql`false`
-        : sql`b.company_id = ANY(${params.allowedCompanyIds}::uuid[])`;
+        : sql`b.company_id = ANY(${sqlUuidArray(params.allowedCompanyIds)})`;
 
   const res = await db.execute(sql`
     SELECT
@@ -572,8 +604,8 @@ export async function dbListTenantAuditEvents(
       : params.allowedCompanyIds.length === 0
         ? sql`false`
         : sql`(
-            (e.metadata->>'company_id') = ANY(${params.allowedCompanyIds}::text[])
-            OR (e.target_entity_type = 'company' AND e.target_entity_id = ANY(${params.allowedCompanyIds}::text[]))
+            (e.metadata->>'company_id') = ANY(${sqlTextArray(params.allowedCompanyIds)})
+            OR (e.target_entity_type = 'company' AND e.target_entity_id = ANY(${sqlTextArray(params.allowedCompanyIds)}))
           )`;
 
   const res = await db.execute(sql`
