@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Alert, App, Button, Form, Input, Select, Space, Tag } from 'antd';
+import { Alert, App, Button, Form, Input, Modal, Select, Space, Tag } from 'antd';
 import {
   TENANT_MEMBERSHIP_TYPES,
   type CreateTenantInvitationInput,
@@ -138,7 +138,6 @@ export function EmployeeInvitationWizard({
     },
     onSuccess: (res) => {
       setOutcome(res);
-      setStep(4);
       void queryClient.invalidateQueries({ queryKey: ['tenant', tenantId] });
       onSuccess?.();
     },
@@ -192,10 +191,6 @@ export function EmployeeInvitationWizard({
   };
 
   const handleSubmit = async () => {
-    if (step === 4) {
-      handleClose();
-      return;
-    }
     const payload: CreateTenantInvitationInput = {
       email,
       displayName,
@@ -218,7 +213,11 @@ export function EmployeeInvitationWizard({
           departmentId: r.scopeType === 'department' ? (r.departmentId ?? null) : null,
         })),
     };
-    await inviteMutation.mutateAsync(payload);
+    try {
+      await inviteMutation.mutateAsync(payload);
+    } catch {
+      // Handled by inviteMutation.onError via handleApiError.
+    }
   };
 
   const orgSummary =
@@ -535,48 +534,12 @@ export function EmployeeInvitationWizard({
         />
       ),
     },
-    {
-      key: 'outcome',
-      title: 'Invitation recorded',
-      subtitle: 'Server-side delivery status from the email provider.',
-      content: outcome ? (
-        <div className="space-y-3">
-          <Alert
-            type={
-              outcome.deliveryStatus === 'sent' ||
-              outcome.deliveryStatus === 'reconciled_existing_user'
-                ? 'success'
-                : 'warning'
-            }
-            showIcon
-            title={
-              outcome.deliveryStatus === 'sent'
-                ? 'Invitation email dispatched'
-                : outcome.deliveryStatus === 'reconciled_existing_user'
-                  ? 'Existing account notification processed'
-                  : 'Invitation saved — email delivery needs attention'
-            }
-            description={
-              outcome.deliveryError ??
-              `Invitation ID: ${outcome.invitationId}. Expires at ${outcome.expiresAt}.`
-            }
-          />
-          <Space>
-            <span className="text-[13px]" style={{ color: UI_COLORS.textSecondary }}>
-              Delivery status:
-            </span>
-            <DeliveryStatusTag status={outcome.deliveryStatus} />
-            <Tag>{email}</Tag>
-          </Space>
-        </div>
-      ) : null,
-    },
   ];
 
   return (
     <>
       <WizardModal
-        open={open}
+        open={open && outcome === null}
         title="Invite employee"
         steps={steps}
         currentStep={step}
@@ -585,16 +548,59 @@ export function EmployeeInvitationWizard({
         onValidateStep={handleValidateStep}
         onSubmit={handleSubmit}
         submitting={inviteMutation.isPending}
-        submitLabel={step === 4 ? 'Done' : 'Send invitation'}
-        confirmationText={
-          step === 3
-            ? 'I confirm this user is authorised to join the tenant with the selected roles and scopes.'
-            : undefined
-        }
+        submitLabel="Send invitation"
+        confirmationText="I confirm this user is authorised to join the tenant with the selected roles and scopes."
         confirmed={confirmed}
         onConfirmedChange={setConfirmed}
         width={640}
       />
+
+      <Modal
+        open={open && outcome !== null}
+        title="Invitation recorded"
+        onCancel={handleClose}
+        centered
+        maskClosable={false}
+        keyboard={false}
+        width={540}
+        footer={
+          <Button type="primary" onClick={handleClose}>
+            Done
+          </Button>
+        }
+      >
+        {outcome ? (
+          <div className="space-y-3 pt-2">
+            <Alert
+              type={
+                outcome.deliveryStatus === 'sent' ||
+                outcome.deliveryStatus === 'reconciled_existing_user'
+                  ? 'success'
+                  : 'warning'
+              }
+              showIcon
+              title={
+                outcome.deliveryStatus === 'sent'
+                  ? 'Invitation email dispatched'
+                  : outcome.deliveryStatus === 'reconciled_existing_user'
+                    ? 'Existing account notification processed'
+                    : 'Invitation saved — email delivery needs attention'
+              }
+              description={
+                outcome.deliveryError ??
+                `Invitation ID: ${outcome.invitationId}. Expires at ${outcome.expiresAt}.`
+              }
+            />
+            <Space wrap>
+              <span className="text-[13px]" style={{ color: UI_COLORS.textSecondary }}>
+                Delivery status:
+              </span>
+              <DeliveryStatusTag status={outcome.deliveryStatus} />
+              <Tag>{email}</Tag>
+            </Space>
+          </div>
+        ) : null}
+      </Modal>
 
       <StepUpMfaModal
         open={stepUpOpen}
