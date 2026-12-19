@@ -65,6 +65,10 @@ describe('V1-DocStor Migration 0003 Auth, Privilege & SECURITY DEFINER Verificat
     }
     if (createdUserProfileIds.length > 0) {
       await adminPool.query(
+        'DELETE FROM app.role_assignments WHERE tenant_membership_id IN (SELECT id FROM app.tenant_memberships WHERE user_profile_id = ANY($1::uuid[]))',
+        [createdUserProfileIds],
+      );
+      await adminPool.query(
         'DELETE FROM app.tenant_memberships WHERE user_profile_id = ANY($1::uuid[])',
         [createdUserProfileIds],
       );
@@ -266,7 +270,34 @@ describe('V1-DocStor Migration 0003 Auth, Privilege & SECURITY DEFINER Verificat
   });
 
   it('6. enforces invitation email matching, expiry, replay block, and zero platform privilege escalation', async () => {
-    const inviterProfileId = SEED_IDS.users.fixtureUserA.profileId;
+    // Migration 0007 revalidates that the invitation issuer is an active member holding invite authority.
+    const issuerRes = await adminPool.query<{ id: string }>(
+      `INSERT INTO app.user_profiles (auth_user_id, display_name, status)
+       VALUES ($1::uuid, 'Active Test Issuer', 'active')
+       RETURNING id`,
+      [randomUUID()],
+    );
+    const inviterProfileId = issuerRes.rows[0]?.id ?? '';
+    createdUserProfileIds.push(inviterProfileId);
+
+    const issuerMemRes = await adminPool.query<{ id: string }>(
+      `INSERT INTO app.tenant_memberships (tenant_id, user_profile_id, membership_type, status)
+       VALUES ($1::uuid, $2::uuid, 'employee', 'active')
+       RETURNING id`,
+      [SEED_IDS.tenantA.id, inviterProfileId],
+    );
+    const issuerMembershipId = issuerMemRes.rows[0]?.id ?? '';
+
+    const adminRoleRow = await adminPool.query<{ id: string }>(
+      `SELECT id FROM app.roles WHERE tenant_id = $1::uuid AND code = 'tenant_admin' LIMIT 1`,
+      [SEED_IDS.tenantA.id],
+    );
+    await adminPool.query(
+      `INSERT INTO app.role_assignments (tenant_id, tenant_membership_id, role_id, scope_type, status, granted_by_user_id)
+       VALUES ($1::uuid, $2::uuid, $3::uuid, 'tenant', 'active', $4::uuid)`,
+      [SEED_IDS.tenantA.id, issuerMembershipId, adminRoleRow.rows[0]?.id ?? '', inviterProfileId],
+    );
+
     const validEmail = `invitee-${randomUUID().slice(0, 8)}@example.test`;
     const expiredEmail = `expired-${randomUUID().slice(0, 8)}@example.test`;
     const inviteeAuthId = randomUUID();

@@ -20,6 +20,7 @@ import type { NavGroupId, NavItemConfig } from '@/types/navigation';
 export interface NavItemWithMeta extends NavItemConfig {
   icon: ReactNode;
   requiredPermission?: string;
+  requiredAnyPermissions?: string[];
 }
 
 export const NAV_GROUP_LABELS: Record<NavGroupId, string> = {
@@ -106,11 +107,10 @@ export const NAV_ITEMS: NavItemWithMeta[] = [
     label: 'Audit & Compliance',
     href: '/governance/audit',
     group: 'governance',
-    implemented: false,
-    requiredPermission: 'audit:read',
+    implemented: true,
+    requiredAnyPermissions: ['audit:read'],
     icon: <AuditOutlined />,
-    description: 'Immutable audit log across tenant, company and document events.',
-    plannedPhase: 'Audit trail logging and compliance exports are coming soon.',
+    description: 'Immutable audit log across tenant, company and administrative events.',
   },
   {
     key: '/governance/reports',
@@ -128,33 +128,51 @@ export const NAV_ITEMS: NavItemWithMeta[] = [
     label: 'Organisation',
     href: '/organisation',
     group: 'administration',
-    implemented: false,
-    requiredPermission: 'organisation:manage',
+    implemented: true,
+    requiredAnyPermissions: [
+      'organisation:read',
+      'organisation:manage',
+      'company:create',
+      'company:update',
+      'company:manage_lifecycle',
+      'department:create',
+      'department:update',
+      'branch:create',
+      'branch:update',
+    ],
     icon: <ApartmentOutlined />,
-    description: 'Operating companies and department structures.',
-    plannedPhase: 'Company and department directory management is coming soon.',
+    description: 'Operating companies, hierarchical departments and operational branches.',
   },
   {
     key: '/administration',
     label: 'Users & Roles',
     href: '/administration',
     group: 'administration',
-    implemented: false,
-    requiredPermission: 'rbac:manage',
+    implemented: true,
+    requiredAnyPermissions: [
+      'membership:read',
+      'membership:invite',
+      'membership:manage',
+      'membership:suspend',
+      'invitation:read',
+      'invitation:manage',
+      'rbac:read',
+      'rbac:manage',
+      'rbac:role_create',
+      'rbac:role_assign',
+    ],
     icon: <TeamOutlined />,
-    description: 'Workspace memberships and permission-based role assignments.',
-    plannedPhase: 'Workspace memberships and role permissions are coming soon.',
+    description: 'Workspace memberships, invitations, dynamic roles and scoped RBAC.',
   },
   {
     key: '/settings',
     label: 'Settings',
     href: '/settings',
     group: 'administration',
-    implemented: false,
-    requiredPermission: 'tenant:configure',
+    implemented: true,
+    requiredAnyPermissions: ['tenant:configure', 'tenant:read'],
     icon: <SettingOutlined />,
-    description: 'Workspace configuration, numbering rules and security policies.',
-    plannedPhase: 'Workspace settings and security preferences are coming soon.',
+    description: 'Workspace configuration, governance defaults and security policies.',
   },
 ];
 

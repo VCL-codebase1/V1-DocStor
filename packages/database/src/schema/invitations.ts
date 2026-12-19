@@ -125,6 +125,7 @@ export const invitationRoleAssignments = appSchema.table(
     scopeType: text('scope_type').notNull(),
     companyId: uuid('company_id'),
     departmentId: uuid('department_id'),
+    expiresAt: timestamp('expires_at', { withTimezone: true, mode: 'date' }),
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
   },
   (t) => [

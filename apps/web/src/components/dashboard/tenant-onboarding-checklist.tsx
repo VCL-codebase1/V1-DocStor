@@ -1,56 +1,101 @@
 'use client';
 
 import Link from 'next/link';
-import { ApartmentOutlined, FolderOpenOutlined, TeamOutlined } from '@ant-design/icons';
-import { Card, Col, Row, Tag } from 'antd';
+import {
+  CheckCircleFilled,
+  ClockCircleOutlined,
+  RightOutlined,
+  RocketOutlined,
+} from '@ant-design/icons';
+import { Card, Progress, Tag } from 'antd';
+import type { TenantOnboardingChecklist } from '@v1-docstor/contracts';
+import { BRAND_COLORS } from '@/theme/brand-theme';
 
-const ONBOARDING_STEPS = [
-  {
-    title: '1. Configure subsidiary companies & structure',
-    description: 'Add corporate entities, parent companies, and operational branches.',
-    href: '/organisation',
-    icon: <ApartmentOutlined />,
-  },
-  {
-    title: '2. Invite team members & assign roles',
-    description: 'Onboard company stewards, approvers, and department contributors.',
-    href: '/administration/users-roles',
-    icon: <TeamOutlined />,
-  },
-  {
-    title: '3. Prepare controlled document folders',
-    description: 'Organise document categories and register your first governance record.',
-    href: '/documents',
-    icon: <FolderOpenOutlined />,
-  },
-];
+interface TenantOnboardingChecklistProps {
+  checklist: TenantOnboardingChecklist | null;
+}
 
-export function TenantOnboardingChecklist() {
+export function TenantOnboardingChecklist({ checklist }: TenantOnboardingChecklistProps) {
+  if (!checklist) {
+    return null;
+  }
+
   return (
     <Card
-      title="Complete your workspace setup"
-      extra={<Tag color="gold">New tenant onboarding</Tag>}
+      title={
+        <div className="flex items-center gap-2">
+          <RocketOutlined style={{ color: BRAND_COLORS.brownPrimary }} />
+          <span>Tenant onboarding checklist</span>
+        </div>
+      }
+      extra={
+        <Tag color={checklist.percentComplete === 100 ? 'success' : 'gold'}>
+          {checklist.completedCount} / {checklist.totalActionableCount} completed
+        </Tag>
+      }
       className="border-[#E8E4DD]"
     >
-      <Row gutter={[16, 16]}>
-        {ONBOARDING_STEPS.map((step) => (
-          <Col key={step.title} xs={24} md={8}>
-            <Link
-              href={step.href}
-              className="flex h-full flex-col justify-between rounded-xl border border-[#E8E4DD] bg-[#FCF9F2] p-4 transition-colors hover:border-[#764E01]"
+      <Progress
+        percent={checklist.percentComplete}
+        strokeColor={BRAND_COLORS.brownPrimary}
+        className="mb-4"
+      />
+      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+        {checklist.milestones.map((m) => {
+          const isCompleted = m.status === 'completed';
+          const isUpcoming = m.status === 'upcoming';
+          const content = (
+            <div
+              className={`flex h-full flex-col justify-between rounded-xl border p-3.5 transition-colors ${
+                isCompleted
+                  ? 'border-[#BBF7D0] bg-[#F0FDF4]'
+                  : isUpcoming
+                    ? 'border-[#E8E4DD] bg-[#F8F7F4]'
+                    : 'border-[#E8E4DD] bg-[#FCF9F2] hover:border-[#764E01]'
+              }`}
             >
               <div>
-                <div className="mb-2 text-[18px] text-[#764E01]">{step.icon}</div>
-                <div className="text-[14px] font-semibold text-[#29251F]">{step.title}</div>
-                <div className="mt-1 text-[12.5px] text-[#5F5F5F]">{step.description}</div>
+                <div className="mb-1.5 flex items-center justify-between gap-2">
+                  {isCompleted ? (
+                    <CheckCircleFilled style={{ color: '#15803D', fontSize: 16 }} />
+                  ) : (
+                    <ClockCircleOutlined
+                      style={{
+                        color: isUpcoming ? '#8C857A' : BRAND_COLORS.brownPrimary,
+                        fontSize: 16,
+                      }}
+                    />
+                  )}
+                  <Tag
+                    color={isCompleted ? 'success' : isUpcoming ? 'default' : 'warning'}
+                    style={{ marginInlineEnd: 0 }}
+                  >
+                    {isCompleted ? 'Done' : isUpcoming ? 'Upcoming' : 'Pending'}
+                  </Tag>
+                </div>
+                <div className="text-[13.5px] font-semibold text-[#29251F]">{m.title}</div>
+                <div className="mt-1 text-[12px] text-[#5F5F5F]">{m.description}</div>
               </div>
-              <div className="mt-3 text-[12.5px] font-semibold text-[#764E01]">
-                Open section &rarr;
-              </div>
+              {m.href && !isUpcoming ? (
+                <div className="mt-2.5 flex items-center gap-1 text-[12px] font-semibold text-[#764E01]">
+                  <span>{isCompleted ? 'Review' : 'Configure'}</span>
+                  <RightOutlined style={{ fontSize: 10 }} />
+                </div>
+              ) : null}
+            </div>
+          );
+
+          return m.href && !isUpcoming ? (
+            <Link key={m.key} href={m.href} className="block h-full no-underline">
+              {content}
             </Link>
-          </Col>
-        ))}
-      </Row>
+          ) : (
+            <div key={m.key} className="h-full">
+              {content}
+            </div>
+          );
+        })}
+      </div>
     </Card>
   );
 }

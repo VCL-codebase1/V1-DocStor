@@ -23,7 +23,14 @@ export const permissions = appSchema.table(
     code: text('code').primaryKey(),
     module: text('module').notNull(),
     description: text('description').notNull(),
+    actionGroup: text('action_group').notNull().default('other'),
     isPrivileged: boolean('is_privileged').notNull().default(false),
+    isDelegable: boolean('is_delegable').notNull().default(true),
+    moduleAvailable: boolean('module_available').notNull().default(true),
+    supportedScopes: text('supported_scopes')
+      .array()
+      .notNull()
+      .default(sql`ARRAY['tenant', 'company', 'department']::text[]`),
     status: text('status').notNull().default('active'),
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
@@ -46,6 +53,10 @@ export const roles = appSchema.table(
     name: text('name').notNull(),
     description: text('description'),
     isSystemTemplate: boolean('is_system_template').notNull().default(false),
+    allowedScopes: text('allowed_scopes')
+      .array()
+      .notNull()
+      .default(sql`ARRAY['tenant', 'company', 'department']::text[]`),
     status: text('status').notNull().default('active'),
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),

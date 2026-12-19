@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { sql } from 'drizzle-orm';
+import { inArray, sql } from 'drizzle-orm';
 import { createDatabasePool, createDrizzleClient, type DatabaseClient } from './client.js';
 import { loadExternalEnvFile } from './env.js';
 import { DEFAULT_ROLE_TEMPLATES, SYSTEM_PERMISSIONS } from './permissions-catalogue.js';
@@ -388,14 +388,30 @@ export async function seedDevelopmentDatabase(db: DatabaseClient): Promise<void>
     );
     await tx.insert(roles).values(roleRows).onConflictDoNothing();
 
-    const rolePermRows = [SEED_IDS.tenantA.id, SEED_IDS.tenantB.id].flatMap((tenantId, tIdx) =>
-      DEFAULT_ROLE_TEMPLATES.flatMap((tpl, rIdx) =>
-        tpl.permissions.map((permissionCode) => ({
+    // Resolve actual persisted role IDs by (tenantId, code) so seeding remains
+    // idempotent even if template rows were added by migrations or reordered.
+    const persistedRoles = await tx
+      .select({ id: roles.id, tenantId: roles.tenantId, code: roles.code })
+      .from(roles)
+      .where(inArray(roles.tenantId, [SEED_IDS.tenantA.id, SEED_IDS.tenantB.id]));
+    const roleIdMap = new Map(persistedRoles.map((r) => [`${r.tenantId}:${r.code}`, r.id]));
+    const requireRoleId = (tenantId: string, code: string): string => {
+      const id = roleIdMap.get(`${tenantId}:${code}`);
+      if (!id) {
+        throw new Error(`Expected seeded role ${code} for tenant ${tenantId}.`);
+      }
+      return id;
+    };
+
+    const rolePermRows = [SEED_IDS.tenantA.id, SEED_IDS.tenantB.id].flatMap((tenantId) =>
+      DEFAULT_ROLE_TEMPLATES.flatMap((tpl) => {
+        const roleId = requireRoleId(tenantId, tpl.code);
+        return tpl.permissions.map((permissionCode) => ({
           tenantId,
-          roleId: deterministicRoleUuid((tIdx + 1) as 1 | 2, rIdx),
+          roleId,
           permissionCode,
-        })),
-      ),
+        }));
+      }),
     );
     await tx.insert(rolePermissions).values(rolePermRows).onConflictDoNothing();
 
@@ -407,7 +423,7 @@ export async function seedDevelopmentDatabase(db: DatabaseClient): Promise<void>
           id: '71000000-0000-4000-8000-000000000001',
           tenantId: SEED_IDS.tenantA.id,
           tenantMembershipId: SEED_IDS.tenantA.membershipId,
-          roleId: deterministicRoleUuid(1, 0),
+          roleId: requireRoleId(SEED_IDS.tenantA.id, 'tenant_admin'),
           scopeType: 'tenant',
           status: 'active',
           grantedByUserId: SEED_IDS.users.fixtureUserA.profileId,
@@ -416,7 +432,7 @@ export async function seedDevelopmentDatabase(db: DatabaseClient): Promise<void>
           id: '71000000-0000-4000-8000-000000000002',
           tenantId: SEED_IDS.tenantB.id,
           tenantMembershipId: SEED_IDS.tenantB.membershipId,
-          roleId: deterministicRoleUuid(2, 2),
+          roleId: requireRoleId(SEED_IDS.tenantB.id, 'company_manager'),
           scopeType: 'company',
           companyId: SEED_IDS.tenantB.companyId,
           status: 'active',
@@ -465,7 +481,7 @@ export async function seedDevelopmentDatabase(db: DatabaseClient): Promise<void>
         id: '82000000-0000-4000-8000-000000000001',
         tenantId: SEED_IDS.tenantA.id,
         invitationId: SEED_IDS.tenantA.invitationId,
-        roleId: deterministicRoleUuid(1, 3),
+        roleId: requireRoleId(SEED_IDS.tenantA.id, 'standard_contributor'),
         scopeType: 'department',
         companyId: SEED_IDS.tenantA.holdingCompanyId,
         departmentId: SEED_IDS.tenantA.childDeptId,

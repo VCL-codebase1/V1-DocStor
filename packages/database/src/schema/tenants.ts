@@ -77,6 +77,8 @@ export const tenantSettings = appSchema.table(
       .default(false),
     allowCompanyReviewOverride: boolean('allow_company_review_override').notNull().default(true),
     defaultReviewCycleDays: integer('default_review_cycle_days').notNull().default(365),
+    invitationExpiryHours: integer('invitation_expiry_hours').notNull().default(72),
+    settingsReviewedAt: timestamp('settings_reviewed_at', { withTimezone: true, mode: 'date' }),
     notificationPreferences: jsonb('notification_preferences')
       .$type<Record<string, unknown>>()
       .notNull()
@@ -92,6 +94,10 @@ export const tenantSettings = appSchema.table(
       sql`${t.sessionTimeoutMinutes} BETWEEN 15 AND 1440`,
     ),
     check('tenant_settings_review_cycle_chk', sql`${t.defaultReviewCycleDays} > 0`),
+    check(
+      'tenant_settings_invitation_expiry_chk',
+      sql`${t.invitationExpiryHours} BETWEEN 1 AND 336`,
+    ),
     check('tenant_settings_version_chk', sql`${t.version} >= 1`),
   ],
 );

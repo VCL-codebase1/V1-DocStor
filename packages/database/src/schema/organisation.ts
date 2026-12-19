@@ -25,6 +25,7 @@ export const companies = appSchema.table(
     legalName: text('legal_name').notNull(),
     displayName: text('display_name').notNull(),
     companyCode: text('company_code').notNull(),
+    description: text('description'),
     registrationReference: text('registration_reference'),
     companyType: text('company_type').notNull().default('operating_company'),
     status: text('status').notNull().default('active'),
@@ -53,7 +54,10 @@ export const companies = appSchema.table(
       'companies_type_chk',
       sql`${t.companyType} IN ('holding', 'operating_company', 'subsidiary', 'division', 'branch_entity')`,
     ),
-    check('companies_status_chk', sql`${t.status} IN ('active', 'inactive', 'archived')`),
+    check(
+      'companies_status_chk',
+      sql`${t.status} IN ('active', 'suspended', 'inactive', 'archived')`,
+    ),
     check('companies_country_code_chk', sql`char_length(${t.countryCode}) = 2`),
     check('companies_version_chk', sql`${t.version} >= 1`),
   ],
@@ -130,7 +134,10 @@ export const departments = appSchema.table(
       sql`${t.parentDepartmentId} IS NULL OR ${t.parentDepartmentId} <> ${t.id}`,
     ),
     check('departments_code_format_chk', sql`${t.code} ~ '^[A-Z0-9][A-Z0-9_-]{1,31}$'`),
-    check('departments_status_chk', sql`${t.status} IN ('active', 'inactive', 'archived')`),
+    check(
+      'departments_status_chk',
+      sql`${t.status} IN ('active', 'suspended', 'inactive', 'archived')`,
+    ),
   ],
 );
 
@@ -165,6 +172,9 @@ export const branches = appSchema.table(
       'branches_type_chk',
       sql`${t.branchType} IN ('head_office', 'regional_office', 'site', 'warehouse', 'laboratory', 'other')`,
     ),
-    check('branches_status_chk', sql`${t.status} IN ('active', 'inactive', 'archived')`),
+    check(
+      'branches_status_chk',
+      sql`${t.status} IN ('active', 'suspended', 'inactive', 'archived')`,
+    ),
   ],
 );

@@ -26,10 +26,27 @@ export type ActivePlatformRole = (typeof ACTIVE_PLATFORM_ROLES)[number];
 export const PRIVILEGED_TENANT_ADMIN_PERMISSIONS = [
   'tenant:configure',
   'organisation:manage',
+  'company:create',
+  'company:update',
+  'company:manage_lifecycle',
+  'department:create',
+  'department:update',
+  'department:manage_lifecycle',
+  'branch:create',
+  'branch:update',
+  'branch:manage_lifecycle',
   'membership:invite',
   'membership:manage',
+  'membership:suspend',
+  'membership:assign_scope',
+  'invitation:manage',
   'rbac:manage',
+  'rbac:role_create',
+  'rbac:role_update',
+  'rbac:role_assign',
+  'rbac:delegate',
   'record:manage',
+  'audit:read',
 ] as const;
 
 export function hasPrivilegedTenantAdminPermission(permissions: readonly string[]): boolean {
@@ -57,6 +74,12 @@ export const AUTH_ERROR_CODES = [
   'ACCOUNT_DEACTIVATED',
   'TENANT_SUSPENDED',
   'LAST_PLATFORM_ADMIN_PROTECTED',
+  'LAST_TENANT_ADMIN_PROTECTED',
+  'DELEGATION_CEILING_EXCEEDED',
+  'SELF_ELEVATION_DENIED',
+  'SYSTEM_ROLE_PROTECTED',
+  'HIERARCHY_CYCLE_DETECTED',
+  'SCOPE_FORBIDDEN',
   'IDENTITY_UNLINKED',
   'NO_ACTIVE_ASSIGNMENT',
   'INVITATION_EXPIRED',
@@ -256,6 +279,16 @@ export const workspaceSummarySchema = z.object({
       usedBytes: z.string(),
     })
     .nullable()
+    .optional(),
+  authorisedCompanies: z
+    .array(
+      z.object({
+        id: z.string().uuid(),
+        displayName: z.string(),
+        companyCode: z.string(),
+        status: z.string(),
+      }),
+    )
     .optional(),
 });
 export type WorkspaceSummary = z.infer<typeof workspaceSummarySchema>;

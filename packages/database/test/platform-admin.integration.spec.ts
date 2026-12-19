@@ -572,7 +572,7 @@ describe('V1-DocStor Migration 0005 Platform Console & Concurrency Safeguards (L
           maxSessionHours: 12,
         }),
       ),
-      /platform_super_admin authority is required/i,
+      /Active privileged operator authority is required/i,
     );
 
     const idleSessionKey = `${existingLiveAdminProfileId}:it-idle-${randomUUID()}`;

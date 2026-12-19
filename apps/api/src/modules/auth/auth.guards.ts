@@ -535,6 +535,118 @@ export class JwtAuthGuard implements CanActivate {
       });
     }
 
+    if (hasPrivilegedTenantAdminPermission(effectivePermissions)) {
+      const nowSec = Math.floor(Date.now() / 1000);
+      const maxSessionHours =
+        this.configService?.get('PRIVILEGED_SESSION_MAX_HOURS', { infer: true }) ?? 12;
+      const idleMinutes =
+        this.configService?.get('PRIVILEGED_SESSION_IDLE_MINUTES', { infer: true }) ?? 30;
+      const stepUpMaxAgeMinutes =
+        this.configService?.get('STEP_UP_MAX_AGE_MINUTES', { infer: true }) ?? 15;
+
+      const authSessionId = claims.sessionId ?? claims.sub;
+      const sessionKey = `${identity.userProfileId}:${authSessionId}`;
+      const originCandidates = [claims.sessionStartedAt, claims.issuedAt].filter(
+        (ts): ts is number => ts !== null,
+      );
+      const claimOriginAt =
+        originCandidates.length > 0 ? new Date(Math.min(...originCandidates) * 1000) : null;
+
+      const sessionDecision = await this.privilegedSessions.touchSession({
+        actorUserId: identity.userProfileId,
+        sessionKey,
+        authSessionId,
+        idleMinutes,
+        maxSessionHours,
+        claimOriginAt,
+      });
+
+      if (!sessionDecision.allowed) {
+        if (sessionDecision.denialReason === 'idle_expired') {
+          await this.authAudit.recordSecurityEvent({
+            tenantId: activeTenantWorkspace.tenantId,
+            actorUserId: identity.userProfileId,
+            actorType: 'user',
+            eventType: 'tenant.session.idle_expired',
+            targetEntityType: 'session',
+            targetEntityId: authSessionId,
+            outcome: 'denied',
+            correlationId,
+            metadata: { idle_minutes: idleMinutes },
+          });
+          throw new UnauthorizedException({
+            code: 'SESSION_IDLE_EXPIRED',
+            message: 'Your privileged session expired due to inactivity. Please sign in again.',
+          });
+        }
+
+        await this.authAudit.recordSecurityEvent({
+          tenantId: activeTenantWorkspace.tenantId,
+          actorUserId: identity.userProfileId,
+          actorType: 'user',
+          eventType:
+            sessionDecision.denialReason === 'revoked'
+              ? 'tenant.session.revoked_denied'
+              : 'tenant.session.max_age_expired',
+          targetEntityType: 'session',
+          targetEntityId: authSessionId,
+          outcome: 'denied',
+          correlationId,
+          metadata:
+            sessionDecision.denialReason === 'revoked'
+              ? { reason: 'revoked' }
+              : { max_hours: maxSessionHours },
+        });
+        throw new UnauthorizedException({
+          code: 'SESSION_EXPIRED',
+          message:
+            sessionDecision.denialReason === 'revoked'
+              ? 'This privileged session has been ended. Please sign in again.'
+              : 'Privileged session maximum lifetime exceeded. Please sign in again.',
+        });
+      }
+
+      if (requireStepUp) {
+        const mfaVerifiedAt = claims.mfaVerifiedAt;
+        if (mfaVerifiedAt === null || nowSec - mfaVerifiedAt > stepUpMaxAgeMinutes * 60) {
+          await this.authAudit.recordSecurityEvent({
+            tenantId: activeTenantWorkspace.tenantId,
+            actorUserId: identity.userProfileId,
+            actorType: 'user',
+            eventType: 'tenant.step_up.required_denied',
+            targetEntityType: 'route',
+            targetEntityId: request.path,
+            outcome: 'denied',
+            correlationId,
+            metadata: {
+              mfa_verified_at: mfaVerifiedAt,
+              max_age_minutes: stepUpMaxAgeMinutes,
+            },
+          });
+          throw new ForbiddenException({
+            code: 'STEP_UP_MFA_REQUIRED',
+            message:
+              'Fresh multi-factor authentication is required within the verification window for this sensitive action.',
+          });
+        }
+      }
+    } else if (requireStepUp) {
+      const nowSec = Math.floor(Date.now() / 1000);
+      const stepUpMaxAgeMinutes =
+        this.configService?.get('STEP_UP_MAX_AGE_MINUTES', { infer: true }) ?? 15;
+      if (
+        claims.aal !== 'aal2' ||
+        claims.mfaVerifiedAt === null ||
+        nowSec - claims.mfaVerifiedAt > stepUpMaxAgeMinutes * 60
+      ) {
+        throw new ForbiddenException({
+          code: 'STEP_UP_MFA_REQUIRED',
+          message:
+            'Fresh multi-factor authentication is required within the verification window for this sensitive action.',
+        });
+      }
+    }
+
     const requiredPermissions = requiredPermissionsMeta?.permissions ?? [];
     if (requiredPermissions.length > 0) {
       const missing = requiredPermissions.filter((perm) => !effectivePermissions.includes(perm));
