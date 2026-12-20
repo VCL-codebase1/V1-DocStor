@@ -1,18 +1,27 @@
 import { randomUUID } from 'node:crypto';
+import { createClient } from '@supabase/supabase-js';
 import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import * as schema from '../src/schema/index.js';
 import {
   createDatabasePool,
   dbAllocateDocumentNumber,
+  dbClaimNextDocumentProcessingJob,
+  dbEnqueueDocumentJob,
   dbGetDocumentById,
+  dbGetDocumentDashboardStats,
   dbGetMemberEffectiveClearanceRank,
+  dbListAuthorisedDocuments,
+  dbListDocumentCategories,
+  dbListFolders,
+  dbListLibraries,
   dbReconcileTenantStorage,
   dbReleaseStorageReservation,
   dbReserveTenantStorage,
   dbSeedTenantDocumentDefaults,
   loadExternalEnvFile,
   withTenantContext,
+  withTransaction,
   type DatabasePool,
 } from '../src/index.js';
 
@@ -90,6 +99,12 @@ describe('V1-DocStor Migration 0009 Document Management & Private Storage (Live 
   afterAll(async () => {
     const adminDb = drizzle(adminPool, { schema });
     try {
+      await adminDb.execute(
+        sql`DELETE FROM app.tenant_clearance_bootstrap WHERE tenant_id IN (${tenantAId}::uuid, ${tenantBId}::uuid)`,
+      );
+      await adminDb.execute(
+        sql`DELETE FROM app.document_processing_jobs WHERE tenant_id IN (${tenantAId}::uuid, ${tenantBId}::uuid)`,
+      );
       await adminDb.execute(
         sql`DELETE FROM app.storage_reservations WHERE tenant_id IN (${tenantAId}::uuid, ${tenantBId}::uuid)`,
       );
@@ -269,18 +284,364 @@ describe('V1-DocStor Migration 0009 Document Management & Private Storage (Live 
     expect(rank).toBe(2);
   });
 
-  it('verifies private Supabase Storage buckets reject anonymous access', async () => {
+  it('verifies private Supabase Storage buckets reject anonymous access on real objects and block overwrite', async () => {
     if (!supabaseUrl || !supabaseSecretKey) return;
-    for (const bucket of ['document-quarantine', 'document-files']) {
-      const metaRes = await fetch(`${supabaseUrl}/storage/v1/bucket/${bucket}`, {
-        headers: { Authorization: `Bearer ${supabaseSecretKey}`, apikey: supabaseSecretKey },
-      });
-      expect(metaRes.status).toBe(200);
-      const meta = (await metaRes.json()) as { public: boolean };
-      expect(meta.public).toBe(false);
+    const supabase = createClient(supabaseUrl, supabaseSecretKey, {
+      auth: { autoRefreshToken: false, persistSession: false },
+    });
+    const probeKey = `${tenantAId}/it-probe-${stamp}/probe.pdf`;
+    const pdfBytes = Buffer.from('%PDF-1.4\n%synthetic storage probe\n%%EOF');
 
-      const anonRes = await fetch(`${supabaseUrl}/storage/v1/object/public/${bucket}/probe.pdf`);
-      expect(anonRes.status).toBeGreaterThanOrEqual(400);
+    try {
+      const { error: uploadErr } = await supabase.storage
+        .from('document-quarantine')
+        .upload(probeKey, pdfBytes, { contentType: 'application/pdf', upsert: false });
+      expect(uploadErr).toBeNull();
+
+      // Verify bucket metadata and anonymous rejection against the ACTUAL existing object.
+      for (const bucket of ['document-quarantine', 'document-files']) {
+        const metaRes = await fetch(`${supabaseUrl}/storage/v1/bucket/${bucket}`, {
+          headers: { Authorization: `Bearer ${supabaseSecretKey}`, apikey: supabaseSecretKey },
+        });
+        expect(metaRes.status).toBe(200);
+        const meta = (await metaRes.json()) as { public: boolean };
+        expect(meta.public).toBe(false);
+      }
+
+      const anonPub = await fetch(
+        `${supabaseUrl}/storage/v1/object/public/document-quarantine/${probeKey}`,
+      );
+      expect(anonPub.status).toBeGreaterThanOrEqual(400);
+
+      const anonAuth = await fetch(
+        `${supabaseUrl}/storage/v1/object/authenticated/document-quarantine/${probeKey}`,
+      );
+      expect(anonAuth.status).toBeGreaterThanOrEqual(400);
+
+      // Overwrite attempt with upsert: false must be rejected.
+      const { error: overwriteErr } = await supabase.storage
+        .from('document-quarantine')
+        .upload(probeKey, Buffer.from('%PDF-1.4\noverwrite\n%%EOF'), {
+          contentType: 'application/pdf',
+          upsert: false,
+        });
+      expect(overwriteErr).not.toBeNull();
+
+      // Short-lived signed URL serves exact object bytes; tampered token fails.
+      const { data: signed, error: signErr } = await supabase.storage
+        .from('document-quarantine')
+        .createSignedUrl(probeKey, 15);
+      expect(signErr).toBeNull();
+      expect(signed?.signedUrl).toBeTruthy();
+
+      const dlRes = await fetch(signed!.signedUrl);
+      expect(dlRes.status).toBe(200);
+      expect(Buffer.from(await dlRes.arrayBuffer()).equals(pdfBytes)).toBe(true);
+
+      const tamperedRes = await fetch(`${signed!.signedUrl}x`);
+      expect(tamperedRes.status).toBeGreaterThanOrEqual(400);
+    } finally {
+      await supabase.storage.from('document-quarantine').remove([probeKey]);
     }
+  }, 30000);
+
+  it('prevents concurrent two-connection storage quota over-allocation', async () => {
+    const raceDocId = randomUUID();
+    const raceVerId = randomUUID();
+    const file1 = randomUUID();
+    const file2 = randomUUID();
+    const sess1 = randomUUID();
+    const sess2 = randomUUID();
+
+    await withTenantContext(appPool, { tenantId: tenantAId, userId: userAId }, async (tx) => {
+      const cat = await tx.execute(
+        sql`SELECT id FROM app.document_categories WHERE tenant_id = ${tenantAId}::uuid AND code = 'POL' LIMIT 1`,
+      );
+      const cls = await tx.execute(
+        sql`SELECT id FROM app.document_classifications WHERE tenant_id = ${tenantAId}::uuid AND code = 'internal' LIMIT 1`,
+      );
+      await tx.execute(sql`
+        INSERT INTO app.documents (id, tenant_id, ownership_scope, library_id, category_id, classification_id, owner_membership_id, reference, title, created_by_user_id, updated_by_user_id)
+        VALUES (${raceDocId}::uuid, ${tenantAId}::uuid, 'tenant', ${libAId}::uuid, ${(cat.rows[0] as { id: string }).id}::uuid, ${(cls.rows[0] as { id: string }).id}::uuid, ${memAId}::uuid, 'IT-RACE-0001', 'Quota Race Doc', ${userAId}::uuid, ${userAId}::uuid)
+      `);
+      await tx.execute(sql`
+        INSERT INTO app.document_versions (id, tenant_id, document_id, major_version, minor_version, revision_reason, created_by_user_id)
+        VALUES (${raceVerId}::uuid, ${tenantAId}::uuid, ${raceDocId}::uuid, 0, 1, 'Race', ${userAId}::uuid)
+      `);
+      for (const [fId, sId] of [
+        [file1, sess1],
+        [file2, sess2],
+      ] as const) {
+        await tx.execute(sql`
+          INSERT INTO app.document_files (id, tenant_id, document_id, version_id, bucket_name, object_key, original_filename, file_extension, declared_mime_type, declared_size_bytes, uploaded_by_user_id)
+          VALUES (${fId}::uuid, ${tenantAId}::uuid, ${raceDocId}::uuid, ${raceVerId}::uuid, 'document-quarantine', ${`${tenantAId}/${raceDocId}/${raceVerId}/${fId}`}::text, 'race.pdf', 'pdf', 'application/pdf', 700, ${userAId}::uuid)
+        `);
+        await tx.execute(sql`
+          INSERT INTO app.upload_sessions (id, tenant_id, document_id, version_id, file_id, bucket_name, object_key, declared_size_bytes, initiated_by_user_id, expires_at)
+          VALUES (${sId}::uuid, ${tenantAId}::uuid, ${raceDocId}::uuid, ${raceVerId}::uuid, ${fId}::uuid, 'document-quarantine', ${`${tenantAId}/${raceDocId}/${raceVerId}/${fId}`}::text, 700, ${userAId}::uuid, now() + interval '15 minutes')
+        `);
+      }
+    });
+
+    const pool1 = createDatabasePool(runtimeUrl, { max: 1 });
+    const pool2 = createDatabasePool(runtimeUrl, { max: 1 });
+    try {
+      const results = await Promise.allSettled([
+        withTenantContext(pool1, { tenantId: tenantAId, userId: userAId }, (tx) =>
+          dbReserveTenantStorage(tx, {
+            tenantId: tenantAId,
+            uploadSessionId: sess1,
+            fileId: file1,
+            bytes: 700,
+            expiresAt: new Date(Date.now() + 900_000),
+          }),
+        ),
+        withTenantContext(pool2, { tenantId: tenantAId, userId: userAId }, (tx) =>
+          dbReserveTenantStorage(tx, {
+            tenantId: tenantAId,
+            uploadSessionId: sess2,
+            fileId: file2,
+            bytes: 700,
+            expiresAt: new Date(Date.now() + 900_000),
+          }),
+        ),
+      ]);
+      const fulfilled = results.filter((r) => r.status === 'fulfilled');
+      const rejected = results.filter((r): r is PromiseRejectedResult => r.status === 'rejected');
+      expect(fulfilled).toHaveLength(1);
+      expect(rejected).toHaveLength(1);
+      const errText = `${(rejected[0]?.reason as Error)?.message ?? ''} ${(rejected[0]?.reason as { cause?: Error })?.cause?.message ?? ''}`;
+      expect(errText).toMatch(/STORAGE_QUOTA_EXCEEDED/);
+
+      await withTenantContext(appPool, { tenantId: tenantAId, userId: userAId }, async (tx) => {
+        const rec = await dbReconcileTenantStorage(tx, tenantAId);
+        expect(rec.reservedBytes).toBe('700');
+        await dbReleaseStorageReservation(tx, tenantAId, sess1, 'released');
+        await dbReleaseStorageReservation(tx, tenantAId, sess2, 'released');
+        const after = await dbReconcileTenantStorage(tx, tenantAId);
+        expect(after.reservedBytes).toBe('0');
+      });
+    } finally {
+      await pool1.end();
+      await pool2.end();
+    }
+  }, 30000);
+
+  it('enforces immutable one-time tenant_clearance_bootstrap under v1_docstor_app', async () => {
+    const clearanceId = randomUUID();
+    await withTenantContext(appPool, { tenantId: tenantAId, userId: userAId }, async (tx) => {
+      const cls = await tx.execute(
+        sql`SELECT id FROM app.document_classifications WHERE tenant_id = ${tenantAId}::uuid AND code = 'confidential' LIMIT 1`,
+      );
+      await tx.execute(sql`
+        INSERT INTO app.membership_clearances (id, tenant_id, membership_id, classification_id, scope_type, reason, granted_by_user_id)
+        VALUES (${clearanceId}::uuid, ${tenantAId}::uuid, ${memAId}::uuid, ${(cls.rows[0] as { id: string }).id}::uuid, 'tenant', 'Bootstrap IT test', ${userAId}::uuid)
+      `);
+      await tx.execute(sql`
+        INSERT INTO app.tenant_clearance_bootstrap (tenant_id, bootstrapped_by_user_id, bootstrapped_membership_id, target_membership_id, clearance_id, classification_code)
+        VALUES (${tenantAId}::uuid, ${userAId}::uuid, ${memAId}::uuid, ${memAId}::uuid, ${clearanceId}::uuid, 'confidential')
+      `);
+    });
+
+    // Duplicate bootstrap insert must fail with unique constraint (23505).
+    let dupCode = '';
+    try {
+      await withTenantContext(appPool, { tenantId: tenantAId, userId: userAId }, async (tx) => {
+        await tx.execute(sql`
+          INSERT INTO app.tenant_clearance_bootstrap (tenant_id, bootstrapped_by_user_id, bootstrapped_membership_id, target_membership_id, clearance_id, classification_code)
+          VALUES (${tenantAId}::uuid, ${userAId}::uuid, ${memAId}::uuid, ${memAId}::uuid, ${clearanceId}::uuid, 'highly_restricted')
+        `);
+      });
+    } catch (e) {
+      const err = e as { code?: string; cause?: { code?: string } };
+      dupCode = err.code ?? err.cause?.code ?? '';
+    }
+    expect(dupCode).toBe('23505');
+
+    // UPDATE and DELETE must be denied (42501) by least-privilege grants.
+    let updateCode = '';
+    try {
+      await withTenantContext(appPool, { tenantId: tenantAId, userId: userAId }, async (tx) => {
+        await tx.execute(
+          sql`UPDATE app.tenant_clearance_bootstrap SET classification_code = 'public' WHERE tenant_id = ${tenantAId}::uuid`,
+        );
+      });
+    } catch (e) {
+      const err = e as { code?: string; cause?: { code?: string } };
+      updateCode = err.code ?? err.cause?.code ?? '';
+    }
+    expect(updateCode).toBe('42501');
+
+    let deleteCode = '';
+    try {
+      await withTenantContext(appPool, { tenantId: tenantAId, userId: userAId }, async (tx) => {
+        await tx.execute(
+          sql`DELETE FROM app.tenant_clearance_bootstrap WHERE tenant_id = ${tenantAId}::uuid`,
+        );
+      });
+    } catch (e) {
+      const err = e as { code?: string; cause?: { code?: string } };
+      deleteCode = err.code ?? err.cause?.code ?? '';
+    }
+    expect(deleteCode).toBe('42501');
+  });
+
+  it('claims pending jobs, recovers stale locks, and fails jobs after max_attempts exhaustion', async () => {
+    const jobKey = `it-worker-job-${stamp}`;
+    const jobId = await withTenantContext(appPool, { tenantId: tenantAId, userId: userAId }, (tx) =>
+      dbEnqueueDocumentJob(tx, {
+        tenantId: tenantAId,
+        jobType: 'process_upload',
+        idempotencyKey: jobKey,
+        payload: { uploadSessionId: uploadSessionId },
+      }),
+    );
+
+    // 1st claim -> attempts = 1
+    const claim1 = await withTransaction(appPool, (tx) =>
+      dbClaimNextDocumentProcessingJob(tx, 'it-worker-1', 60),
+    );
+    expect(claim1?.id).toBe(jobId);
+    expect(Number(claim1?.attempts)).toBe(1);
+
+    // Simulate stale lock beyond 60s and max_attempts = 2
+    await withTenantContext(appPool, { tenantId: tenantAId, userId: userAId }, async (tx) => {
+      await tx.execute(sql`
+        UPDATE app.document_processing_jobs
+        SET locked_at = now() - interval '120 seconds', max_attempts = 2
+        WHERE id = ${jobId}::uuid
+      `);
+    });
+
+    // 2nd claim reclaims stale lock -> attempts = 2
+    const claim2 = await withTransaction(appPool, (tx) =>
+      dbClaimNextDocumentProcessingJob(tx, 'it-worker-2', 60),
+    );
+    expect(claim2?.id).toBe(jobId);
+    expect(Number(claim2?.attempts)).toBe(2);
+
+    // Simulate another stale lock at attempts === max_attempts -> worker marks failed instead of claiming.
+    await withTenantContext(appPool, { tenantId: tenantAId, userId: userAId }, async (tx) => {
+      await tx.execute(sql`
+        UPDATE app.document_processing_jobs
+        SET locked_at = now() - interval '120 seconds'
+        WHERE id = ${jobId}::uuid
+      `);
+    });
+    const claim3 = await withTransaction(appPool, (tx) =>
+      dbClaimNextDocumentProcessingJob(tx, 'it-worker-3', 60),
+    );
+    expect(claim3).toBeNull();
+
+    const finalStatus = await withTenantContext(
+      appPool,
+      { tenantId: tenantAId, userId: userAId },
+      async (tx) => {
+        const r = await tx.execute(
+          sql`SELECT status FROM app.document_processing_jobs WHERE id = ${jobId}::uuid`,
+        );
+        return (r.rows[0] as { status: string }).status;
+      },
+    );
+    expect(finalStatus).toBe('failed');
+  });
+
+  it('prevents confidentiality leakage via library, folder, category, search, and dashboard counts', async () => {
+    const confLibId = randomUUID();
+    const confFolderId = randomUUID();
+    const internalDocId = randomUUID();
+    const confDocId = randomUUID();
+
+    await withTenantContext(appPool, { tenantId: tenantAId, userId: userAId }, async (tx) => {
+      const cat = await tx.execute(
+        sql`SELECT id FROM app.document_categories WHERE tenant_id = ${tenantAId}::uuid AND code = 'SOP' LIMIT 1`,
+      );
+      const clsInternal = await tx.execute(
+        sql`SELECT id FROM app.document_classifications WHERE tenant_id = ${tenantAId}::uuid AND code = 'internal' LIMIT 1`,
+      );
+      const clsConf = await tx.execute(
+        sql`SELECT id FROM app.document_classifications WHERE tenant_id = ${tenantAId}::uuid AND code = 'confidential' LIMIT 1`,
+      );
+      const catId = (cat.rows[0] as { id: string }).id;
+      await tx.execute(sql`
+        INSERT INTO app.document_libraries (id, tenant_id, ownership_scope, name, created_by_user_id)
+        VALUES (${confLibId}::uuid, ${tenantAId}::uuid, 'tenant', 'Conf Isolation Lib', ${userAId}::uuid)
+      `);
+      await tx.execute(sql`
+        INSERT INTO app.folders (id, tenant_id, library_id, name, created_by_user_id)
+        VALUES (${confFolderId}::uuid, ${tenantAId}::uuid, ${confLibId}::uuid, 'Mixed Folder', ${userAId}::uuid)
+      `);
+      await tx.execute(sql`
+        INSERT INTO app.documents (id, tenant_id, ownership_scope, library_id, folder_id, category_id, classification_id, owner_membership_id, reference, title, created_by_user_id, updated_by_user_id)
+        VALUES
+          (${internalDocId}::uuid, ${tenantAId}::uuid, 'tenant', ${confLibId}::uuid, ${confFolderId}::uuid, ${catId}::uuid, ${(clsInternal.rows[0] as { id: string }).id}::uuid, ${memAId}::uuid, 'IT-CONF-0001', 'Visible Internal SOP', ${userAId}::uuid, ${userAId}::uuid),
+          (${confDocId}::uuid, ${tenantAId}::uuid, 'tenant', ${confLibId}::uuid, ${confFolderId}::uuid, ${catId}::uuid, ${(clsConf.rows[0] as { id: string }).id}::uuid, ${memAId}::uuid, 'IT-CONF-0002', 'Secret Executive SOP', ${userAId}::uuid, ${userAId}::uuid)
+      `);
+    });
+
+    const lowClearanceVis = {
+      membershipId: memAId,
+      hasTenantRead: true,
+      allowedCompanyIds: [],
+      allowedDepartmentIds: [],
+      canUseExplicitGrants: true,
+      tenantClearanceRank: 2,
+      companyClearanceRanks: {},
+      departmentClearanceRanks: {},
+    };
+
+    await withTenantContext(appPool, { tenantId: tenantAId, userId: userAId }, async (tx) => {
+      const libs = await dbListLibraries(tx, {
+        tenantId: tenantAId,
+        includeTenantOwned: true,
+        allowedCompanyIds: null,
+        visibility: lowClearanceVis,
+        search: 'Conf Isolation Lib',
+        limit: 10,
+        offset: 0,
+      });
+      expect(libs[0]?.document_count).toBe('1');
+
+      const folders = await dbListFolders(tx, {
+        tenantId: tenantAId,
+        libraryId: confLibId,
+        visibility: lowClearanceVis,
+      });
+      expect(folders[0]?.document_count).toBe('1');
+
+      const cats = await dbListDocumentCategories(tx, tenantAId, true, lowClearanceVis);
+      const sopCat = cats.find((c) => c.code === 'SOP');
+      expect(sopCat?.document_count).toBe('1');
+
+      const docs = await dbListAuthorisedDocuments(tx, {
+        tenantId: tenantAId,
+        ...lowClearanceVis,
+        libraryId: confLibId,
+        limit: 20,
+        offset: 0,
+      });
+      expect(docs).toHaveLength(1);
+      expect(docs[0]?.id).toBe(internalDocId);
+
+      const stats = await dbGetDocumentDashboardStats(tx, {
+        tenantId: tenantAId,
+        ...lowClearanceVis,
+        includeTenantLibraries: true,
+        allowedLibraryCompanyIds: null,
+      });
+      const sopBreakdown = stats.documentsByCategory.find((c) => c.categoryCode === 'SOP');
+      expect(sopBreakdown?.count).toBe(1);
+      // Total visible across tenantA (excluding confidential doc) must not include confDocId.
+      const totalWithoutConf = stats.totalDocuments;
+      expect(totalWithoutConf).toBeGreaterThanOrEqual(1);
+      const allHighClearance = await dbGetDocumentDashboardStats(tx, {
+        tenantId: tenantAId,
+        ...lowClearanceVis,
+        tenantClearanceRank: 5,
+        includeTenantLibraries: true,
+        allowedLibraryCompanyIds: null,
+      });
+      expect(allHighClearance.totalDocuments).toBe(totalWithoutConf + 1);
+    });
   });
 });

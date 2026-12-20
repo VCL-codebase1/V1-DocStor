@@ -1,11 +1,14 @@
 import { createHash } from 'node:crypto';
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import {
   ALLOWED_DOCUMENT_EXTENSIONS,
   ALLOWED_DOCUMENT_MIME_TYPES,
+  DEFAULT_DEV_MAX_DOCUMENT_FILE_BYTES,
   MAX_DOCUMENT_FILE_BYTES,
   type AllowedDocumentExtension,
 } from '@v1-docstor/contracts';
+import type { ApiEnv } from '../../config/env.schema.js';
 
 const EXTENSION_MIME_MAP: Record<AllowedDocumentExtension, readonly string[]> = {
   pdf: ['application/pdf'],
@@ -144,21 +147,49 @@ function isExecutableMagic(buf: Buffer): boolean {
   return false;
 }
 
+function formatLimitMb(bytes: number): string {
+  const mb = bytes / (1024 * 1024);
+  return Number.isInteger(mb) ? `${mb} MB` : `${mb.toFixed(1)} MB`;
+}
+
+export const MAX_UPLOAD_FILE_BYTES_OVERRIDE = Symbol('MAX_UPLOAD_FILE_BYTES_OVERRIDE');
+
 @Injectable()
 export class FileValidationService {
+  private readonly maxFileBytes: number;
+
+  constructor(
+    @Optional()
+    @Inject(ConfigService)
+    configService?: ConfigService<ApiEnv, true>,
+    @Optional()
+    @Inject(MAX_UPLOAD_FILE_BYTES_OVERRIDE)
+    maxFileBytesOverride?: number,
+  ) {
+    const configured =
+      maxFileBytesOverride ??
+      (configService ? configService.get('MAX_UPLOAD_FILE_BYTES', { infer: true }) : undefined) ??
+      DEFAULT_DEV_MAX_DOCUMENT_FILE_BYTES;
+    this.maxFileBytes = Math.min(Math.max(configured, 1024), MAX_DOCUMENT_FILE_BYTES);
+  }
+
+  getEffectiveMaxFileBytes(): number {
+    return this.maxFileBytes;
+  }
+
   validateMetadata(params: {
     filename: string;
     mimeType: string;
     declaredSizeBytes: number;
   }): FilePreliminaryValidation {
     const sanitizedFilename = sanitizeDocumentFilename(params.filename);
-    if (params.declaredSizeBytes <= 0 || params.declaredSizeBytes > MAX_DOCUMENT_FILE_BYTES) {
+    if (params.declaredSizeBytes <= 0 || params.declaredSizeBytes > this.maxFileBytes) {
       return {
         ok: false,
         sanitizedFilename,
         extension: null,
         canonicalMimeType: null,
-        error: `File size must be between 1 byte and ${MAX_DOCUMENT_FILE_BYTES} bytes (100 MB).`,
+        error: `File size must be between 1 byte and ${this.maxFileBytes} bytes (${formatLimitMb(this.maxFileBytes)}).`,
       };
     }
 
@@ -206,13 +237,13 @@ export class FileValidationService {
     const sha256Checksum = createHash('sha256').update(params.buffer).digest('hex');
     const actualSizeBytes = params.buffer.length;
 
-    if (actualSizeBytes === 0 || actualSizeBytes > MAX_DOCUMENT_FILE_BYTES) {
+    if (actualSizeBytes === 0 || actualSizeBytes > this.maxFileBytes) {
       return {
         ok: false,
         detectedMimeType: null,
         actualSizeBytes,
         sha256Checksum,
-        error: 'Uploaded object is empty or exceeds the maximum permitted file size.',
+        error: `Uploaded object is empty or exceeds the maximum permitted file size (${formatLimitMb(this.maxFileBytes)}).`,
       };
     }
 

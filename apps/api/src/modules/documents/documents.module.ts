@@ -7,6 +7,7 @@ import { DocumentAccessController } from './document-access.controller.js';
 import { DocumentAccessService } from './document-access.service.js';
 import { DocumentConfigController } from './document-config.controller.js';
 import { DocumentConfigService } from './document-config.service.js';
+import { DocumentJobWorkerService } from './document-job-worker.service.js';
 import { DocumentProcessingService } from './document-processing.service.js';
 import { DocumentsController } from './documents.controller.js';
 import { DocumentsService } from './documents.service.js';
@@ -32,6 +33,7 @@ import { UploadsFilesService } from './uploads-files.service.js';
     FileValidationService,
     MalwareScannerService,
     DocumentProcessingService,
+    DocumentJobWorkerService,
     DocumentAccessService,
     LibrariesFoldersService,
     DocumentConfigService,
@@ -44,6 +46,7 @@ import { UploadsFilesService } from './uploads-files.service.js';
     FileValidationService,
     MalwareScannerService,
     DocumentProcessingService,
+    DocumentJobWorkerService,
     DocumentAccessService,
   ],
 })

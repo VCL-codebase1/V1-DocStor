@@ -11,11 +11,14 @@ import type {
   UpdateTenantSettingsInput,
 } from '@v1-docstor/contracts';
 import {
+  buildDocumentVisibilityContextFromScoped,
+  dbGetAuthorisedDocumentIds,
   dbGetDocumentDashboardStats,
   dbGetMembershipClearanceMap,
   dbGetReservedBytesForTenant,
   dbGetTenantCounts,
   dbGetTenantSettings,
+  dbListAuthorisedDocumentAuditEvents,
   dbListTenantAuditEvents,
   dbRecordTenantAuditEvent,
   eq,
@@ -424,33 +427,49 @@ export class TenantAdminService {
         LIMIT 1
       `);
       const membershipId = (memRes.rows[0] as { id: string } | undefined)?.id ?? null;
-      const hasTenantDocRead = auth.scoped.tenantPermissions.includes('document:read');
-      const allowedDocCompanyIds = Object.entries(auth.scoped.companyPermissions)
-        .filter(([, perms]) => perms.includes('document:read'))
-        .map(([cid]) => cid);
-      const allowedDocDeptIds = Object.entries(auth.scoped.departmentPermissions)
-        .filter(([, perms]) => perms.includes('document:read'))
-        .map(([did]) => did);
       const clearance = membershipId
         ? await dbGetMembershipClearanceMap(db, auth.tenantId, membershipId)
         : { tenantRank: 2, companyRanks: {}, departmentRanks: {} };
-      const docStats = membershipId
-        ? await dbGetDocumentDashboardStats(db, {
-            tenantId: auth.tenantId,
+      const visibility = membershipId
+        ? buildDocumentVisibilityContextFromScoped({
             membershipId,
-            hasTenantRead: hasTenantDocRead,
-            allowedCompanyIds: allowedDocCompanyIds,
-            allowedDepartmentIds: allowedDocDeptIds,
-            tenantClearanceRank: clearance.tenantRank,
+            tenantPermissions: auth.scoped.tenantPermissions,
+            companyPermissions: auth.scoped.companyPermissions,
+            departmentPermissions: auth.scoped.departmentPermissions,
+            clearance,
           })
-        : {
-            totalDocuments: 0,
-            totalLibraries: 0,
-            filesAwaitingProcessing: 0,
-            quarantinedOrFailedFiles: 0,
-            documentsByCompany: [],
-            documentsByCategory: [],
-          };
+        : null;
+      const includeTenantLibs = this.scope.hasTenantPermission(
+        auth,
+        'library:read',
+        'library:create',
+      );
+      const allowedLibCompanyIds = includeTenantLibs
+        ? null
+        : (this.scope.getAuthorisedCompanyIdsFor(auth, 'library:read', 'library:create') ?? []);
+      const docStats =
+        membershipId && visibility
+          ? await dbGetDocumentDashboardStats(db, {
+              tenantId: auth.tenantId,
+              membershipId,
+              hasTenantRead: visibility.hasTenantRead,
+              allowedCompanyIds: visibility.allowedCompanyIds,
+              allowedDepartmentIds: visibility.allowedDepartmentIds,
+              canUseExplicitGrants: visibility.canUseExplicitGrants,
+              tenantClearanceRank: visibility.tenantClearanceRank,
+              companyClearanceRanks: visibility.companyClearanceRanks,
+              departmentClearanceRanks: visibility.departmentClearanceRanks,
+              includeTenantLibraries: includeTenantLibs,
+              allowedLibraryCompanyIds: allowedLibCompanyIds,
+            })
+          : {
+              totalDocuments: 0,
+              totalLibraries: 0,
+              filesAwaitingProcessing: 0,
+              quarantinedOrFailedFiles: 0,
+              documentsByCompany: [],
+              documentsByCategory: [],
+            };
       const reservedBytes = hasTenantDashboard
         ? await dbGetReservedBytesForTenant(db, auth.tenantId)
         : null;
@@ -458,21 +477,20 @@ export class TenantAdminService {
         this.scope.hasTenantPermission(auth, 'document:audit_read', 'audit:read') ||
         (this.scope.getAuthorisedCompanyIdsFor(auth, 'document:audit_read', 'audit:read')?.length ??
           0) > 0;
-      const recentDocumentRows = canReadDocAudit
-        ? (
-            await dbListTenantAuditEvents(db, {
+      const recentDocumentRows =
+        canReadDocAudit && visibility
+          ? ((await dbListAuthorisedDocumentAuditEvents(db, {
               tenantId: auth.tenantId,
-              allowedCompanyIds: auditCompanyIds,
+              visibility,
               limit: 6,
-              offset: 0,
-            })
-          ).filter(
-            (ev) =>
-              ev.event_type.startsWith('document.') ||
-              ev.event_type.startsWith('library.') ||
-              ev.event_type.startsWith('folder.'),
-          )
-        : [];
+            })) as unknown as DbAuditEventRow[])
+          : [];
+      const filteredRecentRows = await this.filterConfidentialDocumentAuditRows(
+        db,
+        auth.tenantId,
+        visibility,
+        recentRows,
+      );
 
       return {
         tenantId: settings.tenant_id,
@@ -509,8 +527,46 @@ export class TenantAdminService {
               totalLibraries: docStats.totalLibraries,
             })
           : null,
-        recentActivity: recentRows.map(mapAuditRow),
+        recentActivity: filteredRecentRows.map(mapAuditRow),
       };
+    });
+  }
+
+  private async filterConfidentialDocumentAuditRows(
+    db: Parameters<typeof dbGetAuthorisedDocumentIds>[0],
+    tenantId: string,
+    visibility: ReturnType<typeof buildDocumentVisibilityContextFromScoped> | null,
+    rows: DbAuditEventRow[],
+  ): Promise<DbAuditEventRow[]> {
+    const docEventTypes = new Set([
+      'document',
+      'document_file',
+      'document_version',
+      'document_access_grant',
+    ]);
+    const getDocId = (row: DbAuditEventRow): string | null => {
+      if (row.target_entity_type === 'document' && row.target_entity_id) {
+        return row.target_entity_id;
+      }
+      const metaDocId = row.metadata?.document_id;
+      return typeof metaDocId === 'string' ? metaDocId : null;
+    };
+    const candidateIds = rows
+      .filter((r) => docEventTypes.has(r.target_entity_type) || Boolean(r.metadata?.document_id))
+      .map(getDocId)
+      .filter((id): id is string => Boolean(id));
+    if (candidateIds.length === 0) return rows;
+    if (!visibility) {
+      return rows.filter(
+        (r) => !docEventTypes.has(r.target_entity_type) && !r.metadata?.document_id,
+      );
+    }
+    const authorisedIds = await dbGetAuthorisedDocumentIds(db, tenantId, visibility, candidateIds);
+    return rows.filter((r) => {
+      const isDoc = docEventTypes.has(r.target_entity_type) || Boolean(r.metadata?.document_id);
+      if (!isDoc) return true;
+      const docId = getDocId(r);
+      return Boolean(docId && authorisedIds.has(docId));
     });
   }
 
@@ -537,9 +593,37 @@ export class TenantAdminService {
         offset,
       });
 
+      const memRes = await db.execute(sql`
+        SELECT id FROM app.tenant_memberships
+        WHERE tenant_id = ${auth.tenantId}::uuid
+          AND user_profile_id = ${auth.actorUserId}::uuid
+          AND status = 'active'
+        LIMIT 1
+      `);
+      const membershipId = (memRes.rows[0] as { id: string } | undefined)?.id ?? null;
+      const clearance = membershipId
+        ? await dbGetMembershipClearanceMap(db, auth.tenantId, membershipId)
+        : null;
+      const visibility =
+        membershipId && clearance
+          ? buildDocumentVisibilityContextFromScoped({
+              membershipId,
+              tenantPermissions: auth.scoped.tenantPermissions,
+              companyPermissions: auth.scoped.companyPermissions,
+              departmentPermissions: auth.scoped.departmentPermissions,
+              clearance,
+            })
+          : null;
+      const filteredRows = await this.filterConfidentialDocumentAuditRows(
+        db,
+        auth.tenantId,
+        visibility,
+        rows,
+      );
+
       return {
-        items: rows.map(mapAuditRow),
-        total: Number(rows[0]?.total_count ?? 0),
+        items: filteredRows.map(mapAuditRow),
+        total: Math.max(0, Number(rows[0]?.total_count ?? 0) - (rows.length - filteredRows.length)),
         page: query.page,
         pageSize: query.pageSize,
       };

@@ -1,8 +1,10 @@
 'use client';
 
 import { useState } from 'react';
-import { Form, Input, Modal, Radio, Upload } from 'antd';
+import { Form, Input, message, Modal, Radio, Upload } from 'antd';
 import { InboxOutlined } from '@ant-design/icons';
+import { formatBytesCompact } from '@/components/tenant/shared/tenant-badges';
+import { webEnv } from '@/config/env';
 
 interface UploadRevisionModalProps {
   open: boolean;
@@ -23,6 +25,8 @@ export function UploadRevisionModal({
 }: UploadRevisionModalProps) {
   const [form] = Form.useForm<{ majorIncrement: boolean; revisionReason: string }>();
   const [file, setFile] = useState<File | null>(null);
+  const maxBytes = webEnv.NEXT_PUBLIC_MAX_UPLOAD_FILE_BYTES;
+  const maxLabel = formatBytesCompact(String(maxBytes));
 
   return (
     <Modal
@@ -30,7 +34,7 @@ export function UploadRevisionModal({
       title="Create new revision"
       okText="Create revision"
       confirmLoading={submitting}
-      maskClosable={false}
+      mask={{ closable: false }}
       keyboard={false}
       onCancel={() => {
         setFile(null);
@@ -67,11 +71,17 @@ export function UploadRevisionModal({
         >
           <Input.TextArea rows={3} maxLength={500} placeholder="Summary of revision changes" />
         </Form.Item>
-        <Form.Item label="Attach updated file (optional)">
+        <Form.Item label={`Attach updated file (optional, max ${maxLabel})`}>
           <Upload.Dragger
             maxCount={1}
             multiple={false}
             beforeUpload={(selected) => {
+              if (selected.size > maxBytes) {
+                message.error(
+                  `"${selected.name}" (${formatBytesCompact(String(selected.size))}) exceeds the active ${maxLabel} upload limit.`,
+                );
+                return Upload.LIST_IGNORE;
+              }
               setFile(selected);
               return false;
             }}

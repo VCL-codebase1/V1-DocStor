@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { AllowedDocumentExtension, FileProcessingStatus } from '@v1-docstor/contracts';
 import {
@@ -24,6 +25,12 @@ export interface ProcessUploadOutcome {
   sha256Checksum: string | null;
 }
 
+export interface ClaimedJobContext {
+  id: string;
+  attempts: number;
+  maxAttempts: number;
+}
+
 @Injectable()
 export class DocumentProcessingService {
   private readonly logger = new Logger(DocumentProcessingService.name);
@@ -41,13 +48,14 @@ export class DocumentProcessingService {
 
   /**
    * Executes the fail-closed validation -> malware scan -> promotion pipeline for a single
-   * upload session. Idempotent across retries and duplicate completion requests.
+   * upload session. Idempotent across retries, stale-lock recovery, and duplicate completions.
    */
   async processUploadSession(params: {
     tenantId: string;
     actorUserId: string;
     uploadSessionId: string;
     correlationId: string;
+    claimedJob?: ClaimedJobContext;
   }): Promise<ProcessUploadOutcome> {
     const context = await this.databaseService.withTenantContext(
       params.tenantId,
@@ -68,21 +76,61 @@ export class DocumentProcessingService {
         const file = fRes.rows[0] as unknown as DbDocumentFileRow | undefined;
         if (!file) return null;
 
-        if (file.processing_status === 'available' || file.processing_status === 'failed') {
-          return { alreadyFinal: true as const, session, file, jobId: null as string | null };
+        // Terminal states: available, failed, or confirmed infected quarantine are never re-scanned.
+        const isTerminalQuarantine =
+          file.processing_status === 'quarantined' && file.scan_status === 'infected';
+        if (
+          file.processing_status === 'available' ||
+          file.processing_status === 'failed' ||
+          isTerminalQuarantine
+        ) {
+          if (params.claimedJob) {
+            await db.execute(sql`
+              UPDATE app.document_processing_jobs
+              SET status = 'completed', completed_at = now(), locked_at = NULL, locked_by = NULL, updated_at = now()
+              WHERE tenant_id = ${params.tenantId}::uuid AND id = ${params.claimedJob.id}::uuid
+            `);
+          }
+          return {
+            alreadyFinal: true as const,
+            session,
+            file,
+            jobId: null as string | null,
+            attempts: params.claimedJob?.attempts ?? 1,
+            maxAttempts: params.claimedJob?.maxAttempts ?? 3,
+          };
         }
 
-        const jobId = await dbEnqueueDocumentJob(db, {
-          tenantId: params.tenantId,
-          jobType: 'process_upload',
-          idempotencyKey: `process_upload:${session.id}`,
-          payload: { uploadSessionId: session.id, fileId: file.id, documentId: file.document_id },
-        });
-        await db.execute(sql`
-          UPDATE app.document_processing_jobs
-          SET status = 'processing', attempts = attempts + 1, locked_at = now(), updated_at = now()
-          WHERE tenant_id = ${params.tenantId}::uuid AND id = ${jobId}::uuid
-        `);
+        let jobId = params.claimedJob?.id ?? null;
+        let attempts = params.claimedJob?.attempts ?? 1;
+        let maxAttempts = params.claimedJob?.maxAttempts ?? 3;
+
+        if (!jobId) {
+          jobId = await dbEnqueueDocumentJob(db, {
+            tenantId: params.tenantId,
+            jobType: 'process_upload',
+            idempotencyKey: `process_upload:${session.id}`,
+            payload: {
+              uploadSessionId: session.id,
+              fileId: file.id,
+              documentId: file.document_id,
+              actorUserId: params.actorUserId,
+            },
+          });
+          const jRes = await db.execute(sql`
+            UPDATE app.document_processing_jobs
+            SET status = 'processing',
+                attempts = attempts + 1,
+                locked_at = now(),
+                locked_by = 'api-inline',
+                updated_at = now()
+            WHERE tenant_id = ${params.tenantId}::uuid AND id = ${jobId}::uuid
+            RETURNING attempts, max_attempts
+          `);
+          const jRow = jRes.rows[0] as { attempts: number; max_attempts: number } | undefined;
+          attempts = Number(jRow?.attempts ?? 1);
+          maxAttempts = Number(jRow?.max_attempts ?? 3);
+        }
 
         await db.execute(sql`
           UPDATE app.upload_sessions
@@ -94,7 +142,7 @@ export class DocumentProcessingService {
           SET processing_status = 'validating', uploaded_at = COALESCE(uploaded_at, now()), updated_at = now()
           WHERE tenant_id = ${params.tenantId}::uuid AND id = ${file.id}::uuid
         `);
-        return { alreadyFinal: false as const, session, file, jobId };
+        return { alreadyFinal: false as const, session, file, jobId, attempts, maxAttempts };
       },
       params.actorUserId,
     );
@@ -114,12 +162,24 @@ export class DocumentProcessingService {
       };
     }
 
-    const { session, file } = context;
+    const { session, file, jobId, attempts, maxAttempts } = context;
     const quarantineBucket = this.storage.getQuarantineBucket();
     const permanentBucket = this.storage.getPermanentBucket();
 
     const buffer = await this.storage.downloadObjectBuffer(quarantineBucket, session.object_key);
     if (!buffer) {
+      // Check for interrupted promotion: object already promoted to permanent storage.
+      const recovered = await this.tryRecoverInterruptedPromotion({
+        tenantId: params.tenantId,
+        actorUserId: params.actorUserId,
+        session,
+        file,
+        jobId,
+        permanentBucket,
+        correlationId: params.correlationId,
+      });
+      if (recovered) return recovered;
+
       await this.markFailed({
         tenantId: params.tenantId,
         actorUserId: params.actorUserId,
@@ -188,9 +248,14 @@ export class DocumentProcessingService {
     const scanResult = await this.scanner.scanBuffer(buffer, validation.sha256Checksum);
 
     if (scanResult.outcome !== 'clean' && scanResult.outcome !== 'synthetic_fixture_verified') {
+      const isInfected = scanResult.outcome === 'infected';
+      const shouldRetry = !isInfected && attempts < maxAttempts;
+      const backoffSeconds = Math.min(30 * attempts, 300);
+
       await this.databaseService.withTenantContext(
         params.tenantId,
         async (db) => {
+          // Accounted quarantine storage prevents retained unverified/infected objects from bypassing quota.
           await dbCommitStorageReservation(
             db,
             params.tenantId,
@@ -210,17 +275,45 @@ export class DocumentProcessingService {
           `);
           await db.execute(sql`
             UPDATE app.upload_sessions
-            SET status = 'completed',
-                completed_at = now(),
+            SET status = ${shouldRetry ? 'processing' : 'completed'}::text,
+                completed_at = ${shouldRetry ? null : new Date().toISOString()}::timestamptz,
                 updated_at = now()
             WHERE tenant_id = ${params.tenantId}::uuid AND id = ${session.id}::uuid
           `);
-          if (context.jobId) {
-            await db.execute(sql`
-              UPDATE app.document_processing_jobs
-              SET status = 'completed', completed_at = now(), locked_at = NULL, updated_at = now()
-              WHERE tenant_id = ${params.tenantId}::uuid AND id = ${context.jobId}::uuid
-            `);
+          if (jobId) {
+            if (isInfected) {
+              await db.execute(sql`
+                UPDATE app.document_processing_jobs
+                SET status = 'completed',
+                    completed_at = now(),
+                    locked_at = NULL,
+                    locked_by = NULL,
+                    last_error = ${scanResult.message}::text,
+                    updated_at = now()
+                WHERE tenant_id = ${params.tenantId}::uuid AND id = ${jobId}::uuid
+              `);
+            } else if (shouldRetry) {
+              await db.execute(sql`
+                UPDATE app.document_processing_jobs
+                SET status = 'pending',
+                    locked_at = NULL,
+                    locked_by = NULL,
+                    run_after = now() + make_interval(secs => ${backoffSeconds}::integer),
+                    last_error = ${scanResult.message}::text,
+                    updated_at = now()
+                WHERE tenant_id = ${params.tenantId}::uuid AND id = ${jobId}::uuid
+              `);
+            } else {
+              await db.execute(sql`
+                UPDATE app.document_processing_jobs
+                SET status = 'failed',
+                    locked_at = NULL,
+                    locked_by = NULL,
+                    last_error = ${scanResult.message}::text,
+                    updated_at = now()
+                WHERE tenant_id = ${params.tenantId}::uuid AND id = ${jobId}::uuid
+              `);
+            }
           }
           await dbRecordTenantAuditEvent(db, {
             tenantId: params.tenantId,
@@ -236,6 +329,9 @@ export class DocumentProcessingService {
               scan_engine: scanResult.engine,
               actual_size_bytes: validation.actualSizeBytes,
               sha256: validation.sha256Checksum,
+              retry_scheduled: shouldRetry,
+              attempt: attempts,
+              max_attempts: maxAttempts,
             },
           });
         },
@@ -261,67 +357,21 @@ export class DocumentProcessingService {
       promotedMime,
     );
 
-    try {
-      await this.databaseService.withTenantContext(
-        params.tenantId,
-        async (db) => {
-          await dbCommitStorageReservation(
-            db,
-            params.tenantId,
-            session.id,
-            validation.actualSizeBytes,
-          );
-          await db.execute(sql`
-            UPDATE app.document_files
-            SET bucket_name = ${permanentBucket}::text,
-                processing_status = 'available',
-                scan_status = ${scanResult.outcome}::text,
-                scan_engine = ${scanResult.engine}::text,
-                scan_message = ${scanResult.message}::text,
-                is_promoted = true,
-                processed_at = now(),
-                updated_at = now()
-            WHERE tenant_id = ${params.tenantId}::uuid AND id = ${file.id}::uuid
-          `);
-          await db.execute(sql`
-            UPDATE app.upload_sessions
-            SET status = 'completed',
-                completed_at = now(),
-                updated_at = now()
-            WHERE tenant_id = ${params.tenantId}::uuid AND id = ${session.id}::uuid
-          `);
-          if (context.jobId) {
-            await db.execute(sql`
-              UPDATE app.document_processing_jobs
-              SET status = 'completed', completed_at = now(), locked_at = NULL, updated_at = now()
-              WHERE tenant_id = ${params.tenantId}::uuid AND id = ${context.jobId}::uuid
-            `);
-          }
-          await dbRecordTenantAuditEvent(db, {
-            tenantId: params.tenantId,
-            actorUserId: params.actorUserId,
-            eventType: 'document.file.available',
-            targetEntityType: 'document_file',
-            targetEntityId: file.id,
-            outcome: 'success',
-            correlationId: params.correlationId,
-            metadata: {
-              document_id: file.document_id,
-              scan_status: scanResult.outcome,
-              scan_engine: scanResult.engine,
-              actual_size_bytes: validation.actualSizeBytes,
-              sha256: validation.sha256Checksum,
-            },
-          });
-        },
-        params.actorUserId,
-      );
-    } catch (error) {
-      this.logger.error(
-        `DB finalisation failed after promotion for file ${file.id}: ${(error as Error).message}`,
-      );
-      throw error;
-    }
+    await this.finalisePromotion({
+      tenantId: params.tenantId,
+      actorUserId: params.actorUserId,
+      sessionId: session.id,
+      fileId: file.id,
+      documentId: file.document_id,
+      jobId,
+      permanentBucket,
+      actualSizeBytes: validation.actualSizeBytes,
+      sha256Checksum: validation.sha256Checksum,
+      scanOutcome: scanResult.outcome,
+      scanEngine: scanResult.engine,
+      scanMessage: scanResult.message,
+      correlationId: params.correlationId,
+    });
 
     await this.storage.deleteObject(quarantineBucket, session.object_key);
 
@@ -333,6 +383,142 @@ export class DocumentProcessingService {
       actualSizeBytes: String(validation.actualSizeBytes),
       sha256Checksum: validation.sha256Checksum,
     };
+  }
+
+  private async tryRecoverInterruptedPromotion(params: {
+    tenantId: string;
+    actorUserId: string;
+    session: DbUploadSessionRow;
+    file: DbDocumentFileRow;
+    jobId: string | null;
+    permanentBucket: string;
+    correlationId: string;
+  }): Promise<ProcessUploadOutcome | null> {
+    if (
+      params.file.scan_status !== 'clean' &&
+      params.file.scan_status !== 'synthetic_fixture_verified'
+    ) {
+      return null;
+    }
+
+    const permBuffer = await this.storage.downloadObjectBuffer(
+      params.permanentBucket,
+      params.session.object_key,
+    );
+    if (!permBuffer) return null;
+
+    const checksum = createHash('sha256').update(permBuffer).digest('hex');
+    if (params.file.sha256_checksum && params.file.sha256_checksum !== checksum) {
+      this.logger.error(`Checksum mismatch during promotion recovery for file ${params.file.id}`);
+      return null;
+    }
+
+    await this.finalisePromotion({
+      tenantId: params.tenantId,
+      actorUserId: params.actorUserId,
+      sessionId: params.session.id,
+      fileId: params.file.id,
+      documentId: params.file.document_id,
+      jobId: params.jobId,
+      permanentBucket: params.permanentBucket,
+      actualSizeBytes: permBuffer.length,
+      sha256Checksum: checksum,
+      scanOutcome: params.file.scan_status,
+      scanEngine: params.file.scan_engine ?? 'recovery',
+      scanMessage: 'Recovered interrupted promotion from verified permanent object.',
+      correlationId: params.correlationId,
+    });
+
+    return {
+      processingStatus: 'available',
+      scanStatus: params.file.scan_status,
+      scanEngine: params.file.scan_engine ?? 'recovery',
+      scanMessage: 'Recovered interrupted promotion from verified permanent object.',
+      actualSizeBytes: String(permBuffer.length),
+      sha256Checksum: checksum,
+    };
+  }
+
+  private async finalisePromotion(params: {
+    tenantId: string;
+    actorUserId: string;
+    sessionId: string;
+    fileId: string;
+    documentId: string;
+    jobId: string | null;
+    permanentBucket: string;
+    actualSizeBytes: number;
+    sha256Checksum: string;
+    scanOutcome: string;
+    scanEngine: string;
+    scanMessage: string;
+    correlationId: string;
+  }): Promise<void> {
+    try {
+      await this.databaseService.withTenantContext(
+        params.tenantId,
+        async (db) => {
+          await dbCommitStorageReservation(
+            db,
+            params.tenantId,
+            params.sessionId,
+            params.actualSizeBytes,
+          );
+          await db.execute(sql`
+            UPDATE app.document_files
+            SET bucket_name = ${params.permanentBucket}::text,
+                processing_status = 'available',
+                scan_status = ${params.scanOutcome}::text,
+                scan_engine = ${params.scanEngine}::text,
+                scan_message = ${params.scanMessage}::text,
+                is_promoted = true,
+                processed_at = now(),
+                updated_at = now()
+            WHERE tenant_id = ${params.tenantId}::uuid AND id = ${params.fileId}::uuid
+          `);
+          await db.execute(sql`
+            UPDATE app.upload_sessions
+            SET status = 'completed',
+                completed_at = now(),
+                updated_at = now()
+            WHERE tenant_id = ${params.tenantId}::uuid AND id = ${params.sessionId}::uuid
+          `);
+          if (params.jobId) {
+            await db.execute(sql`
+              UPDATE app.document_processing_jobs
+              SET status = 'completed',
+                  completed_at = now(),
+                  locked_at = NULL,
+                  locked_by = NULL,
+                  updated_at = now()
+              WHERE tenant_id = ${params.tenantId}::uuid AND id = ${params.jobId}::uuid
+            `);
+          }
+          await dbRecordTenantAuditEvent(db, {
+            tenantId: params.tenantId,
+            actorUserId: params.actorUserId,
+            eventType: 'document.file.available',
+            targetEntityType: 'document_file',
+            targetEntityId: params.fileId,
+            outcome: 'success',
+            correlationId: params.correlationId,
+            metadata: {
+              document_id: params.documentId,
+              scan_status: params.scanOutcome,
+              scan_engine: params.scanEngine,
+              actual_size_bytes: params.actualSizeBytes,
+              sha256: params.sha256Checksum,
+            },
+          });
+        },
+        params.actorUserId,
+      );
+    } catch (error) {
+      this.logger.error(
+        `DB finalisation failed after promotion for file ${params.fileId}: ${(error as Error).message}`,
+      );
+      throw error;
+    }
   }
 
   private async markFailed(params: {
@@ -370,7 +556,11 @@ export class DocumentProcessingService {
         `);
         await db.execute(sql`
           UPDATE app.document_processing_jobs
-          SET status = 'failed', last_error = ${params.reason}::text, locked_at = NULL, updated_at = now()
+          SET status = 'failed',
+              last_error = ${params.reason}::text,
+              locked_at = NULL,
+              locked_by = NULL,
+              updated_at = now()
           WHERE tenant_id = ${params.tenantId}::uuid AND idempotency_key = ${`process_upload:${params.sessionId}`}::text
         `);
         await dbRecordTenantAuditEvent(db, {
@@ -388,7 +578,7 @@ export class DocumentProcessingService {
     );
   }
 
-  async expireAbandonedSessionsForTenant(tenantId: string, actorUserId: string): Promise<number> {
+  async expireAbandonedSessionsForTenant(tenantId: string, actorUserId?: string): Promise<number> {
     const expired = await this.databaseService.withTenantContext(
       tenantId,
       async (db) => {

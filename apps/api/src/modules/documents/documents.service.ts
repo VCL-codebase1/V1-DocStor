@@ -62,29 +62,18 @@ export class DocumentsService {
     query: DocumentListQuery,
   ): Promise<PaginatedResponse<DocumentSummaryItem>> {
     return this.scope.runInTenant(principal, async (db, auth) => {
-      const membershipId = await this.access.resolveActorMembershipId(
-        db,
-        auth.tenantId,
-        auth.actorUserId,
-      );
-      const hasTenantRead = auth.scoped.tenantPermissions.includes('document:read');
-      const allowedCompanyIds = Object.entries(auth.scoped.companyPermissions)
-        .filter(([, perms]) => perms.includes('document:read'))
-        .map(([cid]) => cid);
-      const allowedDepartmentIds = Object.entries(auth.scoped.departmentPermissions)
-        .filter(([, perms]) => perms.includes('document:read'))
-        .map(([did]) => did);
-      const clearance = await this.access.getClearanceMapForActor(db, auth.tenantId, membershipId);
+      const { membershipId, visibility } = await this.access.buildVisibilityContext(db, auth);
 
       const rows = await dbListAuthorisedDocuments(db, {
         tenantId: auth.tenantId,
         membershipId,
-        hasTenantRead,
-        allowedCompanyIds,
-        allowedDepartmentIds,
-        tenantClearanceRank: clearance.tenantRank,
-        companyClearanceRanks: clearance.companyRanks,
-        departmentClearanceRanks: clearance.departmentRanks,
+        hasTenantRead: visibility.hasTenantRead,
+        allowedCompanyIds: visibility.allowedCompanyIds,
+        allowedDepartmentIds: visibility.allowedDepartmentIds,
+        canUseExplicitGrants: visibility.canUseExplicitGrants,
+        tenantClearanceRank: visibility.tenantClearanceRank,
+        companyClearanceRanks: visibility.companyClearanceRanks,
+        departmentClearanceRanks: visibility.departmentClearanceRanks,
         libraryId: query.libraryId,
         folderId: query.folderId,
         companyId: query.companyId,

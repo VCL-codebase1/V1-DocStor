@@ -272,9 +272,10 @@ export class DocumentAccessAdminService {
         });
       }
 
-      // Controlled audited initial provisioning: tenant-wide clearance managers with rbac:delegate
-      // may issue initial clearances even if no elevated clearance rows exist yet in the tenant.
-      // Otherwise, actors cannot grant clearance strictly above their own effective clearance.
+      // Strictly one-time, immutable initial clearance bootstrap:
+      // Only tenant-wide actors with BOTH document:clearance_manage and rbac:delegate may perform
+      // a single tenant-scoped elevated clearance bootstrap before any elevated clearance exists
+      // AND before app.tenant_clearance_bootstrap has been claimed for this tenant.
       const actorRank = await dbGetMemberEffectiveClearanceRank(db, {
         tenantId: auth.tenantId,
         membershipId: actorMembershipId,
@@ -282,16 +283,42 @@ export class DocumentAccessAdminService {
         companyId: input.companyId ?? null,
         departmentId: input.departmentId ?? null,
       });
-      const canBootstrapTenantClearance =
+      const needsBootstrap = Number(cls.security_rank) > actorRank;
+      const canAttemptBootstrap =
+        needsBootstrap &&
+        input.scopeType === 'tenant' &&
         this.scope.hasTenantPermission(auth, 'document:clearance_manage') &&
         this.scope.hasTenantPermission(auth, 'rbac:delegate');
 
-      if (!canBootstrapTenantClearance && Number(cls.security_rank) > actorRank) {
+      if (needsBootstrap && !canAttemptBootstrap) {
         throw new ForbiddenException({
           code: 'DELEGATION_CEILING_EXCEEDED',
           message:
             'You cannot grant confidentiality clearance higher than your own authorised clearance.',
         });
+      }
+
+      if (canAttemptBootstrap) {
+        const alreadyBootstrapped = await db.execute(sql`
+          SELECT 1 FROM app.tenant_clearance_bootstrap
+          WHERE tenant_id = ${auth.tenantId}::uuid
+          LIMIT 1
+        `);
+        const existingElevated = await db.execute(sql`
+          SELECT 1 FROM app.membership_clearances mc
+          INNER JOIN app.document_classifications dc
+            ON dc.tenant_id = mc.tenant_id AND dc.id = mc.classification_id
+          WHERE mc.tenant_id = ${auth.tenantId}::uuid
+            AND dc.security_rank > 2
+          LIMIT 1
+        `);
+        if (alreadyBootstrapped.rows[0] || existingElevated.rows[0]) {
+          throw new ForbiddenException({
+            code: 'CLEARANCE_BOOTSTRAP_CONSUMED',
+            message:
+              'Initial tenant clearance bootstrap has already been completed and cannot be repeated.',
+          });
+        }
       }
 
       const targetRes = await db.execute(sql`
@@ -326,10 +353,39 @@ export class DocumentAccessAdminService {
           RETURNING id
         `);
         const clearanceId = (res.rows[0] as { id: string }).id;
+
+        if (canAttemptBootstrap) {
+          const claim = await db.execute(sql`
+            INSERT INTO app.tenant_clearance_bootstrap (
+              tenant_id, bootstrapped_by_user_id, bootstrapped_membership_id,
+              target_membership_id, clearance_id, classification_code
+            )
+            VALUES (
+              ${auth.tenantId}::uuid,
+              ${auth.actorUserId}::uuid,
+              ${actorMembershipId}::uuid,
+              ${input.membershipId}::uuid,
+              ${clearanceId}::uuid,
+              ${cls.code}::text
+            )
+            ON CONFLICT (tenant_id) DO NOTHING
+            RETURNING tenant_id
+          `);
+          if (!claim.rows[0]) {
+            throw new ForbiddenException({
+              code: 'CLEARANCE_BOOTSTRAP_CONSUMED',
+              message:
+                'Initial tenant clearance bootstrap has already been completed and cannot be repeated.',
+            });
+          }
+        }
+
         await dbRecordTenantAuditEvent(db, {
           tenantId: auth.tenantId,
           actorUserId: auth.actorUserId,
-          eventType: 'document.clearance.granted',
+          eventType: canAttemptBootstrap
+            ? 'document.clearance.bootstrapped'
+            : 'document.clearance.granted',
           targetEntityType: 'membership_clearance',
           targetEntityId: clearanceId,
           outcome: 'success',
@@ -341,13 +397,13 @@ export class DocumentAccessAdminService {
             company_id: input.companyId ?? null,
             department_id: input.departmentId ?? null,
             reason: input.reason,
-            is_initial_bootstrap:
-              canBootstrapTenantClearance && Number(cls.security_rank) > actorRank,
+            is_initial_bootstrap: canAttemptBootstrap,
           },
         });
         const rows = await dbListMembershipClearances(db, auth.tenantId, input.membershipId);
         return mapClearanceRow(rows.find((r) => r.id === clearanceId)!);
       } catch (err) {
+        if (err instanceof ForbiddenException) throw err;
         translateDocumentDbError(err, 'Unable to grant confidentiality clearance.');
       }
     });

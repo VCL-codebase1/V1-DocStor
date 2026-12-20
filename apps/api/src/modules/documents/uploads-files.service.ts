@@ -209,7 +209,7 @@ export class UploadsFilesService {
       uploadToken: signed.token,
       objectPath: reserved.objectKey,
       expiresAt: reserved.expiresAt.toISOString(),
-      maxBytes: input.declaredSizeBytes,
+      maxBytes: Math.min(input.declaredSizeBytes, this.validator.getEffectiveMaxFileBytes()),
       processingStatus: 'pending',
     };
   }
@@ -239,6 +239,18 @@ export class UploadsFilesService {
         | undefined;
       if (!row) {
         throw new NotFoundException({ code: 'NOT_FOUND', message: 'Upload session not found.' });
+      }
+      if (row.initiated_by_user_id !== auth.actorUserId) {
+        const membershipId = await this.access.resolveActorMembershipId(
+          db,
+          auth.tenantId,
+          auth.actorUserId,
+        );
+        const doc = await dbGetDocumentById(db, auth.tenantId, row.document_id);
+        if (!doc) {
+          throw new NotFoundException({ code: 'NOT_FOUND', message: 'Upload session not found.' });
+        }
+        await this.access.assertDocumentAccess(db, auth, doc, 'read', membershipId);
       }
       return {
         uploadSessionId: row.id,
@@ -273,6 +285,18 @@ export class UploadsFilesService {
       const session = sRes.rows[0] as unknown as DbUploadSessionRow | undefined;
       if (!session) {
         throw new NotFoundException({ code: 'NOT_FOUND', message: 'Upload session not found.' });
+      }
+      if (session.initiated_by_user_id !== auth.actorUserId) {
+        const membershipId = await this.access.resolveActorMembershipId(
+          db,
+          auth.tenantId,
+          auth.actorUserId,
+        );
+        const doc = await dbGetDocumentById(db, auth.tenantId, session.document_id);
+        if (!doc) {
+          throw new NotFoundException({ code: 'NOT_FOUND', message: 'Upload session not found.' });
+        }
+        await this.access.assertDocumentAccess(db, auth, doc, 'upload', membershipId);
       }
       if (session.status === 'cancelled' || session.status === 'expired') {
         throw new ConflictException({
@@ -335,6 +359,18 @@ export class UploadsFilesService {
       const session = sRes.rows[0] as unknown as DbUploadSessionRow | undefined;
       if (!session) {
         throw new NotFoundException({ code: 'NOT_FOUND', message: 'Upload session not found.' });
+      }
+      if (session.initiated_by_user_id !== auth.actorUserId) {
+        const membershipId = await this.access.resolveActorMembershipId(
+          db,
+          auth.tenantId,
+          auth.actorUserId,
+        );
+        const doc = await dbGetDocumentById(db, auth.tenantId, session.document_id);
+        if (!doc) {
+          throw new NotFoundException({ code: 'NOT_FOUND', message: 'Upload session not found.' });
+        }
+        await this.access.assertDocumentAccess(db, auth, doc, 'upload', membershipId);
       }
       if (session.status !== 'initiated') {
         throw new ConflictException({
@@ -426,8 +462,20 @@ export class UploadsFilesService {
 
     const buffer = await this.storage.downloadObjectBuffer(meta.bucket_name, meta.object_key);
     if (!buffer) {
+      await this.scope.runInTenant(principal, async (db, auth) => {
+        await dbRecordTenantAuditEvent(db, {
+          tenantId: auth.tenantId,
+          actorUserId: auth.actorUserId,
+          eventType: 'document.file.missing_object',
+          targetEntityType: 'document_file',
+          targetEntityId: meta.id,
+          outcome: 'failure',
+          correlationId: auth.correlationId,
+          metadata: { document_id: documentId, bucket: meta.bucket_name },
+        });
+      });
       throw new NotFoundException({
-        code: 'FILE_NOT_AVAILABLE',
+        code: 'FILE_OBJECT_MISSING',
         message: 'Stored object could not be retrieved from private storage.',
       });
     }

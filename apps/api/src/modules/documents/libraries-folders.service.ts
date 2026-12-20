@@ -18,6 +18,7 @@ import type {
   UpdateLibraryInput,
 } from '@v1-docstor/contracts';
 import {
+  dbGetFolderByIdForActor,
   dbGetLibraryById,
   dbListFolders,
   dbListLibraries,
@@ -28,6 +29,7 @@ import {
 } from '@v1-docstor/database';
 import type { AuthenticatedPrincipal } from '../auth/auth.types.js';
 import { TenantScopeService } from '../tenant-admin/tenant-scope.service.js';
+import { DocumentAccessService } from './document-access.service.js';
 import { mapFolderRow, mapLibraryRow, translateDocumentDbError } from './document-mappers.js';
 
 @Injectable()
@@ -35,6 +37,8 @@ export class LibrariesFoldersService {
   constructor(
     @Inject(TenantScopeService)
     private readonly scope: TenantScopeService,
+    @Inject(DocumentAccessService)
+    private readonly access: DocumentAccessService,
   ) {}
 
   async listLibraries(
@@ -58,10 +62,12 @@ export class LibrariesFoldersService {
         }
       }
 
+      const { visibility } = await this.access.buildVisibilityContext(db, auth);
       const rows = await dbListLibraries(db, {
         tenantId: auth.tenantId,
         includeTenantOwned: hasTenantWide,
         allowedCompanyIds: allowedCompanies,
+        visibility,
         ownershipScope: query.ownershipScope,
         companyId: query.companyId,
         status: query.status,
@@ -84,7 +90,8 @@ export class LibrariesFoldersService {
     libraryId: string,
   ): Promise<DocumentLibraryItem> {
     return this.scope.runInTenant(principal, async (db, auth) => {
-      const row = await dbGetLibraryById(db, auth.tenantId, libraryId);
+      const { visibility } = await this.access.buildVisibilityContext(db, auth);
+      const row = await dbGetLibraryById(db, auth.tenantId, libraryId, visibility);
       if (!row) {
         throw new NotFoundException({ code: 'NOT_FOUND', message: 'Document library not found.' });
       }
@@ -218,7 +225,8 @@ export class LibrariesFoldersService {
         correlationId: auth.correlationId,
         metadata: { name: input.name ?? existing.name },
       });
-      const updated = await dbGetLibraryById(db, auth.tenantId, libraryId);
+      const { visibility } = await this.access.buildVisibilityContext(db, auth);
+      const updated = await dbGetLibraryById(db, auth.tenantId, libraryId, visibility);
       return mapLibraryRow(updated as DbLibraryRow);
     });
   }
@@ -266,7 +274,8 @@ export class LibrariesFoldersService {
         correlationId: auth.correlationId,
         metadata: { reason },
       });
-      const updated = await dbGetLibraryById(db, auth.tenantId, libraryId);
+      const { visibility } = await this.access.buildVisibilityContext(db, auth);
+      const updated = await dbGetLibraryById(db, auth.tenantId, libraryId, visibility);
       return mapLibraryRow(updated as DbLibraryRow);
     });
   }
@@ -294,9 +303,11 @@ export class LibrariesFoldersService {
         });
       }
 
+      const { visibility } = await this.access.buildVisibilityContext(db, auth);
       const rows = await dbListFolders(db, {
         tenantId: auth.tenantId,
         libraryId,
+        visibility,
         parentFolderId: query.parentFolderId ?? null,
         filterByParent: query.parentFolderId !== undefined,
         search: query.search,
@@ -418,14 +429,9 @@ export class LibrariesFoldersService {
         correlationId: auth.correlationId,
         metadata: { name: input.name ?? folder.name },
       });
-      const updatedRes = await db.execute(sql`
-        SELECT f.*,
-          (SELECT count(*) FROM app.folders cf WHERE cf.tenant_id = f.tenant_id AND cf.parent_folder_id = f.id AND cf.status = 'active')::text AS child_folder_count,
-          (SELECT count(*) FROM app.documents d WHERE d.tenant_id = f.tenant_id AND d.folder_id = f.id AND d.lifecycle_status <> 'archived')::text AS document_count
-        FROM app.folders f
-        WHERE f.tenant_id = ${auth.tenantId}::uuid AND f.id = ${folderId}::uuid
-      `);
-      return mapFolderRow(updatedRes.rows[0] as unknown as DbFolderRow);
+      const { visibility } = await this.access.buildVisibilityContext(db, auth);
+      const updated = await dbGetFolderByIdForActor(db, auth.tenantId, folderId, visibility);
+      return mapFolderRow(updated as DbFolderRow);
     });
   }
 
@@ -482,14 +488,9 @@ export class LibrariesFoldersService {
             target_parent_id: input.targetParentFolderId ?? null,
           },
         });
-        const updatedRes = await db.execute(sql`
-          SELECT f.*,
-            (SELECT count(*) FROM app.folders cf WHERE cf.tenant_id = f.tenant_id AND cf.parent_folder_id = f.id AND cf.status = 'active')::text AS child_folder_count,
-            (SELECT count(*) FROM app.documents d WHERE d.tenant_id = f.tenant_id AND d.folder_id = f.id AND d.lifecycle_status <> 'archived')::text AS document_count
-          FROM app.folders f
-          WHERE f.tenant_id = ${auth.tenantId}::uuid AND f.id = ${folderId}::uuid
-        `);
-        return mapFolderRow(updatedRes.rows[0] as unknown as DbFolderRow);
+        const { visibility } = await this.access.buildVisibilityContext(db, auth);
+        const updated = await dbGetFolderByIdForActor(db, auth.tenantId, folderId, visibility);
+        return mapFolderRow(updated as DbFolderRow);
       } catch (err) {
         translateDocumentDbError(err, 'Unable to move folder.');
       }
@@ -544,14 +545,9 @@ export class LibrariesFoldersService {
         correlationId: auth.correlationId,
         metadata: { reason, non_cascading: true },
       });
-      const updatedRes = await db.execute(sql`
-        SELECT f.*,
-          (SELECT count(*) FROM app.folders cf WHERE cf.tenant_id = f.tenant_id AND cf.parent_folder_id = f.id AND cf.status = 'active')::text AS child_folder_count,
-          (SELECT count(*) FROM app.documents d WHERE d.tenant_id = f.tenant_id AND d.folder_id = f.id AND d.lifecycle_status <> 'archived')::text AS document_count
-        FROM app.folders f
-        WHERE f.tenant_id = ${auth.tenantId}::uuid AND f.id = ${folderId}::uuid
-      `);
-      return mapFolderRow(updatedRes.rows[0] as unknown as DbFolderRow);
+      const { visibility } = await this.access.buildVisibilityContext(db, auth);
+      const updated = await dbGetFolderByIdForActor(db, auth.tenantId, folderId, visibility);
+      return mapFolderRow(updated as DbFolderRow);
     });
   }
 }

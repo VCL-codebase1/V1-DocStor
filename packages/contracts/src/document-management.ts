@@ -110,7 +110,8 @@ export const ALLOWED_DOCUMENT_MIME_TYPES = [
   'image/png',
 ] as const;
 
-export const MAX_DOCUMENT_FILE_BYTES = 104_857_600; // 100 MB
+export const MAX_DOCUMENT_FILE_BYTES = 104_857_600; // 100 MB product target
+export const DEFAULT_DEV_MAX_DOCUMENT_FILE_BYTES = 52_428_800; // 50 MB effective limit on Supabase Free dev tier
 
 export const docPaginationSchema = z.object({
   page: z.coerce.number().int().min(1).default(1),

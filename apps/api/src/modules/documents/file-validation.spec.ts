@@ -124,4 +124,34 @@ describe('FileValidationService (PROMPT-007)', () => {
     });
     expect(res.ok).toBe(false);
   });
+
+  it('enforces the effective 50 MB dev limit by default and supports configurable 100 MB override', () => {
+    const fiftyMb = 52_428_800;
+    expect(service.getEffectiveMaxFileBytes()).toBe(fiftyMb);
+    expect(
+      service.validateMetadata({
+        filename: 'exact-50mb.pdf',
+        mimeType: 'application/pdf',
+        declaredSizeBytes: fiftyMb,
+      }).ok,
+    ).toBe(true);
+
+    const over50 = service.validateMetadata({
+      filename: 'over-50mb.pdf',
+      mimeType: 'application/pdf',
+      declaredSizeBytes: fiftyMb + 1,
+    });
+    expect(over50.ok).toBe(false);
+    expect(over50.error).toMatch(/50 MB/);
+
+    const custom100Mb = new FileValidationService(undefined, 104_857_600);
+    expect(custom100Mb.getEffectiveMaxFileBytes()).toBe(104_857_600);
+    expect(
+      custom100Mb.validateMetadata({
+        filename: 'upgraded-80mb.pdf',
+        mimeType: 'application/pdf',
+        declaredSizeBytes: 80 * 1024 * 1024,
+      }).ok,
+    ).toBe(true);
+  });
 });

@@ -23,4 +23,7 @@ Every document operation is evaluated by `DocumentAccessService` (application la
 - Platform Administrators hold zero automatic access to tenant documents.
 - Tenant Administrators, Company Administrators, and Document Owners do **not** bypass confidentiality clearance.
 - Self-elevation is blocked on both `document_access_grants` and `membership_clearances` (`SELF_ELEVATION_DENIED`).
-- Initial tenant clearance provisioning is restricted to tenant-wide `document:clearance_manage` + `rbac:delegate` actors targeting another member and flagged `is_initial_bootstrap: true` in `audit.events`.
+- **One-time immutable initial clearance bootstrap:** Provisioning a clearance above the actor's own rank is allowed at most **once per tenant**, restricted strictly to tenant-scoped grants issued by an actor holding BOTH `document:clearance_manage` and `rbac:delegate` before any elevated clearance (`security_rank > 2`) exists. The grant atomically claims `app.tenant_clearance_bootstrap` (`tenant_id` primary key, `ENABLE/FORCE RLS`, runtime role `SELECT, INSERT` only — no `UPDATE`/`DELETE`), emits `document.clearance.bootstrapped`, and cannot be repeated or reactivated via request parameters (`CLEARANCE_BOOTSTRAP_CONSUMED`).
+- **Non-disclosure of unauthorised documents:**
+  - Denial messages for `CLEARANCE_INSUFFICIENT` use a generic authorisation message and never reveal document classification labels.
+  - Library counts, folder counts, category counts, dashboard totals, company/category breakdowns, file-processing counts, and document/tenant audit feeds all share the exact same `buildAuthorisedDocumentPredicate` visibility rule so unauthorised documents cannot leak through aggregate counts, search metadata, or audit trails.

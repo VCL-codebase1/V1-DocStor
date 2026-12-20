@@ -1,6 +1,107 @@
-import { sql } from 'drizzle-orm';
+import { sql, type SQL } from 'drizzle-orm';
 import type { DatabaseClient } from './client.js';
 import { sqlTextArray, sqlUuidArray } from './tenant-admin-queries.js';
+
+export interface DocumentVisibilityContext {
+  membershipId: string;
+  hasTenantRead: boolean;
+  allowedCompanyIds: string[];
+  allowedDepartmentIds: string[];
+  canUseExplicitGrants: boolean;
+  tenantClearanceRank: number;
+  companyClearanceRanks: Record<string, number>;
+  departmentClearanceRanks: Record<string, number>;
+}
+
+export interface ClaimedDocumentJobRow {
+  id: string;
+  tenant_id: string;
+  job_type: string;
+  idempotency_key: string;
+  payload: Record<string, unknown>;
+  attempts: number;
+  max_attempts: number;
+}
+
+export function buildDocumentVisibilityContextFromScoped(params: {
+  membershipId: string;
+  tenantPermissions: readonly string[];
+  companyPermissions: Record<string, readonly string[]>;
+  departmentPermissions: Record<string, readonly string[]>;
+  clearance: {
+    tenantRank: number;
+    companyRanks: Record<string, number>;
+    departmentRanks: Record<string, number>;
+  };
+}): DocumentVisibilityContext {
+  const hasTenantRead = params.tenantPermissions.includes('document:read');
+  const allowedCompanyIds = Object.entries(params.companyPermissions)
+    .filter(([, perms]) => perms.includes('document:read'))
+    .map(([cid]) => cid);
+  const allowedDepartmentIds = Object.entries(params.departmentPermissions)
+    .filter(([, perms]) => perms.includes('document:read'))
+    .map(([did]) => did);
+  const canUseExplicitGrants =
+    hasTenantRead || allowedCompanyIds.length > 0 || allowedDepartmentIds.length > 0;
+
+  return {
+    membershipId: params.membershipId,
+    hasTenantRead,
+    allowedCompanyIds,
+    allowedDepartmentIds,
+    canUseExplicitGrants,
+    tenantClearanceRank: params.clearance.tenantRank,
+    companyClearanceRanks: params.clearance.companyRanks,
+    departmentClearanceRanks: params.clearance.departmentRanks,
+  };
+}
+
+function buildAuthorisedDocumentPredicate(
+  vis: DocumentVisibilityContext,
+  docAlias: 'd' | 'ad' = 'd',
+  clsAlias: 'cls' | 'acls' = 'cls',
+): SQL {
+  const d = sql.raw(docAlias);
+  const cls = sql.raw(clsAlias);
+  const companyIdsSql = sqlUuidArray(vis.allowedCompanyIds);
+  const deptIdsSql = sqlUuidArray(vis.allowedDepartmentIds);
+
+  const companyClearanceCases = Object.entries(vis.companyClearanceRanks).map(
+    ([cid, rank]) => sql`WHEN ${d}.company_id = ${cid}::uuid THEN ${rank}::int`,
+  );
+  const deptClearanceCases = Object.entries(vis.departmentClearanceRanks).map(
+    ([did, rank]) => sql`WHEN ${d}.department_id = ${did}::uuid THEN ${rank}::int`,
+  );
+  const companyClearanceExpr =
+    companyClearanceCases.length > 0
+      ? sql`GREATEST(${vis.tenantClearanceRank}::int, COALESCE(CASE ${sql.join(companyClearanceCases, sql` `)} END, 2))`
+      : sql`${vis.tenantClearanceRank}::int`;
+  const effectiveClearanceExpr =
+    deptClearanceCases.length > 0
+      ? sql`GREATEST(${companyClearanceExpr}, COALESCE(CASE ${sql.join(deptClearanceCases, sql` `)} END, 2))`
+      : companyClearanceExpr;
+
+  return sql`(
+    ${cls}.security_rank <= ${effectiveClearanceExpr}
+    AND (
+      ${vis.hasTenantRead}::boolean
+      OR (${d}.ownership_scope = 'company' AND ${d}.company_id = ANY(${companyIdsSql}))
+      OR (${d}.department_id IS NOT NULL AND ${d}.department_id = ANY(${deptIdsSql}))
+      OR (
+        ${vis.canUseExplicitGrants}::boolean
+        AND EXISTS (
+          SELECT 1 FROM app.document_access_grants dag
+          WHERE dag.tenant_id = ${d}.tenant_id
+            AND dag.document_id = ${d}.id
+            AND dag.grantee_membership_id = ${vis.membershipId}::uuid
+            AND dag.status = 'active'
+            AND (dag.expires_at IS NULL OR dag.expires_at > now())
+            AND (dag.can_read_metadata OR dag.can_preview OR dag.can_download)
+        )
+      )
+    )
+  )`;
+}
 
 export interface DbLibraryRow {
   id: string;
@@ -307,6 +408,7 @@ export async function dbListLibraries(
     tenantId: string;
     includeTenantOwned: boolean;
     allowedCompanyIds: string[] | null;
+    visibility: DocumentVisibilityContext;
     ownershipScope?: 'tenant' | 'company';
     companyId?: string;
     status?: 'active' | 'archived';
@@ -318,6 +420,7 @@ export async function dbListLibraries(
   const pattern = params.search ? `%${params.search}%` : null;
   const companyFilter =
     params.allowedCompanyIds === null ? null : sqlUuidArray(params.allowedCompanyIds);
+  const visPred = buildAuthorisedDocumentPredicate(params.visibility, 'd', 'cls');
   const result = await db.execute(sql`
     SELECT
       dl.id,
@@ -329,7 +432,15 @@ export async function dbListLibraries(
       dl.description,
       dl.status,
       (SELECT count(*) FROM app.folders f WHERE f.tenant_id = dl.tenant_id AND f.library_id = dl.id AND f.status = 'active')::text AS folder_count,
-      (SELECT count(*) FROM app.documents d WHERE d.tenant_id = dl.tenant_id AND d.library_id = dl.id AND d.lifecycle_status <> 'archived')::text AS document_count,
+      (
+        SELECT count(*)
+        FROM app.documents d
+        INNER JOIN app.document_classifications cls ON cls.tenant_id = d.tenant_id AND cls.id = d.classification_id
+        WHERE d.tenant_id = dl.tenant_id
+          AND d.library_id = dl.id
+          AND d.lifecycle_status <> 'archived'
+          AND ${visPred}
+      )::text AS document_count,
       dl.created_at,
       dl.updated_at,
       count(*) OVER()::text AS total_count
@@ -355,7 +466,19 @@ export async function dbGetLibraryById(
   db: DatabaseClient,
   tenantId: string,
   libraryId: string,
+  visibility?: DocumentVisibilityContext,
 ): Promise<DbLibraryRow | null> {
+  const docCountExpr = visibility
+    ? sql`(
+        SELECT count(*)
+        FROM app.documents d
+        INNER JOIN app.document_classifications cls ON cls.tenant_id = d.tenant_id AND cls.id = d.classification_id
+        WHERE d.tenant_id = dl.tenant_id
+          AND d.library_id = dl.id
+          AND d.lifecycle_status <> 'archived'
+          AND ${buildAuthorisedDocumentPredicate(visibility, 'd', 'cls')}
+      )::text`
+    : sql`'0'::text`;
   const result = await db.execute(sql`
     SELECT
       dl.id,
@@ -367,7 +490,7 @@ export async function dbGetLibraryById(
       dl.description,
       dl.status,
       (SELECT count(*) FROM app.folders f WHERE f.tenant_id = dl.tenant_id AND f.library_id = dl.id AND f.status = 'active')::text AS folder_count,
-      (SELECT count(*) FROM app.documents d WHERE d.tenant_id = dl.tenant_id AND d.library_id = dl.id AND d.lifecycle_status <> 'archived')::text AS document_count,
+      ${docCountExpr} AS document_count,
       dl.created_at,
       dl.updated_at,
       '1'::text AS total_count
@@ -384,6 +507,7 @@ export async function dbListFolders(
   params: {
     tenantId: string;
     libraryId: string;
+    visibility: DocumentVisibilityContext;
     parentFolderId?: string | null;
     filterByParent?: boolean;
     search?: string;
@@ -391,6 +515,7 @@ export async function dbListFolders(
   },
 ): Promise<DbFolderRow[]> {
   const pattern = params.search ? `%${params.search}%` : null;
+  const visPred = buildAuthorisedDocumentPredicate(params.visibility, 'd', 'cls');
   const result = await db.execute(sql`
     SELECT
       f.id,
@@ -401,7 +526,15 @@ export async function dbListFolders(
       f.description,
       f.status,
       (SELECT count(*) FROM app.folders cf WHERE cf.tenant_id = f.tenant_id AND cf.parent_folder_id = f.id AND cf.status = 'active')::text AS child_folder_count,
-      (SELECT count(*) FROM app.documents d WHERE d.tenant_id = f.tenant_id AND d.folder_id = f.id AND d.lifecycle_status <> 'archived')::text AS document_count,
+      (
+        SELECT count(*)
+        FROM app.documents d
+        INNER JOIN app.document_classifications cls ON cls.tenant_id = d.tenant_id AND cls.id = d.classification_id
+        WHERE d.tenant_id = f.tenant_id
+          AND d.folder_id = f.id
+          AND d.lifecycle_status <> 'archived'
+          AND ${visPred}
+      )::text AS document_count,
       f.created_at,
       f.updated_at
     FROM app.folders f
@@ -419,11 +552,57 @@ export async function dbListFolders(
   return result.rows as unknown as DbFolderRow[];
 }
 
+export async function dbGetFolderByIdForActor(
+  db: DatabaseClient,
+  tenantId: string,
+  folderId: string,
+  visibility: DocumentVisibilityContext,
+): Promise<DbFolderRow | null> {
+  const visPred = buildAuthorisedDocumentPredicate(visibility, 'd', 'cls');
+  const result = await db.execute(sql`
+    SELECT
+      f.id,
+      f.tenant_id,
+      f.library_id,
+      f.parent_folder_id,
+      f.name,
+      f.description,
+      f.status,
+      (SELECT count(*) FROM app.folders cf WHERE cf.tenant_id = f.tenant_id AND cf.parent_folder_id = f.id AND cf.status = 'active')::text AS child_folder_count,
+      (
+        SELECT count(*)
+        FROM app.documents d
+        INNER JOIN app.document_classifications cls ON cls.tenant_id = d.tenant_id AND cls.id = d.classification_id
+        WHERE d.tenant_id = f.tenant_id
+          AND d.folder_id = f.id
+          AND d.lifecycle_status <> 'archived'
+          AND ${visPred}
+      )::text AS document_count,
+      f.created_at,
+      f.updated_at
+    FROM app.folders f
+    WHERE f.tenant_id = ${tenantId}::uuid AND f.id = ${folderId}::uuid
+    LIMIT 1
+  `);
+  return (result.rows[0] as unknown as DbFolderRow | undefined) ?? null;
+}
+
 export async function dbListDocumentCategories(
   db: DatabaseClient,
   tenantId: string,
   includeArchived = true,
+  visibility?: DocumentVisibilityContext,
 ): Promise<DbDocumentCategoryRow[]> {
+  const docCountExpr = visibility
+    ? sql`(
+        SELECT count(*)
+        FROM app.documents d
+        INNER JOIN app.document_classifications cls ON cls.tenant_id = d.tenant_id AND cls.id = d.classification_id
+        WHERE d.tenant_id = dc.tenant_id
+          AND d.category_id = dc.id
+          AND ${buildAuthorisedDocumentPredicate(visibility, 'd', 'cls')}
+      )::text`
+    : sql`'0'::text`;
   const result = await db.execute(sql`
     SELECT
       dc.id,
@@ -434,7 +613,7 @@ export async function dbListDocumentCategories(
       dc.default_document_type,
       dc.is_system_template,
       dc.status,
-      (SELECT count(*) FROM app.documents d WHERE d.tenant_id = dc.tenant_id AND d.category_id = dc.id)::text AS document_count,
+      ${docCountExpr} AS document_count,
       dc.created_at,
       dc.updated_at
     FROM app.document_categories dc
@@ -546,6 +725,7 @@ export async function dbListAuthorisedDocuments(
     hasTenantRead: boolean;
     allowedCompanyIds: string[];
     allowedDepartmentIds: string[];
+    canUseExplicitGrants?: boolean;
     tenantClearanceRank: number;
     companyClearanceRanks: Record<string, number>;
     departmentClearanceRanks: Record<string, number>;
@@ -563,24 +743,24 @@ export async function dbListAuthorisedDocuments(
   },
 ): Promise<DbDocumentRow[]> {
   const pattern = params.search ? `%${params.search}%` : null;
-  const companyIdsSql = sqlUuidArray(params.allowedCompanyIds);
-  const deptIdsSql = sqlUuidArray(params.allowedDepartmentIds);
-
-  // Build scope + clearance SQL clause parametrically.
-  const companyClearanceCases = Object.entries(params.companyClearanceRanks).map(
-    ([cid, rank]) => sql`WHEN d.company_id = ${cid}::uuid THEN ${rank}::int`,
+  const visPred = buildAuthorisedDocumentPredicate(
+    {
+      membershipId: params.membershipId,
+      hasTenantRead: params.hasTenantRead,
+      allowedCompanyIds: params.allowedCompanyIds,
+      allowedDepartmentIds: params.allowedDepartmentIds,
+      canUseExplicitGrants:
+        params.canUseExplicitGrants ??
+        (params.hasTenantRead ||
+          params.allowedCompanyIds.length > 0 ||
+          params.allowedDepartmentIds.length > 0),
+      tenantClearanceRank: params.tenantClearanceRank,
+      companyClearanceRanks: params.companyClearanceRanks,
+      departmentClearanceRanks: params.departmentClearanceRanks,
+    },
+    'd',
+    'cls',
   );
-  const deptClearanceCases = Object.entries(params.departmentClearanceRanks).map(
-    ([did, rank]) => sql`WHEN d.department_id = ${did}::uuid THEN ${rank}::int`,
-  );
-  const companyClearanceExpr =
-    companyClearanceCases.length > 0
-      ? sql`GREATEST(${params.tenantClearanceRank}::int, COALESCE(CASE ${sql.join(companyClearanceCases, sql` `)} END, 2))`
-      : sql`${params.tenantClearanceRank}::int`;
-  const effectiveClearanceExpr =
-    deptClearanceCases.length > 0
-      ? sql`GREATEST(${companyClearanceExpr}, COALESCE(CASE ${sql.join(deptClearanceCases, sql` `)} END, 2))`
-      : companyClearanceExpr;
 
   const result = await db.execute(sql`
     SELECT
@@ -652,21 +832,7 @@ export async function dbListAuthorisedDocuments(
       LIMIT 1
     ) lf ON true
     WHERE d.tenant_id = ${params.tenantId}::uuid
-      AND cls.security_rank <= ${effectiveClearanceExpr}
-      AND (
-        ${params.hasTenantRead}::boolean
-        OR (d.ownership_scope = 'company' AND d.company_id = ANY(${companyIdsSql}))
-        OR (d.department_id IS NOT NULL AND d.department_id = ANY(${deptIdsSql}))
-        OR EXISTS (
-          SELECT 1 FROM app.document_access_grants dag
-          WHERE dag.tenant_id = d.tenant_id
-            AND dag.document_id = d.id
-            AND dag.grantee_membership_id = ${params.membershipId}::uuid
-            AND dag.status = 'active'
-            AND (dag.expires_at IS NULL OR dag.expires_at > now())
-            AND (dag.can_read_metadata OR dag.can_preview OR dag.can_download)
-        )
-      )
+      AND ${visPred}
       AND (${Boolean(params.includeArchived)}::boolean OR ${params.lifecycleStatus ?? null}::text = 'archived' OR d.lifecycle_status <> 'archived')
       AND (${params.libraryId ?? null}::uuid IS NULL OR d.library_id = ${params.libraryId ?? null}::uuid)
       AND (${params.folderId ?? null}::uuid IS NULL OR d.folder_id = ${params.folderId ?? null}::uuid)
@@ -892,7 +1058,12 @@ export async function dbGetDocumentDashboardStats(
     hasTenantRead: boolean;
     allowedCompanyIds: string[];
     allowedDepartmentIds: string[];
+    canUseExplicitGrants?: boolean;
     tenantClearanceRank: number;
+    companyClearanceRanks?: Record<string, number>;
+    departmentClearanceRanks?: Record<string, number>;
+    includeTenantLibraries?: boolean;
+    allowedLibraryCompanyIds?: string[] | null;
   },
 ): Promise<{
   totalDocuments: number;
@@ -907,26 +1078,36 @@ export async function dbGetDocumentDashboardStats(
     count: number;
   }>;
 }> {
-  const companyIdsSql = sqlUuidArray(params.allowedCompanyIds);
-  const deptIdsSql = sqlUuidArray(params.allowedDepartmentIds);
+  const visibility: DocumentVisibilityContext = {
+    membershipId: params.membershipId,
+    hasTenantRead: params.hasTenantRead,
+    allowedCompanyIds: params.allowedCompanyIds,
+    allowedDepartmentIds: params.allowedDepartmentIds,
+    canUseExplicitGrants:
+      params.canUseExplicitGrants ??
+      (params.hasTenantRead ||
+        params.allowedCompanyIds.length > 0 ||
+        params.allowedDepartmentIds.length > 0),
+    tenantClearanceRank: params.tenantClearanceRank,
+    companyClearanceRanks: params.companyClearanceRanks ?? {},
+    departmentClearanceRanks: params.departmentClearanceRanks ?? {},
+  };
+  const visPred = buildAuthorisedDocumentPredicate(visibility, 'd', 'cls');
+  const libCompanyFilter =
+    params.allowedLibraryCompanyIds === undefined || params.allowedLibraryCompanyIds === null
+      ? null
+      : sqlUuidArray(params.allowedLibraryCompanyIds);
+  const allLibsAllowed =
+    params.allowedLibraryCompanyIds === undefined
+      ? params.hasTenantRead
+      : params.allowedLibraryCompanyIds === null;
+  const includeTenantLibs = params.includeTenantLibraries ?? params.hasTenantRead;
 
   const totals = await db.execute(sql`
     SELECT
       count(*) FILTER (
         WHERE d.lifecycle_status <> 'archived'
-          AND cls.security_rank <= ${params.tenantClearanceRank}::int
-          AND (
-            ${params.hasTenantRead}::boolean
-            OR (d.ownership_scope = 'company' AND d.company_id = ANY(${companyIdsSql}))
-            OR (d.department_id IS NOT NULL AND d.department_id = ANY(${deptIdsSql}))
-            OR EXISTS (
-              SELECT 1 FROM app.document_access_grants dag
-              WHERE dag.tenant_id = d.tenant_id AND dag.document_id = d.id
-                AND dag.grantee_membership_id = ${params.membershipId}::uuid
-                AND dag.status = 'active'
-                AND (dag.expires_at IS NULL OR dag.expires_at > now())
-            )
-          )
+          AND ${visPred}
       )::int AS total_documents
     FROM app.documents d
     INNER JOIN app.document_classifications cls ON cls.tenant_id = d.tenant_id AND cls.id = d.classification_id
@@ -935,16 +1116,25 @@ export async function dbGetDocumentDashboardStats(
 
   const libRes = await db.execute(sql`
     SELECT count(*)::int AS total_libraries
-    FROM app.document_libraries
-    WHERE tenant_id = ${params.tenantId}::uuid AND status = 'active'
+    FROM app.document_libraries dl
+    WHERE dl.tenant_id = ${params.tenantId}::uuid
+      AND dl.status = 'active'
+      AND (
+        ${allLibsAllowed}::boolean
+        OR (${includeTenantLibs}::boolean AND dl.ownership_scope = 'tenant')
+        OR (dl.ownership_scope = 'company' AND dl.company_id = ANY(${libCompanyFilter ?? sql`ARRAY[]::uuid[]`}))
+      )
   `);
 
   const fileRes = await db.execute(sql`
     SELECT
-      count(*) FILTER (WHERE processing_status IN ('pending', 'uploaded', 'validating', 'scanning'))::int AS awaiting,
-      count(*) FILTER (WHERE processing_status IN ('quarantined', 'failed'))::int AS quarantined_or_failed
-    FROM app.document_files
-    WHERE tenant_id = ${params.tenantId}::uuid
+      count(*) FILTER (WHERE df.processing_status IN ('pending', 'uploaded', 'validating', 'scanning'))::int AS awaiting,
+      count(*) FILTER (WHERE df.processing_status IN ('quarantined', 'failed'))::int AS quarantined_or_failed
+    FROM app.document_files df
+    INNER JOIN app.documents d ON d.tenant_id = df.tenant_id AND d.id = df.document_id
+    INNER JOIN app.document_classifications cls ON cls.tenant_id = d.tenant_id AND cls.id = d.classification_id
+    WHERE df.tenant_id = ${params.tenantId}::uuid
+      AND ${visPred}
   `);
 
   const byCompanyRes = await db.execute(sql`
@@ -957,8 +1147,7 @@ export async function dbGetDocumentDashboardStats(
     LEFT JOIN app.companies c ON c.tenant_id = d.tenant_id AND c.id = d.company_id
     WHERE d.tenant_id = ${params.tenantId}::uuid
       AND d.lifecycle_status <> 'archived'
-      AND cls.security_rank <= ${params.tenantClearanceRank}::int
-      AND (${params.hasTenantRead}::boolean OR d.company_id = ANY(${companyIdsSql}))
+      AND ${visPred}
     GROUP BY d.company_id, c.display_name
     ORDER BY cnt DESC
     LIMIT 10
@@ -975,8 +1164,7 @@ export async function dbGetDocumentDashboardStats(
     INNER JOIN app.document_classifications cls ON cls.tenant_id = d.tenant_id AND cls.id = d.classification_id
     WHERE d.tenant_id = ${params.tenantId}::uuid
       AND d.lifecycle_status <> 'archived'
-      AND cls.security_rank <= ${params.tenantClearanceRank}::int
-      AND (${params.hasTenantRead}::boolean OR d.company_id = ANY(${companyIdsSql}))
+      AND ${visPred}
     GROUP BY cat.id, cat.code, cat.name
     ORDER BY cnt DESC
     LIMIT 10
@@ -1126,4 +1314,106 @@ export async function dbEnqueueDocumentJob(
     RETURNING id
   `);
   return (res.rows[0] as { id: string }).id;
+}
+
+export async function dbClaimNextDocumentProcessingJob(
+  db: DatabaseClient,
+  workerId: string,
+  staleAfterSeconds = 300,
+): Promise<ClaimedDocumentJobRow | null> {
+  const res = await db.execute(sql`
+    SELECT id, tenant_id, job_type, idempotency_key, payload, attempts, max_attempts
+    FROM app.claim_next_document_processing_job(
+      ${workerId}::text,
+      ${staleAfterSeconds}::integer
+    )
+  `);
+  return (res.rows[0] as unknown as ClaimedDocumentJobRow | undefined) ?? null;
+}
+
+export async function dbListTenantsWithExpiredUploads(
+  db: DatabaseClient,
+  limit = 20,
+): Promise<string[]> {
+  const res = await db.execute(sql`
+    SELECT tenant_id
+    FROM app.list_tenants_with_expired_uploads(${limit}::integer)
+  `);
+  return (res.rows as unknown as Array<{ tenant_id: string }>).map((r) => r.tenant_id);
+}
+
+export async function dbListAuthorisedDocumentAuditEvents(
+  db: DatabaseClient,
+  params: {
+    tenantId: string;
+    visibility: DocumentVisibilityContext;
+    limit?: number;
+  },
+) {
+  const prefixes = sqlTextArray(['document.', 'folder.', 'library.']);
+  const visPred = buildAuthorisedDocumentPredicate(params.visibility, 'd', 'cls');
+  const limit = Math.min(Math.max(params.limit ?? 6, 1), 50);
+  const res = await db.execute(sql`
+    SELECT
+      ae.id,
+      ae.tenant_id,
+      ae.actor_user_id,
+      up.display_name AS actor_display_name,
+      ae.actor_type,
+      ae.event_type,
+      ae.target_entity_type,
+      ae.target_entity_id,
+      ae.outcome,
+      ae.correlation_id,
+      ae.metadata,
+      ae.before_state,
+      ae.after_state,
+      ae.occurred_at
+    FROM audit.events ae
+    LEFT JOIN app.user_profiles up ON up.id = ae.actor_user_id
+    WHERE ae.tenant_id = ${params.tenantId}::uuid
+      AND EXISTS (SELECT 1 FROM unnest(${prefixes}) AS p WHERE ae.event_type LIKE p || '%')
+      AND (
+        (
+          ae.target_entity_type NOT IN ('document', 'document_file', 'document_version', 'document_access_grant')
+          AND NOT (ae.metadata ? 'document_id')
+        )
+        OR EXISTS (
+          SELECT 1
+          FROM app.documents d
+          INNER JOIN app.document_classifications cls ON cls.tenant_id = d.tenant_id AND cls.id = d.classification_id
+          WHERE d.tenant_id = ae.tenant_id
+            AND (
+              (ae.target_entity_type = 'document' AND d.id::text = ae.target_entity_id)
+              OR (ae.metadata ? 'document_id' AND d.id::text = ae.metadata->>'document_id')
+            )
+            AND ${visPred}
+        )
+      )
+    ORDER BY ae.occurred_at DESC
+    LIMIT ${limit}
+  `);
+  return res.rows;
+}
+
+export async function dbGetAuthorisedDocumentIds(
+  db: DatabaseClient,
+  tenantId: string,
+  visibility: DocumentVisibilityContext,
+  candidateIds: string[],
+): Promise<Set<string>> {
+  const validIds = candidateIds.filter((id) =>
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id),
+  );
+  if (validIds.length === 0) return new Set();
+  const visPred = buildAuthorisedDocumentPredicate(visibility, 'd', 'cls');
+  const res = await db.execute(sql`
+    SELECT d.id
+    FROM app.documents d
+    INNER JOIN app.document_classifications cls ON cls.tenant_id = d.tenant_id AND cls.id = d.classification_id
+    WHERE d.tenant_id = ${tenantId}::uuid
+      AND d.id = ANY(${sqlUuidArray(validIds)})
+      AND ${visPred}
+  `);
+  return new Set((res.rows as unknown as Array<{ id: string }>).map((r) => r.id));
 }

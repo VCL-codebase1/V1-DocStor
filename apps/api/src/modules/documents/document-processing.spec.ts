@@ -1,6 +1,8 @@
+import { createHash } from 'node:crypto';
 import type { ConfigService } from '@nestjs/config';
 import type { ApiEnv } from '../../config/env.schema.js';
 import type { DatabaseService } from '../database/database.service.js';
+import { DocumentAccessService } from './document-access.service.js';
 import { DocumentProcessingService } from './document-processing.service.js';
 import { FileValidationService } from './file-validation.service.js';
 import type { MalwareScannerPort } from './malware-scanner.service.js';
@@ -24,9 +26,19 @@ function createMockConfig(overrides: Partial<ApiEnv> = {}): ConfigService<ApiEnv
   } as unknown as ConfigService<ApiEnv, true>;
 }
 
-function createInMemoryHarness(scanOutcome: 'clean' | 'infected' | 'scanner_unavailable') {
+function createInMemoryHarness(
+  initialOutcome: 'clean' | 'infected' | 'scanner_unavailable' | 'error',
+) {
+  let scanOutcome = initialOutcome;
   const quarantine = new Map<string, Buffer>();
   const permanent = new Map<string, Buffer>();
+  const jobState = {
+    id: 'job-1',
+    status: 'pending',
+    attempts: 0,
+    max_attempts: 3,
+    last_error: null as string | null,
+  };
   const fileRow = {
     id: '00000000-0000-4000-8000-000000000010',
     tenant_id: '00000000-0000-4000-8000-000000000001',
@@ -94,13 +106,27 @@ function createInMemoryHarness(scanOutcome: 'clean' | 'infected' | 'scanner_unav
       executedSql.push(text);
       if (text.includes('FROM app.upload_sessions')) return { rows: [sessionRow] };
       if (text.includes('FROM app.document_files')) return { rows: [fileRow] };
-      if (text.includes('INSERT INTO app.document_processing_jobs'))
-        return { rows: [{ id: 'job-1' }] };
+      if (text.includes('INSERT INTO app.document_processing_jobs')) {
+        return { rows: [{ id: jobState.id }] };
+      }
+      if (text.includes('UPDATE app.document_processing_jobs')) {
+        if (text.includes('attempts = attempts + 1')) {
+          jobState.status = 'processing';
+          jobState.attempts += 1;
+          return { rows: [{ attempts: jobState.attempts, max_attempts: jobState.max_attempts }] };
+        }
+        if (text.includes("status = 'pending'")) jobState.status = 'pending';
+        else if (text.includes("status = 'completed'")) jobState.status = 'completed';
+        else if (text.includes("status = 'failed'")) jobState.status = 'failed';
+        return { rows: [] };
+      }
       if (text.includes("processing_status = 'available'")) {
         fileRow.processing_status = 'available';
         fileRow.is_promoted = true;
+        fileRow.scan_status = scanOutcome;
       } else if (text.includes("processing_status = 'quarantined'")) {
         fileRow.processing_status = 'quarantined';
+        fileRow.scan_status = scanOutcome;
       } else if (text.includes("processing_status = 'failed'")) {
         fileRow.processing_status = 'failed';
       }
@@ -120,7 +146,18 @@ function createInMemoryHarness(scanOutcome: 'clean' | 'infected' | 'scanner_unav
     new MalwareScannerService(cfg, scannerPort),
   );
 
-  return { service, quarantine, permanent, fileRow, sessionRow, executedSql };
+  return {
+    service,
+    quarantine,
+    permanent,
+    fileRow,
+    sessionRow,
+    jobState,
+    executedSql,
+    setScanOutcome: (next: 'clean' | 'infected' | 'scanner_unavailable' | 'error') => {
+      scanOutcome = next;
+    },
+  };
 }
 
 describe('DocumentProcessingService (PROMPT-007 fail-closed quarantine)', () => {
@@ -205,5 +242,126 @@ describe('DocumentProcessingService (PROMPT-007 fail-closed quarantine)', () => 
 
     expect(out.processingStatus).toBe('available');
     expect(h.permanent.size).toBe(0);
+  });
+
+  it('re-queues scanner_unavailable jobs with backoff and promotes cleanly after scanner recovery', async () => {
+    const h = createInMemoryHarness('scanner_unavailable');
+    h.quarantine.set('t/d/v/f', Buffer.from('%PDF-1.7\nrecover test\n%%EOF'));
+
+    const first = await h.service.processUploadSession({
+      tenantId: h.fileRow.tenant_id,
+      actorUserId: '00000000-0000-4000-8000-000000000099',
+      uploadSessionId: h.sessionRow.id,
+      correlationId: 'corr-rec-1',
+    });
+    expect(first.processingStatus).toBe('quarantined');
+    expect(first.scanStatus).toBe('scanner_unavailable');
+    expect(h.jobState.status).toBe('pending');
+    expect(h.permanent.size).toBe(0);
+
+    // Scanner recovers -> worker retries and promotes.
+    h.setScanOutcome('clean');
+    const second = await h.service.processUploadSession({
+      tenantId: h.fileRow.tenant_id,
+      actorUserId: '00000000-0000-4000-8000-000000000099',
+      uploadSessionId: h.sessionRow.id,
+      correlationId: 'corr-rec-2',
+      claimedJob: { id: h.jobState.id, attempts: 2, maxAttempts: 3 },
+    });
+    expect(second.processingStatus).toBe('available');
+    expect(h.jobState.status).toBe('completed');
+    expect(h.permanent.has('t/d/v/f')).toBe(true);
+    expect(h.quarantine.has('t/d/v/f')).toBe(false);
+  });
+
+  it('marks job failed after exhausting max_attempts on scanner timeout/error', async () => {
+    const h = createInMemoryHarness('error');
+    h.quarantine.set('t/d/v/f', Buffer.from('%PDF-1.7\ntimeout doc\n%%EOF'));
+
+    const out = await h.service.processUploadSession({
+      tenantId: h.fileRow.tenant_id,
+      actorUserId: '00000000-0000-4000-8000-000000000099',
+      uploadSessionId: h.sessionRow.id,
+      correlationId: 'corr-to-1',
+      claimedJob: { id: h.jobState.id, attempts: 3, maxAttempts: 3 },
+    });
+    expect(out.processingStatus).toBe('quarantined');
+    expect(out.scanStatus).toBe('error');
+    expect(h.jobState.status).toBe('failed');
+    expect(h.permanent.size).toBe(0);
+  });
+
+  it('treats infected files as terminal quarantine and never re-scans or promotes', async () => {
+    const h = createInMemoryHarness('clean');
+    h.fileRow.processing_status = 'quarantined';
+    h.fileRow.scan_status = 'infected';
+    h.quarantine.set('t/d/v/f', Buffer.from('%PDF-1.7\neicar\n%%EOF'));
+
+    const out = await h.service.processUploadSession({
+      tenantId: h.fileRow.tenant_id,
+      actorUserId: '00000000-0000-4000-8000-000000000099',
+      uploadSessionId: h.sessionRow.id,
+      correlationId: 'corr-inf-terminal',
+      claimedJob: { id: h.jobState.id, attempts: 2, maxAttempts: 3 },
+    });
+    expect(out.processingStatus).toBe('quarantined');
+    expect(out.scanStatus).toBe('infected');
+    expect(h.jobState.status).toBe('completed');
+    expect(h.permanent.size).toBe(0);
+  });
+
+  it('recovers interrupted promotion idempotently when permanent object matches checksum', async () => {
+    const h = createInMemoryHarness('clean');
+    const pdf = Buffer.from('%PDF-1.7\ninterrupted promo\n%%EOF');
+    const sha = createHash('sha256').update(pdf).digest('hex');
+    h.fileRow.scan_status = 'clean';
+    h.fileRow.sha256_checksum = sha;
+    h.permanent.set('t/d/v/f', pdf);
+
+    const out = await h.service.processUploadSession({
+      tenantId: h.fileRow.tenant_id,
+      actorUserId: '00000000-0000-4000-8000-000000000099',
+      uploadSessionId: h.sessionRow.id,
+      correlationId: 'corr-promo-rec',
+    });
+    expect(out.processingStatus).toBe('available');
+    expect(out.sha256Checksum).toBe(sha);
+  });
+
+  it('does not disclose classification labels in DocumentAccessService denial messages', async () => {
+    const access = new DocumentAccessService();
+    const mockDb = {
+      execute: async () => ({ rows: [{ max_rank: 2 }] }),
+    } as unknown as Parameters<DocumentAccessService['evaluateDocumentAccess']>[0];
+    const mockAuth = {
+      tenantId: '00000000-0000-4000-8000-000000000001',
+      actorUserId: '00000000-0000-4000-8000-000000000099',
+      scoped: {
+        tenantPermissions: ['document:read'],
+        companyPermissions: {},
+        departmentPermissions: {},
+      },
+    } as unknown as Parameters<DocumentAccessService['evaluateDocumentAccess']>[1];
+    const restrictedDoc = {
+      id: '00000000-0000-4000-8000-000000000002',
+      ownership_scope: 'tenant',
+      company_id: null,
+      department_id: null,
+      classification_rank: 5,
+      classification_label: 'Highly Restricted',
+      classification_code: 'highly_restricted',
+      lifecycle_status: 'draft',
+    } as unknown as Parameters<DocumentAccessService['evaluateDocumentAccess']>[2];
+
+    const decision = await access.evaluateDocumentAccess(
+      mockDb,
+      mockAuth,
+      restrictedDoc,
+      'read',
+      '00000000-0000-4000-8000-000000000050',
+    );
+    expect(decision.allowed).toBe(false);
+    expect(decision.code).toBe('CLEARANCE_INSUFFICIENT');
+    expect(decision.reason).not.toMatch(/Highly Restricted/i);
   });
 });

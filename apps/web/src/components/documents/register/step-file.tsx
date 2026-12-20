@@ -1,9 +1,10 @@
 'use client';
 
-import { Alert, Tag, Upload } from 'antd';
+import { Alert, message, Tag, Upload } from 'antd';
 import { InboxOutlined } from '@ant-design/icons';
-import { ALLOWED_DOCUMENT_EXTENSIONS, MAX_DOCUMENT_FILE_BYTES } from '@v1-docstor/contracts';
+import { ALLOWED_DOCUMENT_EXTENSIONS } from '@v1-docstor/contracts';
 import { formatBytesCompact } from '@/components/tenant/shared/tenant-badges';
+import { webEnv } from '@/config/env';
 
 interface StepFileProps {
   file: File | null;
@@ -11,19 +12,28 @@ interface StepFileProps {
 }
 
 export function StepFile({ file, onSelectFile }: StepFileProps) {
+  const maxBytes = webEnv.NEXT_PUBLIC_MAX_UPLOAD_FILE_BYTES;
+  const maxLabel = formatBytesCompact(String(maxBytes));
+
   return (
     <div className="space-y-4">
       <Alert
         type="info"
         showIcon
         title="Private quarantine upload"
-        description={`Supported formats: ${ALLOWED_DOCUMENT_EXTENSIONS.join(', ').toUpperCase()}. Maximum size: ${formatBytesCompact(String(MAX_DOCUMENT_FILE_BYTES))} (50 MB enforced on current development storage tier). Uploaded files remain quarantined until validated and scanned.`}
+        description={`Supported formats: ${ALLOWED_DOCUMENT_EXTENSIONS.join(', ').toUpperCase()}. Maximum size: ${maxLabel} (configurable environment limit). Uploaded files remain quarantined until validated and scanned.`}
       />
 
       <Upload.Dragger
         multiple={false}
         maxCount={1}
         beforeUpload={(selected) => {
+          if (selected.size > maxBytes) {
+            message.error(
+              `"${selected.name}" (${formatBytesCompact(String(selected.size))}) exceeds the active ${maxLabel} upload limit.`,
+            );
+            return Upload.LIST_IGNORE;
+          }
           onSelectFile(selected);
           return false;
         }}

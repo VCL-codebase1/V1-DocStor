@@ -115,6 +115,7 @@ export const apiEnvSchema = z
     STEP_UP_MAX_AGE_MINUTES: z.coerce.number().int().min(1).max(60).default(15),
     SUPABASE_STORAGE_QUARANTINE_BUCKET: z.string().trim().min(1).default('document-quarantine'),
     SUPABASE_STORAGE_FILES_BUCKET: z.string().trim().min(1).default('document-files'),
+    MAX_UPLOAD_FILE_BYTES: z.coerce.number().int().min(1024).max(104_857_600).default(52_428_800),
     UPLOAD_SESSION_TTL_MINUTES: z.coerce.number().int().min(5).max(120).default(15),
     SIGNED_URL_TTL_SECONDS: z.coerce.number().int().min(15).max(300).default(60),
     HIGHLY_RESTRICTED_SIGNED_URL_TTL_SECONDS: z.coerce.number().int().min(10).max(120).default(30),
@@ -123,6 +124,7 @@ export const apiEnvSchema = z
     CLAMD_TIMEOUT_MS: z.coerce.number().int().min(1000).max(60000).default(15000),
     DOCUMENT_WORKER_ENABLED: booleanStringSchema,
     DOCUMENT_WORKER_POLL_MS: z.coerce.number().int().min(1000).max(60000).default(5000),
+    DOCUMENT_WORKER_STALE_LOCK_SECONDS: z.coerce.number().int().min(30).max(3600).default(300),
     ALLOW_SYNTHETIC_FIXTURE_VERIFICATION: booleanStringSchema,
   })
   .transform((env) => ({

@@ -584,3 +584,43 @@ export const documentProcessingJobs = appSchema.table(
     ),
   ],
 );
+
+export const tenantClearanceBootstrap = appSchema.table(
+  'tenant_clearance_bootstrap',
+  {
+    tenantId: uuid('tenant_id')
+      .primaryKey()
+      .references(() => tenants.id, { onDelete: 'restrict' }),
+    bootstrappedByUserId: uuid('bootstrapped_by_user_id')
+      .notNull()
+      .references(() => userProfiles.id, { onDelete: 'restrict' }),
+    bootstrappedMembershipId: uuid('bootstrapped_membership_id').notNull(),
+    targetMembershipId: uuid('target_membership_id').notNull(),
+    clearanceId: uuid('clearance_id').notNull(),
+    classificationCode: text('classification_code').notNull(),
+    bootstrappedAt: timestamp('bootstrapped_at', { withTimezone: true, mode: 'date' })
+      .defaultNow()
+      .notNull(),
+  },
+  (t) => [
+    foreignKey({
+      columns: [t.tenantId, t.bootstrappedMembershipId],
+      foreignColumns: [tenantMemberships.tenantId, tenantMemberships.id],
+      name: 'tcb_actor_membership_fk',
+    }).onDelete('restrict'),
+    foreignKey({
+      columns: [t.tenantId, t.targetMembershipId],
+      foreignColumns: [tenantMemberships.tenantId, tenantMemberships.id],
+      name: 'tcb_target_membership_fk',
+    }).onDelete('restrict'),
+    foreignKey({
+      columns: [t.tenantId, t.clearanceId],
+      foreignColumns: [membershipClearances.tenantId, membershipClearances.id],
+      name: 'tcb_clearance_fk',
+    }).onDelete('restrict'),
+    check(
+      'tcb_classification_code_chk',
+      sql`${t.classificationCode} IN ('public', 'internal', 'restricted', 'confidential', 'highly_restricted')`,
+    ),
+  ],
+);

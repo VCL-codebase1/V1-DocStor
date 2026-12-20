@@ -71,6 +71,13 @@
       "when": 1797726000000,
       "tag": "0009_document_management_foundation",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797762000000,
+      "tag": "0010_document_hardening_worker_bootstrap",
+      "breakpoints": true
     }
   ]
 }

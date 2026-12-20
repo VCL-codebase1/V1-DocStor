@@ -1,5 +1,6 @@
 import { ForbiddenException, Injectable } from '@nestjs/common';
 import {
+  buildDocumentVisibilityContextFromScoped,
   dbGetActiveDocumentGrant,
   dbGetMemberEffectiveClearanceRank,
   dbGetMembershipClearanceMap,
@@ -7,6 +8,7 @@ import {
   sql,
   type DatabaseClient,
   type DbDocumentRow,
+  type DocumentVisibilityContext,
 } from '@v1-docstor/database';
 import type { TenantScopedAuthority } from '../tenant-admin/tenant-scope.service.js';
 
@@ -104,6 +106,22 @@ export class DocumentAccessService {
     return dbGetMembershipClearanceMap(db, tenantId, membershipId);
   }
 
+  async buildVisibilityContext(
+    db: DatabaseClient,
+    auth: TenantScopedAuthority,
+  ): Promise<{ membershipId: string; visibility: DocumentVisibilityContext }> {
+    const membershipId = await this.resolveActorMembershipId(db, auth.tenantId, auth.actorUserId);
+    const clearance = await dbGetMembershipClearanceMap(db, auth.tenantId, membershipId);
+    const visibility = buildDocumentVisibilityContextFromScoped({
+      membershipId,
+      tenantPermissions: auth.scoped.tenantPermissions,
+      companyPermissions: auth.scoped.companyPermissions,
+      departmentPermissions: auth.scoped.departmentPermissions,
+      clearance,
+    });
+    return { membershipId, visibility };
+  }
+
   async evaluateDocumentAccess(
     db: DatabaseClient,
     auth: TenantScopedAuthority,
@@ -155,7 +173,7 @@ export class DocumentAccessService {
       return {
         allowed: false,
         code: 'CLEARANCE_INSUFFICIENT',
-        reason: `Your confidentiality clearance does not permit access to "${doc.classification_label}" documents.`,
+        reason: 'You are not authorised to access this document or perform the requested action.',
       };
     }
 

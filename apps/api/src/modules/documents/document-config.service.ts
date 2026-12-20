@@ -18,6 +18,7 @@ import {
 } from '@v1-docstor/database';
 import type { AuthenticatedPrincipal } from '../auth/auth.types.js';
 import { TenantScopeService } from '../tenant-admin/tenant-scope.service.js';
+import { DocumentAccessService } from './document-access.service.js';
 import {
   mapCategoryRow,
   mapClassificationRow,
@@ -30,6 +31,8 @@ export class DocumentConfigService {
   constructor(
     @Inject(TenantScopeService)
     private readonly scope: TenantScopeService,
+    @Inject(DocumentAccessService)
+    private readonly access: DocumentAccessService,
   ) {}
 
   async listCategories(
@@ -37,7 +40,8 @@ export class DocumentConfigService {
     includeArchived = true,
   ): Promise<DocumentCategoryItem[]> {
     return this.scope.runInTenant(principal, async (db, auth) => {
-      const rows = await dbListDocumentCategories(db, auth.tenantId, includeArchived);
+      const { visibility } = await this.access.buildVisibilityContext(db, auth);
+      const rows = await dbListDocumentCategories(db, auth.tenantId, includeArchived, visibility);
       return rows.map(mapCategoryRow);
     });
   }
