@@ -14,6 +14,7 @@
     "test": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js",
     "test:unit": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --testPathPatterns=src/",
     "test:e2e": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --testPathPatterns=test/",
+    "test:clamav": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --runInBand --testMatch=\"**/test/clamav-live.integration.spec.ts\"",
     "openapi:export": "node dist/scripts/export-openapi.js"
   },
   "dependencies": {

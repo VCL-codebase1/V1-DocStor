@@ -40,9 +40,18 @@ All objects use immutable UUID keys: `{tenantId}/{documentId}/{versionId}/{fileI
   - Single-replica deployments: keep `DOCUMENT_WORKER_ENABLED=true` on the API service.
   - Multi-replica deployments: set `DOCUMENT_WORKER_ENABLED=false` on HTTP API replicas and run a dedicated worker process via `pnpm --filter @v1-docstor/api worker` (`node dist/worker.js`).
 
-## Known Malware-Scanner Status
+## Malware-Scanner Infrastructure (Live Verified)
 
-Neither Docker nor ClamAV (`clamd`/`clamscan`) is currently installed on the Windows development host. Native Windows **ClamAV 1.5.5** (`Cisco.ClamAV` via `winget`) has been verified as available and awaits explicit owner installation approval before executing live clean/EICAR scan acceptance tests. Ordinary uploads remain fail-closed in `quarantined`.
+Native Windows **ClamAV 1.5.5** (`Cisco.ClamAV`, official Cisco MSI) is installed at `C:\Program Files\ClamAV\` with configuration and signature databases stored outside OneDrive under `%LOCALAPPDATA%\v1-docstor\clamav-data\`.
+
+- **Localhost-only daemon binding:** `TCPAddr 127.0.0.1`, `TCPSocket 3310`, `StreamMaxLength 55M`, `MaxFileSize 55M`, `MaxScanSize 150M`, `MaxThreads 4`.
+- **Signature databases:** `daily.cvd` (v28217), `main.cvd` (v63), and `bytecode.cvd` (v339) downloaded and verified via FreshClam.
+- **Observed footprint:** ~958 MB working set (`~980.5 MB` private commit), answering `zPING` with `PONG` within ~4 seconds of startup.
+- **Development commands:**
+  - Update signatures: `& "C:\Program Files\ClamAV\freshclam.exe" --config-file="$env:LOCALAPPDATA\v1-docstor\clamav-data\freshclam.conf"`
+  - Start daemon: `& "C:\Program Files\ClamAV\clamd.exe" --config-file="$env:LOCALAPPDATA\v1-docstor\clamav-data\clamd.conf"`
+  - Live scan suite: `pnpm --filter @v1-docstor/api test:clamav` (verifies `PING`, `VERSION 1.5.5`, clean PDF, clean PNG, in-memory EICAR detection & quarantine, unreachable daemon fail-closed + retry scheduling, timeout handling, recovery & promotion, and retrieval rejection).
+- **Application configuration:** `CLAMD_HOST=127.0.0.1`, `CLAMD_PORT=3310`, `MAX_UPLOAD_FILE_BYTES=52428800`. Unreachable or unconfigured scanners fail closed in `quarantined` without bypass.
 
 ## Signed URL Expiry & Revocation Limitation
 
