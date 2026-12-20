@@ -4,6 +4,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { App } from 'antd';
 import { useAuthSession } from '@/hooks/use-auth-session';
 import { ApiRequestError } from '@/lib/api-client';
+import { notifySessionExpired } from '@/lib/session-expiry';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 export function useTenantApi() {
@@ -36,6 +37,7 @@ export function useTenantApi() {
       data: { session },
     } = await supabase.auth.getSession();
     if (!session?.access_token) {
+      notifySessionExpired({ reason: 'session_expired' });
       throw new ApiRequestError('Your session has expired. Please sign in again.', 401);
     }
     return session.access_token;

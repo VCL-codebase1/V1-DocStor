@@ -32,6 +32,7 @@ import type {
   UploadSessionStatusResponse,
 } from '@v1-docstor/contracts';
 import { ApiRequestError } from './api-client';
+import { isSessionExpiryError, notifySessionExpired } from './session-expiry';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001/api/v1';
 
@@ -60,6 +61,12 @@ async function docRequest<T>(
       if (body.message) message = body.message;
     } catch {
       // ignore non-JSON error
+    }
+    if (isSessionExpiryError(res.status, code)) {
+      notifySessionExpired({
+        reason: code === 'SESSION_IDLE_EXPIRED' ? 'session_idle' : 'session_expired',
+        message,
+      });
     }
     throw new ApiRequestError(message, res.status, code);
   }
@@ -334,6 +341,12 @@ export async function fetchDocumentPreviewBlob(
       if (body.message) message = body.message;
     } catch {
       // ignore
+    }
+    if (isSessionExpiryError(res.status, code)) {
+      notifySessionExpired({
+        reason: code === 'SESSION_IDLE_EXPIRED' ? 'session_idle' : 'session_expired',
+        message,
+      });
     }
     throw new ApiRequestError(message, res.status, code);
   }
