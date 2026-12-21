@@ -2853,6 +2853,30 @@
         "tags": ["Documents & Versions"]
       }
     },
+    "/api/v1/documents/lookups/members": {
+      "get": {
+        "operationId": "DocumentsController_listDocumentMemberOptions",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, scope, clearance, or MFA."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List minimal active member options eligible for document ownership, access grants, or clearances",
+        "tags": ["Documents & Versions"]
+      }
+    },
     "/api/v1/documents/{documentId}": {
       "get": {
         "operationId": "DocumentsController_getDocument",
