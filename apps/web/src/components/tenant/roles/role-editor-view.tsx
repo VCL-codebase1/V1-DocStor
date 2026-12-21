@@ -1,0 +1,155 @@
+'use client';
+
+import { useEffect } from 'react';
+import Link from 'next/link';
+import { ArrowLeftOutlined, SaveOutlined } from '@ant-design/icons';
+import { Alert, App, Button, Card, Form, Input, Select, Skeleton, Tag } from 'antd';
+import { ROLE_SCOPE_TYPES, type RoleScopeType } from '@v1-docstor/contracts';
+import { StepUpMfaModal } from '@/components/platform/step-up-modal';
+import { PageHeader } from '@/components/shared/page-header';
+import { ErrorState } from '@/components/shared/state-feedback';
+import { PermissionMatrix } from '@/components/tenant/roles/permission-matrix';
+import { OrgStatusTag } from '@/components/tenant/shared/tenant-badges';
+import { AdministrationTabs } from '@/components/tenant/shared/tenant-section-tabs';
+import { useRoleEditor } from '@/hooks/tenant/use-roles';
+import { UI_COLORS } from '@/theme/brand-theme';
+
+export function RoleEditorView({ roleId }: { roleId: string }) {
+  const { message } = App.useApp();
+  const vm = useRoleEditor(roleId);
+  const [form] = Form.useForm<{
+    name: string;
+    description: string;
+    allowedScopes: RoleScopeType[];
+  }>();
+
+  useEffect(() => {
+    const r = vm.roleQuery.data;
+    if (!r) return;
+    form.setFieldsValue({
+      name: r.name,
+      description: r.description ?? '',
+      allowedScopes: r.allowedScopes,
+    });
+  }, [vm.roleQuery.data, form]);
+
+  if (vm.roleQuery.isLoading || vm.permissionsQuery.isLoading) {
+    return (
+      <div>
+        <AdministrationTabs />
+        <Skeleton active paragraph={{ rows: 10 }} />
+      </div>
+    );
+  }
+
+  if (
+    vm.roleQuery.isError ||
+    !vm.roleQuery.data ||
+    vm.permissionsQuery.isError ||
+    !vm.permissionsQuery.data
+  ) {
+    return (
+      <div>
+        <AdministrationTabs />
+        <ErrorState
+          title="Unable to load role details"
+          description={
+            vm.roleQuery.error instanceof Error ? vm.roleQuery.error.message : 'Unexpected error.'
+          }
+          onRetry={() => {
+            void vm.roleQuery.refetch();
+            void vm.permissionsQuery.refetch();
+          }}
+        />
+      </div>
+    );
+  }
+
+  const role = vm.roleQuery.data;
+  const isReadOnly = !vm.canEdit || role.isSystemTemplate || role.status !== 'active';
+
+  return (
+    <div className="space-y-4">
+      <PageHeader
+        title={role.name}
+        description={`Role code: ${role.code} · ${role.activeAssignmentCount} active assignment${role.activeAssignmentCount === 1 ? '' : 's'}`}
+        actions={
+          <>
+            <Link href="/administration/roles">
+              <Button icon={<ArrowLeftOutlined />}>Back to roles</Button>
+            </Link>
+            {role.isSystemTemplate ? <Tag color="gold">System template</Tag> : null}
+            <OrgStatusTag status={role.status} />
+            {!isReadOnly ? (
+              <Button
+                type="primary"
+                icon={<SaveOutlined />}
+                loading={vm.saveMutation.isPending}
+                onClick={() => void form.submit()}
+              >
+                Save changes
+              </Button>
+            ) : null}
+          </>
+        }
+      />
+
+      <AdministrationTabs />
+
+      {role.isSystemTemplate ? (
+        <Alert
+          type="info"
+          showIcon
+          title="Protected system role template"
+          description="System templates cannot be modified directly. Duplicate this role from the Roles directory to create an editable custom copy."
+        />
+      ) : null}
+
+      <Card title="Role metadata" style={{ borderColor: UI_COLORS.border }}>
+        <Form
+          form={form}
+          layout="vertical"
+          disabled={isReadOnly}
+          onFinish={(values) => vm.saveMutation.mutate(values)}
+        >
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <Form.Item label="Role name" name="name" rules={[{ required: true, min: 2 }]}>
+              <Input />
+            </Form.Item>
+            <Form.Item
+              label="Allowed scopes"
+              name="allowedScopes"
+              rules={[{ required: true, message: 'Select at least one allowed scope.' }]}
+            >
+              <Select
+                mode="multiple"
+                options={ROLE_SCOPE_TYPES.map((s) => ({ value: s, label: s }))}
+              />
+            </Form.Item>
+          </div>
+          <Form.Item label="Description" name="description">
+            <Input.TextArea rows={2} maxLength={500} />
+          </Form.Item>
+        </Form>
+      </Card>
+
+      <Card title="Permission matrix" style={{ borderColor: UI_COLORS.border }}>
+        <PermissionMatrix
+          permissions={vm.permissionsQuery.data}
+          selectedCodes={vm.selectedCodes}
+          onChange={vm.setDraftCodes}
+          disabled={isReadOnly}
+        />
+      </Card>
+
+      <StepUpMfaModal
+        open={vm.stepUpOpen}
+        onCancel={() => vm.setStepUpOpen(false)}
+        onVerified={() => {
+          vm.setStepUpOpen(false);
+          message.success('Identity verified. Please retry saving changes.');
+        }}
+      />
+    </div>
+  );
+}

@@ -769,6 +769,1546 @@
         "summary": "Update global tenant quota/expiry defaults and privileged session controls (requires step-up)",
         "tags": ["Platform Settings"]
       }
+    },
+    "/api/v1/tenant/overview": {
+      "get": {
+        "operationId": "TenantAdminController_getOverview",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Live database-derived tenant overview."
+          },
+          "401": {
+            "description": "Missing, invalid, expired, or revoked bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, scope, or MFA assurance."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get authorised live Tenant Administration overview metrics",
+        "tags": ["Tenant Administration"]
+      }
+    },
+    "/api/v1/tenant/settings": {
+      "get": {
+        "operationId": "TenantAdminController_getSettings",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, expired, or revoked bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, scope, or MFA assurance."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Read tenant settings and platform-controlled quota summary",
+        "tags": ["Tenant Administration"]
+      },
+      "patch": {
+        "operationId": "TenantAdminController_updateSettings",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, expired, or revoked bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, scope, or MFA assurance."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update tenant-controlled settings (requires fresh AAL2 step-up MFA)",
+        "tags": ["Tenant Administration"]
+      }
+    },
+    "/api/v1/tenant/onboarding": {
+      "get": {
+        "operationId": "TenantAdminController_getOnboarding",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, expired, or revoked bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, scope, or MFA assurance."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get database-derived tenant onboarding checklist milestones",
+        "tags": ["Tenant Administration"]
+      }
+    },
+    "/api/v1/dashboard/overview": {
+      "get": {
+        "operationId": "TenantAdminController_getDashboardOverview",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, expired, or revoked bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, scope, or MFA assurance."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get scope-filtered live Master Tenant Dashboard summary (zero synthetic fallback)",
+        "tags": ["Tenant Administration"]
+      }
+    },
+    "/api/v1/audit/events": {
+      "get": {
+        "operationId": "TenantAdminController_listAuditEvents",
+        "parameters": [
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "outcome",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": ["success", "denied", "failure"],
+              "type": "string"
+            }
+          },
+          {
+            "name": "eventType",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, expired, or revoked bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, scope, or MFA assurance."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Query immutable tenant administrative audit events within scope",
+        "tags": ["Tenant Administration"]
+      }
+    },
+    "/api/v1/companies": {
+      "get": {
+        "operationId": "OrganisationController_listCompanies",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, scope, or MFA assurance."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List authorised companies within the active tenant",
+        "tags": ["Tenant Organisation"]
+      },
+      "post": {
+        "operationId": "OrganisationController_createCompany",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, scope, or MFA assurance."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a new company or subsidiary (requires fresh AAL2 step-up)",
+        "tags": ["Tenant Organisation"]
+      }
+    },
+    "/api/v1/companies/{companyId}": {
+      "get": {
+        "operationId": "OrganisationController_getCompany",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, scope, or MFA assurance."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get details for an authorised company",
+        "tags": ["Tenant Organisation"]
+      },
+      "patch": {
+        "operationId": "OrganisationController_updateCompany",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, scope, or MFA assurance."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update company metadata or parent company (cycle-checked)",
+        "tags": ["Tenant Organisation"]
+      }
+    },
+    "/api/v1/companies/{companyId}/suspend": {
+      "post": {
+        "operationId": "OrganisationController_suspendCompany",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, scope, or MFA assurance."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Suspend a company (requires fresh AAL2 step-up)",
+        "tags": ["Tenant Organisation"]
+      }
+    },
+    "/api/v1/companies/{companyId}/reactivate": {
+      "post": {
+        "operationId": "OrganisationController_reactivateCompany",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, scope, or MFA assurance."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Reactivate a suspended company",
+        "tags": ["Tenant Organisation"]
+      }
+    },
+    "/api/v1/companies/{companyId}/archive": {
+      "post": {
+        "operationId": "OrganisationController_archiveCompany",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, scope, or MFA assurance."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Archive a company without deleting historical records",
+        "tags": ["Tenant Organisation"]
+      }
+    },
+    "/api/v1/departments": {
+      "get": {
+        "operationId": "OrganisationController_listDepartments",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, scope, or MFA assurance."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List authorised company-scoped departments",
+        "tags": ["Tenant Organisation"]
+      },
+      "post": {
+        "operationId": "OrganisationController_createDepartment",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, scope, or MFA assurance."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a department inside an authorised company",
+        "tags": ["Tenant Organisation"]
+      }
+    },
+    "/api/v1/departments/{departmentId}": {
+      "get": {
+        "operationId": "OrganisationController_getDepartment",
+        "parameters": [
+          {
+            "name": "departmentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, scope, or MFA assurance."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get details for an authorised department",
+        "tags": ["Tenant Organisation"]
+      },
+      "patch": {
+        "operationId": "OrganisationController_updateDepartment",
+        "parameters": [
+          {
+            "name": "departmentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, scope, or MFA assurance."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update department metadata or parent department (cycle-checked)",
+        "tags": ["Tenant Organisation"]
+      }
+    },
+    "/api/v1/departments/{departmentId}/suspend": {
+      "post": {
+        "operationId": "OrganisationController_suspendDepartment",
+        "parameters": [
+          {
+            "name": "departmentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, scope, or MFA assurance."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Suspend a department",
+        "tags": ["Tenant Organisation"]
+      }
+    },
+    "/api/v1/departments/{departmentId}/reactivate": {
+      "post": {
+        "operationId": "OrganisationController_reactivateDepartment",
+        "parameters": [
+          {
+            "name": "departmentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, scope, or MFA assurance."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Reactivate a suspended department",
+        "tags": ["Tenant Organisation"]
+      }
+    },
+    "/api/v1/departments/{departmentId}/archive": {
+      "post": {
+        "operationId": "OrganisationController_archiveDepartment",
+        "parameters": [
+          {
+            "name": "departmentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, scope, or MFA assurance."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Archive a department without deleting historical records",
+        "tags": ["Tenant Organisation"]
+      }
+    },
+    "/api/v1/branches": {
+      "get": {
+        "operationId": "OrganisationController_listBranches",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, scope, or MFA assurance."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List authorised company-scoped branches",
+        "tags": ["Tenant Organisation"]
+      },
+      "post": {
+        "operationId": "OrganisationController_createBranch",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, scope, or MFA assurance."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create an operational branch inside an authorised company",
+        "tags": ["Tenant Organisation"]
+      }
+    },
+    "/api/v1/branches/{branchId}": {
+      "patch": {
+        "operationId": "OrganisationController_updateBranch",
+        "parameters": [
+          {
+            "name": "branchId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, scope, or MFA assurance."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update operational branch metadata",
+        "tags": ["Tenant Organisation"]
+      }
+    },
+    "/api/v1/branches/{branchId}/suspend": {
+      "post": {
+        "operationId": "OrganisationController_suspendBranch",
+        "parameters": [
+          {
+            "name": "branchId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, scope, or MFA assurance."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Suspend a branch",
+        "tags": ["Tenant Organisation"]
+      }
+    },
+    "/api/v1/branches/{branchId}/reactivate": {
+      "post": {
+        "operationId": "OrganisationController_reactivateBranch",
+        "parameters": [
+          {
+            "name": "branchId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, scope, or MFA assurance."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Reactivate a suspended branch",
+        "tags": ["Tenant Organisation"]
+      }
+    },
+    "/api/v1/branches/{branchId}/archive": {
+      "post": {
+        "operationId": "OrganisationController_archiveBranch",
+        "parameters": [
+          {
+            "name": "branchId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, scope, or MFA assurance."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Archive a branch without deleting historical records",
+        "tags": ["Tenant Organisation"]
+      }
+    },
+    "/api/v1/memberships": {
+      "get": {
+        "operationId": "MembershipsController_listMemberships",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, scope, or MFA assurance."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List authorised tenant memberships with organisational assignments",
+        "tags": ["Tenant Memberships"]
+      }
+    },
+    "/api/v1/memberships/{membershipId}": {
+      "get": {
+        "operationId": "MembershipsController_getMembership",
+        "parameters": [
+          {
+            "name": "membershipId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, scope, or MFA assurance."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get detailed membership profile, org assignments, and roles",
+        "tags": ["Tenant Memberships"]
+      },
+      "patch": {
+        "operationId": "MembershipsController_updateMembership",
+        "parameters": [
+          {
+            "name": "membershipId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, scope, or MFA assurance."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update membership type, employee reference, job title, or expiry",
+        "tags": ["Tenant Memberships"]
+      }
+    },
+    "/api/v1/memberships/{membershipId}/suspend": {
+      "post": {
+        "operationId": "MembershipsController_suspendMembership",
+        "parameters": [
+          {
+            "name": "membershipId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, scope, or MFA assurance."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Suspend a tenant membership (protects last Tenant Administrator)",
+        "tags": ["Tenant Memberships"]
+      }
+    },
+    "/api/v1/memberships/{membershipId}/reactivate": {
+      "post": {
+        "operationId": "MembershipsController_reactivateMembership",
+        "parameters": [
+          {
+            "name": "membershipId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, scope, or MFA assurance."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Reactivate a suspended tenant membership",
+        "tags": ["Tenant Memberships"]
+      }
+    },
+    "/api/v1/memberships/{membershipId}/revoke": {
+      "post": {
+        "operationId": "MembershipsController_revokeMembership",
+        "parameters": [
+          {
+            "name": "membershipId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, scope, or MFA assurance."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Revoke a tenant membership (protects last Tenant Administrator)",
+        "tags": ["Tenant Memberships"]
+      }
+    },
+    "/api/v1/memberships/{membershipId}/companies": {
+      "post": {
+        "operationId": "MembershipsController_assignCompany",
+        "parameters": [
+          {
+            "name": "membershipId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, scope, or MFA assurance."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Assign a member to an active company inside the tenant",
+        "tags": ["Tenant Memberships"]
+      }
+    },
+    "/api/v1/memberships/{membershipId}/companies/{companyMembershipId}": {
+      "delete": {
+        "operationId": "MembershipsController_revokeCompany",
+        "parameters": [
+          {
+            "name": "membershipId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "companyMembershipId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, scope, or MFA assurance."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Revoke a member company assignment",
+        "tags": ["Tenant Memberships"]
+      }
+    },
+    "/api/v1/memberships/{membershipId}/departments": {
+      "post": {
+        "operationId": "MembershipsController_assignDepartment",
+        "parameters": [
+          {
+            "name": "membershipId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, scope, or MFA assurance."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Assign a member to an active department inside a company",
+        "tags": ["Tenant Memberships"]
+      }
+    },
+    "/api/v1/memberships/{membershipId}/departments/{departmentMembershipId}": {
+      "delete": {
+        "operationId": "MembershipsController_revokeDepartment",
+        "parameters": [
+          {
+            "name": "membershipId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "departmentMembershipId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, scope, or MFA assurance."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Revoke a member department assignment",
+        "tags": ["Tenant Memberships"]
+      }
+    },
+    "/api/v1/permissions": {
+      "get": {
+        "operationId": "RolesController_listPermissions",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, scope, delegation, or MFA."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List authoritative system permission catalogue with caller delegation eligibility",
+        "tags": ["Tenant RBAC & Roles"]
+      }
+    },
+    "/api/v1/roles": {
+      "get": {
+        "operationId": "RolesController_listRoles",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, scope, delegation, or MFA."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List system and custom roles within the active tenant",
+        "tags": ["Tenant RBAC & Roles"]
+      },
+      "post": {
+        "operationId": "RolesController_createRole",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, scope, delegation, or MFA."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a custom business role within delegation ceiling",
+        "tags": ["Tenant RBAC & Roles"]
+      }
+    },
+    "/api/v1/roles/{roleId}": {
+      "get": {
+        "operationId": "RolesController_getRole",
+        "parameters": [
+          {
+            "name": "roleId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, scope, delegation, or MFA."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get role definition and granted permission codes",
+        "tags": ["Tenant RBAC & Roles"]
+      },
+      "patch": {
+        "operationId": "RolesController_updateRole",
+        "parameters": [
+          {
+            "name": "roleId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, scope, delegation, or MFA."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update a custom role and recalculate effective permissions",
+        "tags": ["Tenant RBAC & Roles"]
+      }
+    },
+    "/api/v1/roles/{roleId}/duplicate": {
+      "post": {
+        "operationId": "RolesController_duplicateRole",
+        "parameters": [
+          {
+            "name": "roleId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, scope, delegation, or MFA."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Duplicate an authorised role into a new custom role",
+        "tags": ["Tenant RBAC & Roles"]
+      }
+    },
+    "/api/v1/roles/{roleId}/archive": {
+      "post": {
+        "operationId": "RolesController_archiveRole",
+        "parameters": [
+          {
+            "name": "roleId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, scope, delegation, or MFA."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Archive a custom role (protects system roles and last admin)",
+        "tags": ["Tenant RBAC & Roles"]
+      }
+    },
+    "/api/v1/memberships/{membershipId}/role-assignments": {
+      "get": {
+        "operationId": "RolesController_listRoleAssignments",
+        "parameters": [
+          {
+            "name": "membershipId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, scope, delegation, or MFA."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List active and historical scoped role assignments for a member",
+        "tags": ["Tenant RBAC & Roles"]
+      },
+      "post": {
+        "operationId": "RolesController_assignRole",
+        "parameters": [
+          {
+            "name": "membershipId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, scope, delegation, or MFA."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Assign a scoped role to a member (enforces delegation ceiling and anti-escalation)",
+        "tags": ["Tenant RBAC & Roles"]
+      }
+    },
+    "/api/v1/memberships/{membershipId}/role-assignments/{assignmentId}": {
+      "delete": {
+        "operationId": "RolesController_revokeRoleAssignment",
+        "parameters": [
+          {
+            "name": "membershipId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "assignmentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "reason",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, scope, delegation, or MFA."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Revoke a scoped role assignment (preserves history and protects last admin)",
+        "tags": ["Tenant RBAC & Roles"]
+      }
+    },
+    "/api/v1/invitations": {
+      "get": {
+        "operationId": "TenantInvitationsController_listInvitations",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, scope, delegation, or MFA."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List tenant employee invitations and Resend delivery statuses",
+        "tags": ["Tenant Invitations"]
+      },
+      "post": {
+        "operationId": "TenantInvitationsController_createInvitation",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, scope, delegation, or MFA."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create and dispatch a branded employee invitation (requires fresh AAL2 step-up for privileged roles)",
+        "tags": ["Tenant Invitations"]
+      }
+    },
+    "/api/v1/invitations/{invitationId}/resend": {
+      "post": {
+        "operationId": "TenantInvitationsController_resendInvitation",
+        "parameters": [
+          {
+            "name": "invitationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, scope, delegation, or MFA."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Rotate token hash and resend a pending tenant invitation",
+        "tags": ["Tenant Invitations"]
+      }
+    },
+    "/api/v1/invitations/{invitationId}/revoke": {
+      "post": {
+        "operationId": "TenantInvitationsController_revokeInvitation",
+        "parameters": [
+          {
+            "name": "invitationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, scope, delegation, or MFA."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Revoke a pending tenant invitation immediately",
+        "tags": ["Tenant Invitations"]
+      }
     }
   },
   "info": {

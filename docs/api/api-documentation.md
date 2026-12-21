@@ -78,3 +78,38 @@ All endpoints require:
 | `GET`   | `/api/v1/platform/audit-events`                            | `platform:audit_read`          | No      | Filterable immutable administrative & security audit trail (tenant document events remain isolated).                         |
 | `GET`   | `/api/v1/platform/settings`                                | `platform:settings_read`       | No      | Read global quota/expiry/session defaults and non-secret email sender posture.                                               |
 | `PATCH` | `/api/v1/platform/settings`                                | `platform:settings_update`     | **Yes** | Update global tenant defaults and privileged session policy parameters.                                                      |
+
+---
+
+## 4. Tenant Administration & Organisation Endpoints (`/api/v1/*`)
+
+All tenant endpoints require:
+
+1. Valid Supabase Auth JWT + active `user_profile` + active `tenant_membership` for `X-Tenant-Id`.
+2. Mandatory `aal2` TOTP MFA and persistent privileged session checks (`30`m idle / `12`h max) for accounts holding any privileged tenant administration permission.
+3. Explicit intra-tenant permission & scope verification (`tenant`, `company`, or `department`).
+4. Endpoints marked **Step-Up** require fresh TOTP verification within `STEP_UP_MAX_AGE_MINUTES` (`403 STEP_UP_MFA_REQUIRED`).
+
+| Method                    | Path                                                               | Purpose                                                      | Step-Up             |
+| ------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------ | ------------------- |
+| `GET`                     | `/api/v1/tenant/overview`                                          | Live tenant admin KPIs, quota, onboarding & activity         | No                  |
+| `GET` / `PATCH`           | `/api/v1/tenant/settings`                                          | Read or update tenant settings (`settings_reviewed_at`)      | **Yes** (`PATCH`)   |
+| `GET`                     | `/api/v1/tenant/onboarding`                                        | 9-milestone live onboarding checklist                        | No                  |
+| `GET`                     | `/api/v1/dashboard/overview`                                       | Live tenant dashboard metrics (zero demo fallback)           | No                  |
+| `GET`                     | `/api/v1/audit/events`                                             | Scope-filtered immutable tenant audit log                    | No                  |
+| `GET` / `POST` / `PATCH`  | `/api/v1/companies`, `/api/v1/companies/:id`                       | Company CRUD & parent hierarchy validation                   | No                  |
+| `POST`                    | `/api/v1/companies/:id/{suspend\|reactivate\|archive}`             | Company lifecycle transitions                                | **Yes**             |
+| `GET` / `POST` / `PATCH`  | `/api/v1/departments`, `/api/v1/departments/:id`                   | Hierarchical department CRUD                                 | No                  |
+| `POST`                    | `/api/v1/departments/:id/{suspend\|reactivate\|archive}`           | Department lifecycle transitions                             | **Yes**             |
+| `GET` / `POST` / `PATCH`  | `/api/v1/branches`, `/api/v1/branches/:id`                         | Branch CRUD                                                  | No                  |
+| `POST`                    | `/api/v1/branches/:id/{suspend\|reactivate\|archive}`              | Branch lifecycle transitions                                 | **Yes**             |
+| `GET` / `PATCH`           | `/api/v1/memberships`, `/api/v1/memberships/:id`                   | Member directory, detail & metadata update                   | No                  |
+| `POST`                    | `/api/v1/memberships/:id/{suspend\|reactivate\|revoke}`            | Member lifecycle (protected by last-admin guard)             | **Yes**             |
+| `POST` / `DELETE`         | `/api/v1/memberships/:id/companies` (`/:companyMembershipId`)      | Company placement assignments                                | No                  |
+| `POST` / `DELETE`         | `/api/v1/memberships/:id/departments` (`/:departmentMembershipId`) | Department placement assignments                             | No                  |
+| `GET`                     | `/api/v1/permissions`                                              | Dynamic 37-permission catalogue annotated with `canDelegate` | No                  |
+| `GET` / `POST` / `PATCH`  | `/api/v1/roles`, `/api/v1/roles/:id`                               | Roles listing, creation & permission matrix update           | **Yes** (mutations) |
+| `POST`                    | `/api/v1/roles/:id/duplicate`, `/api/v1/roles/:id/archive`         | Duplicate system/custom role or archive custom role          | **Yes**             |
+| `GET` / `POST` / `DELETE` | `/api/v1/memberships/:id/role-assignments` (`/:assignmentId`)      | Scoped role assignments & revocation                         | **Yes** (mutations) |
+| `GET` / `POST`            | `/api/v1/invitations`                                              | List or create employee invitations via Resend               | **Yes** (`POST`)    |
+| `POST`                    | `/api/v1/invitations/:id/{resend\|revoke}`                         | Resend or revoke pending tenant invitation                   | **Yes**             |

@@ -1,0 +1,110 @@
+'use client';
+
+import { useEffect } from 'react';
+import { SaveOutlined } from '@ant-design/icons';
+import { Alert, App, Button, Form, Skeleton } from 'antd';
+import type { UpdateTenantSettingsInput } from '@v1-docstor/contracts';
+import { StepUpMfaModal } from '@/components/platform/step-up-modal';
+import { PageHeader } from '@/components/shared/page-header';
+import { ErrorState } from '@/components/shared/state-feedback';
+import { PlatformControlledCard } from '@/components/tenant/settings/platform-controlled-card';
+import { TenantControlledFormCard } from '@/components/tenant/settings/tenant-controlled-form-card';
+import { useTenantSettings } from '@/hooks/tenant/use-tenant-settings';
+
+export function TenantSettingsView() {
+  const { message } = App.useApp();
+  const vm = useTenantSettings();
+  const [form] = Form.useForm<UpdateTenantSettingsInput>();
+
+  useEffect(() => {
+    const s = vm.query.data;
+    if (!s) return;
+    form.setFieldsValue({
+      displayName: s.displayName,
+      legalName: s.legalName,
+      timezone: s.timezone,
+      locale: s.locale,
+      mfaRequired: s.mfaRequired,
+      sessionTimeoutMinutes: s.sessionTimeoutMinutes,
+      defaultReviewCycleDays: s.defaultReviewCycleDays,
+      invitationExpiryHours: s.invitationExpiryHours,
+      allowCompanyBrandingOverride: s.allowCompanyBrandingOverride,
+      allowCompanyReviewOverride: s.allowCompanyReviewOverride,
+    });
+  }, [vm.query.data, form]);
+
+  if (vm.query.isLoading) {
+    return (
+      <div>
+        <PageHeader
+          title="Tenant Settings"
+          description="Review platform-controlled boundaries and manage your tenant-level configuration."
+        />
+        <Skeleton active paragraph={{ rows: 10 }} />
+      </div>
+    );
+  }
+
+  if (vm.query.isError || !vm.query.data) {
+    return (
+      <div>
+        <PageHeader
+          title="Tenant Settings"
+          description="Review platform-controlled boundaries and manage your tenant-level configuration."
+        />
+        <ErrorState
+          title="Unable to load tenant settings"
+          description={
+            vm.query.error instanceof Error ? vm.query.error.message : 'Unexpected error.'
+          }
+          onRetry={() => void vm.query.refetch()}
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-5">
+      <PageHeader
+        title="Tenant Settings"
+        description="Configure tenant identity, onboarding defaults, and session governance."
+        actions={
+          vm.canEdit ? (
+            <Button
+              type="primary"
+              icon={<SaveOutlined />}
+              loading={vm.mutation.isPending}
+              onClick={() => void form.submit()}
+            >
+              {vm.query.data.settingsReviewedAt ? 'Save settings' : 'Save & mark reviewed'}
+            </Button>
+          ) : null
+        }
+      />
+
+      <PlatformControlledCard settings={vm.query.data} />
+
+      <Alert
+        type="warning"
+        showIcon
+        title="System-enforced security policy"
+        description="Accounts holding privileged tenant administration permissions must always authenticate with TOTP MFA (AAL2) and complete fresh step-up verification for sensitive operations, even when tenant-wide MFA is toggled off for standard members."
+      />
+
+      <TenantControlledFormCard
+        form={form}
+        canEdit={vm.canEdit}
+        onSubmit={(vals) => vm.mutation.mutate(vals)}
+      />
+
+      <StepUpMfaModal
+        open={vm.stepUpOpen}
+        onCancel={() => vm.setStepUpOpen(false)}
+        onVerified={() => {
+          vm.setStepUpOpen(false);
+          message.success('Identity verified. Please retry saving settings.');
+        }}
+      />
+    </div>
+  );
+}

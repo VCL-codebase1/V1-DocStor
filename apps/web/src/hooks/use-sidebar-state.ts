@@ -127,6 +127,13 @@ export function useSidebarState() {
       }));
 
     const companyMap = new Map<string, CompanyOption>();
+    for (const company of activeWorkspace?.authorisedCompanies ?? []) {
+      companyMap.set(company.id, {
+        id: company.id,
+        name: company.displayName,
+        code: company.companyCode,
+      });
+    }
     for (const role of activeWorkspace?.roles ?? []) {
       if (role.companyId && role.companyName && !companyMap.has(role.companyId)) {
         companyMap.set(role.companyId, {

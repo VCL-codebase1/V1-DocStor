@@ -1,11 +1,5 @@
-import { ModulePlaceholder } from '@/components/shared/module-placeholder';
+import { CompaniesView } from '@/components/tenant/organisation/companies/companies-view';
 
 export default function OrganisationPage() {
-  return (
-    <ModulePlaceholder
-      title="Organisation"
-      description="Multi-tenant company, subsidiary and department directory management."
-      plannedPhase="Company and department directory management will be enabled shortly."
-    />
-  );
+  return <CompaniesView />;
 }

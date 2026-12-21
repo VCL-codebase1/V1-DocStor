@@ -11,6 +11,7 @@ import { DatabaseModule } from './modules/database/database.module.js';
 import { EmailModule } from './modules/email/email.module.js';
 import { HealthModule } from './modules/health/health.module.js';
 import { PlatformModule } from './modules/platform/platform.module.js';
+import { TenantAdminModule } from './modules/tenant-admin/tenant-admin.module.js';
 
 @Module({
   imports: [
@@ -52,6 +53,7 @@ import { PlatformModule } from './modules/platform/platform.module.js';
     EmailModule,
     HealthModule,
     PlatformModule,
+    TenantAdminModule,
   ],
   providers: [
     {

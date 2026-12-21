@@ -439,7 +439,7 @@ export class AuthController {
       principal.identity.platformAssignment?.status === 'active' &&
       principal.identity.platformAssignment.platformRole === 'platform_super_admin';
 
-    if (isActivePlatformSuperAdmin) {
+    if (principal.identity.accountStatus === 'active' && principal.identity.userProfileId) {
       const authSessionId = principal.claims.sessionId ?? principal.claims.sub;
       const sessionKey = `${principal.identity.userProfileId}:${authSessionId}`;
       await this.privilegedSessions

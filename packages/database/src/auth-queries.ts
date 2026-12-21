@@ -107,6 +107,7 @@ export async function evaluateTenantPermissions(
     userProfileId: string;
     companyId?: string | null;
     departmentId?: string | null;
+    strictTenantScope?: boolean;
   },
 ): Promise<string[]> {
   const rows = await db
@@ -151,6 +152,8 @@ export async function evaluateTenantPermissions(
   for (const row of rows) {
     if (row.scopeType === 'tenant') {
       granted.add(row.permissionCode);
+    } else if (params.strictTenantScope) {
+      continue;
     } else if (row.scopeType === 'company') {
       if ((!params.companyId && !params.departmentId) || row.companyId === params.companyId) {
         granted.add(row.permissionCode);
@@ -168,6 +171,118 @@ export async function evaluateTenantPermissions(
   }
 
   return Array.from(granted).sort();
+}
+
+export interface ScopedPermissionMap {
+  tenantPermissions: string[];
+  companyPermissions: Record<string, string[]>;
+  departmentPermissions: Record<string, string[]>;
+  allPermissions: string[];
+}
+
+export async function evaluateScopedPermissions(
+  db: DatabaseClient,
+  params: { tenantId: string; userProfileId: string },
+): Promise<ScopedPermissionMap> {
+  const rows = await db
+    .select({
+      permissionCode: rolePermissions.permissionCode,
+      scopeType: roleAssignments.scopeType,
+      companyId: roleAssignments.companyId,
+      departmentId: roleAssignments.departmentId,
+    })
+    .from(roleAssignments)
+    .innerJoin(
+      roles,
+      and(eq(roles.tenantId, roleAssignments.tenantId), eq(roles.id, roleAssignments.roleId)),
+    )
+    .innerJoin(
+      rolePermissions,
+      and(eq(rolePermissions.tenantId, roles.tenantId), eq(rolePermissions.roleId, roles.id)),
+    )
+    .innerJoin(
+      permissions,
+      and(eq(permissions.code, rolePermissions.permissionCode), eq(permissions.status, 'active')),
+    )
+    .where(
+      and(
+        eq(roleAssignments.tenantId, params.tenantId),
+        eq(roleAssignments.status, 'active'),
+        eq(roles.status, 'active'),
+        or(isNull(roleAssignments.expiresAt), gt(roleAssignments.expiresAt, new Date())),
+        sql`EXISTS (
+          SELECT 1
+          FROM app.tenant_memberships tm
+          WHERE tm.id = ${roleAssignments.tenantMembershipId}
+            AND tm.tenant_id = ${params.tenantId}
+            AND tm.user_profile_id = ${params.userProfileId}
+            AND tm.status = 'active'
+            AND (tm.expires_at IS NULL OR tm.expires_at > now())
+        )`,
+      ),
+    );
+
+  const tenantSet = new Set<string>();
+  const companyMap = new Map<string, Set<string>>();
+  const departmentMap = new Map<string, Set<string>>();
+  const allSet = new Set<string>();
+
+  for (const row of rows) {
+    allSet.add(row.permissionCode);
+    if (row.scopeType === 'tenant') {
+      tenantSet.add(row.permissionCode);
+    } else if (row.scopeType === 'company' && row.companyId) {
+      let bucket = companyMap.get(row.companyId);
+      if (!bucket) {
+        bucket = new Set<string>();
+        companyMap.set(row.companyId, bucket);
+      }
+      bucket.add(row.permissionCode);
+    } else if (row.scopeType === 'department' && row.departmentId) {
+      let bucket = departmentMap.get(row.departmentId);
+      if (!bucket) {
+        bucket = new Set<string>();
+        departmentMap.set(row.departmentId, bucket);
+      }
+      bucket.add(row.permissionCode);
+    }
+  }
+
+  const companyPermissions: Record<string, string[]> = {};
+  for (const [id, set] of companyMap.entries()) {
+    companyPermissions[id] = Array.from(set).sort();
+  }
+
+  const departmentPermissions: Record<string, string[]> = {};
+  for (const [id, set] of departmentMap.entries()) {
+    departmentPermissions[id] = Array.from(set).sort();
+  }
+
+  return {
+    tenantPermissions: Array.from(tenantSet).sort(),
+    companyPermissions,
+    departmentPermissions,
+    allPermissions: Array.from(allSet).sort(),
+  };
+}
+
+export async function assertTenantHasRemainingAdmin(
+  db: DatabaseClient,
+  params: {
+    tenantId: string;
+    excludedMembershipId?: string | null;
+    excludedAssignmentId?: string | null;
+    excludedRoleId?: string | null;
+  },
+): Promise<void> {
+  await db.execute(sql`
+    SELECT app.assert_tenant_has_remaining_admin(
+      ${params.tenantId}::uuid,
+      ${params.excludedMembershipId ?? null}::uuid,
+      ${params.excludedAssignmentId ?? null}::uuid,
+      ${params.excludedRoleId ?? null}::uuid
+    )
+  `);
 }
 
 export async function getTenantMfaRequired(db: DatabaseClient, tenantId: string): Promise<boolean> {

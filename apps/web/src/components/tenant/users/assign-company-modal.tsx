@@ -1,0 +1,50 @@
+'use client';
+
+import { Form, Input, Modal, Select } from 'antd';
+import type { CompanySummaryItem } from '@v1-docstor/contracts';
+
+interface AssignCompanyModalProps {
+  open: boolean;
+  companies: CompanySummaryItem[];
+  loading: boolean;
+  onCancel: () => void;
+  onSubmit: (v: { companyId: string; jobTitle?: string }) => void;
+}
+
+export function AssignCompanyModal({
+  open,
+  companies,
+  loading,
+  onCancel,
+  onSubmit,
+}: AssignCompanyModalProps) {
+  const [form] = Form.useForm<{ companyId: string; jobTitle?: string }>();
+  return (
+    <Modal
+      open={open}
+      onCancel={onCancel}
+      title="Assign company membership"
+      maskClosable={false}
+      keyboard={false}
+      destroyOnHidden
+      confirmLoading={loading}
+      onOk={() => void form.submit()}
+    >
+      <Form
+        form={form}
+        layout="vertical"
+        onFinish={(v) => {
+          onSubmit(v);
+          form.resetFields();
+        }}
+      >
+        <Form.Item label="Company" name="companyId" rules={[{ required: true }]}>
+          <Select options={companies.map((c) => ({ value: c.id, label: c.displayName }))} />
+        </Form.Item>
+        <Form.Item label="Job title (optional)" name="jobTitle">
+          <Input />
+        </Form.Item>
+      </Form>
+    </Modal>
+  );
+}

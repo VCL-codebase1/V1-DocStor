@@ -17,6 +17,7 @@ import {
   acceptPendingInvitation as dbAcceptPendingInvitation,
   activateUserProfile as dbActivateUserProfile,
   dbAcceptPlatformInvitation,
+  dbListAuthorisedCompaniesLite,
   evaluateTenantPermissions as dbEvaluateTenantPermissions,
   getPlatformBootstrapStatus as dbGetPlatformBootstrapStatus,
   getTenantMfaRequired as dbGetTenantMfaRequired,
@@ -139,7 +140,7 @@ export class IdentityResolutionService {
 
     const summaries: WorkspaceSummary[] = [];
     for (const ws of rawWorkspaces) {
-      const { assignments, mfaRequired, storageSummary } =
+      const { assignments, mfaRequired, storageSummary, authorisedCompanies } =
         await this.databaseService.withTenantContext(
           ws.tenant_id,
           async (db) => {
@@ -153,6 +154,24 @@ export class IdentityResolutionService {
               userProfileId,
             });
             const storage = await dbGetTenantStorageSummary(db, ws.tenant_id);
+            const strictTenantPerms = await dbEvaluateTenantPermissions(db, {
+              tenantId: ws.tenant_id,
+              userProfileId,
+              strictTenantScope: true,
+            });
+            const canReadAllCompanies = strictTenantPerms.some((p) =>
+              ['organisation:read', 'organisation:manage', 'tenant:configure'].includes(p),
+            );
+            const allowedCompanyIds = canReadAllCompanies
+              ? null
+              : Array.from(
+                  new Set(rows.map((r) => r.companyId).filter((id): id is string => Boolean(id))),
+                );
+            const companiesLite = await dbListAuthorisedCompaniesLite(
+              db,
+              ws.tenant_id,
+              allowedCompanyIds,
+            );
             return {
               assignments: rows.map<RoleAssignmentSummary>((row) => ({
                 assignmentId: row.assignmentId,
@@ -167,6 +186,7 @@ export class IdentityResolutionService {
               mfaRequired:
                 tenantMfaRequired || hasPrivilegedTenantAdminPermission(tenantPermissions),
               storageSummary: storage,
+              authorisedCompanies: companiesLite,
             };
           },
           userProfileId,
@@ -183,6 +203,7 @@ export class IdentityResolutionService {
         platformRole: null,
         mfaRequired,
         storageSummary,
+        authorisedCompanies,
       });
     }
 
