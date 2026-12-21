@@ -192,7 +192,9 @@ export async function dbPlatformCreateTenant(
       ${params.correlationId ?? null}::text
     ) AS id
   `);
-  return (result.rows[0] as { id: string }).id;
+  const createdTenantId = (result.rows[0] as { id: string }).id;
+  await db.execute(sql`SELECT app.seed_tenant_document_defaults(${createdTenantId}::uuid)`);
+  return createdTenantId;
 }
 
 export async function dbPlatformUpdateTenant(

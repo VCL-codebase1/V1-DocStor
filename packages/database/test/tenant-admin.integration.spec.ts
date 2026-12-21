@@ -306,7 +306,7 @@ describe('V1-DocStor Migration 0007 Tenant Admin, Scoped RBAC & Concurrency (Liv
     const perms = await adminPool.query<{ cnt: string }>(
       `SELECT count(*)::text AS cnt FROM app.permissions`,
     );
-    expect(Number(perms.rows[0]?.cnt)).toBe(37);
+    expect(Number(perms.rows[0]?.cnt)).toBe(58);
 
     const templates = await adminPool.query<{ code: string }>(
       `SELECT code FROM app.roles WHERE tenant_id = $1::uuid AND is_system_template = true ORDER BY code`,
@@ -637,7 +637,7 @@ describe('V1-DocStor Migration 0007 Tenant Admin, Scoped RBAC & Concurrency (Liv
       expect(rolesList.length).toBe(6);
 
       const permsList = await dbListPermissionsCatalogue(db);
-      expect(permsList.length).toBe(37);
+      expect(permsList.length).toBe(58);
 
       const auditNull = await dbListTenantAuditEvents(db, {
         tenantId: tenantAId,

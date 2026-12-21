@@ -154,6 +154,9 @@ export async function seedDevelopmentDatabase(db: DatabaseClient): Promise<void>
       ])
       .onConflictDoNothing();
 
+    await tx.execute(sql`SELECT app.seed_tenant_document_defaults(${SEED_IDS.tenantA.id}::uuid)`);
+    await tx.execute(sql`SELECT app.seed_tenant_document_defaults(${SEED_IDS.tenantB.id}::uuid)`);
+
     // Seed companies (with parent/subsidiary hierarchy in Tenant A).
     await tx
       .insert(companies)

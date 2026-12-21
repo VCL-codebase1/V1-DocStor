@@ -8,11 +8,13 @@
     "dev": "nest start --watch",
     "build": "nest build",
     "start": "node dist/main.js",
+    "worker": "node dist/worker.js",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "lint": "eslint src test",
     "test": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js",
     "test:unit": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --testPathPatterns=src/",
     "test:e2e": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --testPathPatterns=test/",
+    "test:clamav": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --runInBand --testMatch=\"**/test/clamav-live.integration.spec.ts\"",
     "openapi:export": "node dist/scripts/export-openapi.js"
   },
   "dependencies": {

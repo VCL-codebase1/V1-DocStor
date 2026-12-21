@@ -22,6 +22,7 @@ import type {
   WorkspacesResponse,
 } from '@v1-docstor/contracts';
 import { webEnv } from '@/config/env';
+import { isSessionExpiryError, notifySessionExpired } from '@/lib/session-expiry';
 
 export class ApiRequestError extends Error {
   readonly status: number;
@@ -85,6 +86,12 @@ export async function apiFetch<T>(
       }
     } catch {
       // Fall back to safe generic message.
+    }
+    if (normalizedPath !== '/auth/logout-audit' && isSessionExpiryError(response.status, code)) {
+      notifySessionExpired({
+        reason: code === 'SESSION_IDLE_EXPIRED' ? 'session_idle' : 'session_expired',
+        message,
+      });
     }
     throw new ApiRequestError(message, response.status, code);
   }

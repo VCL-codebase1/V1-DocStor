@@ -7,7 +7,8 @@ import { BrandLogo } from '@/components/shared/brand-logo';
 import { useSignInForm, type SignInFormValues } from '@/hooks/use-signin-form';
 
 export function SignInFormPanel() {
-  const { submitting, errorMessage, dismissError, handleSubmit } = useSignInForm();
+  const { submitting, errorMessage, sessionTimeoutNotice, dismissError, handleSubmit } =
+    useSignInForm();
 
   return (
     <main className="flex w-full flex-col justify-between bg-white px-6 py-6 sm:px-10 lg:w-[51%]">
@@ -44,6 +45,16 @@ export function SignInFormPanel() {
             Sign in to your Docstor workspace.
           </p>
         </div>
+
+        {sessionTimeoutNotice && !errorMessage ? (
+          <Alert
+            className="mb-5"
+            type="warning"
+            showIcon
+            title="Session timed out"
+            description={sessionTimeoutNotice}
+          />
+        ) : null}
 
         {errorMessage ? (
           <Alert
