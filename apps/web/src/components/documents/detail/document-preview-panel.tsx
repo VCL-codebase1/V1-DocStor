@@ -3,7 +3,7 @@
 import { useEffect, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Alert, Button, Spin } from 'antd';
-import { DownloadOutlined } from '@ant-design/icons';
+import { DownloadOutlined, ExportOutlined } from '@ant-design/icons';
 import type { DocumentFileSummary } from '@v1-docstor/contracts';
 import { useTenantApi } from '@/hooks/tenant/use-tenant-api';
 import { fetchDocumentPreviewBlob } from '@/lib/document-api-client';
@@ -46,8 +46,12 @@ export function DocumentPreviewPanel({
 
   const blobUrl = useMemo(() => {
     if (previewQ.data?.kind !== 'binary' || !previewQ.data.blob) return null;
-    return URL.createObjectURL(previewQ.data.blob);
-  }, [previewQ.data]);
+    const typedBlob =
+      file?.fileExtension === 'pdf'
+        ? new Blob([previewQ.data.blob], { type: 'application/pdf' })
+        : previewQ.data.blob;
+    return URL.createObjectURL(typedBlob);
+  }, [previewQ.data, file?.fileExtension]);
 
   useEffect(() => {
     if (!blobUrl) return undefined;
@@ -141,12 +145,22 @@ export function DocumentPreviewPanel({
 
   if (blobUrl && file.fileExtension === 'pdf') {
     return (
-      <iframe
-        title={file.originalFilename}
-        src={blobUrl}
-        sandbox="allow-same-origin"
-        className="h-[640px] w-full rounded-lg border border-[#E8E4DD]"
-      />
+      <div className="space-y-2">
+        <div className="flex items-center justify-end gap-2">
+          <Button
+            size="small"
+            icon={<ExportOutlined />}
+            onClick={() => window.open(blobUrl, '_blank', 'noopener,noreferrer')}
+          >
+            Open in new tab
+          </Button>
+        </div>
+        <iframe
+          title={file.originalFilename}
+          src={blobUrl}
+          className="h-[640px] w-full rounded-lg border border-[#E8E4DD] bg-white"
+        />
+      </div>
     );
   }
 
