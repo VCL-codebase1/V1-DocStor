@@ -153,7 +153,7 @@ export class IdentityResolutionService {
               tenantId: ws.tenant_id,
               userProfileId,
             });
-            const storage = await dbGetTenantStorageSummary(db, ws.tenant_id);
+
             const strictTenantPerms = await dbEvaluateTenantPermissions(db, {
               tenantId: ws.tenant_id,
               userProfileId,
@@ -185,7 +185,11 @@ export class IdentityResolutionService {
               })),
               mfaRequired:
                 tenantMfaRequired || hasPrivilegedTenantAdminPermission(tenantPermissions),
-              storageSummary: storage,
+              storageSummary: strictTenantPerms.some(
+                (p) => p === 'tenant:read' || p === 'tenant:configure',
+              )
+                ? await dbGetTenantStorageSummary(db, ws.tenant_id)
+                : null,
               authorisedCompanies: companiesLite,
             };
           },

@@ -12,6 +12,10 @@ import {
   dbGetDocumentDashboardStats,
   dbGetMemberEffectiveClearanceRank,
   dbListAuthorisedDocuments,
+  dbTouchPersonalDocument,
+  dbGetTenantCounts,
+  dbListTenantAuditEvents,
+  visibleAuditDocument,
   dbListDocumentCategories,
   dbListFolders,
   dbListLibraries,
@@ -21,7 +25,6 @@ import {
   dbSeedTenantDocumentDefaults,
   loadExternalEnvFile,
   withTenantContext,
-  withTransaction,
   type DatabasePool,
 } from '../src/index.js';
 
@@ -99,6 +102,15 @@ describe('V1-DocStor Migration 0009 Document Management & Private Storage (Live 
   afterAll(async () => {
     const adminDb = drizzle(adminPool, { schema });
     try {
+      await adminDb.execute(
+        sql`DELETE FROM app.personal_documents WHERE tenant_id=${tenantAId}::uuid`,
+      );
+      await adminDb.execute(
+        sql`DELETE FROM app.workspace_setup_dismissals WHERE tenant_id=${tenantAId}::uuid`,
+      );
+      await adminDb.execute(
+        sql`DELETE FROM app.workspace_setup WHERE tenant_id=${tenantAId}::uuid`,
+      );
       await adminDb.execute(
         sql`DELETE FROM app.tenant_clearance_bootstrap WHERE tenant_id IN (${tenantAId}::uuid, ${tenantBId}::uuid)`,
       );
@@ -488,62 +500,32 @@ describe('V1-DocStor Migration 0009 Document Management & Private Storage (Live 
 
   it('claims pending jobs, recovers stale locks, and fails jobs after max_attempts exhaustion', async () => {
     const jobKey = `it-worker-job-${stamp}`;
-    const jobId = await withTenantContext(appPool, { tenantId: tenantAId, userId: userAId }, (tx) =>
-      dbEnqueueDocumentJob(tx, {
+    // Keep the synthetic job invisible to a concurrently running development worker.
+    await withTenantContext(appPool, { tenantId: tenantAId, userId: userAId }, async (tx) => {
+      const jobId = await dbEnqueueDocumentJob(tx, {
         tenantId: tenantAId,
         jobType: 'process_upload',
         idempotencyKey: jobKey,
-        payload: { uploadSessionId: uploadSessionId },
-      }),
-    );
-
-    // 1st claim -> attempts = 1
-    const claim1 = await withTransaction(appPool, (tx) =>
-      dbClaimNextDocumentProcessingJob(tx, 'it-worker-1', 60),
-    );
-    expect(claim1?.id).toBe(jobId);
-    expect(Number(claim1?.attempts)).toBe(1);
-
-    // Simulate stale lock beyond 60s and max_attempts = 2
-    await withTenantContext(appPool, { tenantId: tenantAId, userId: userAId }, async (tx) => {
-      await tx.execute(sql`
-        UPDATE app.document_processing_jobs
-        SET locked_at = now() - interval '120 seconds', max_attempts = 2
-        WHERE id = ${jobId}::uuid
-      `);
-    });
-
-    // 2nd claim reclaims stale lock -> attempts = 2
-    const claim2 = await withTransaction(appPool, (tx) =>
-      dbClaimNextDocumentProcessingJob(tx, 'it-worker-2', 60),
-    );
-    expect(claim2?.id).toBe(jobId);
-    expect(Number(claim2?.attempts)).toBe(2);
-
-    // Simulate another stale lock at attempts === max_attempts -> worker marks failed instead of claiming.
-    await withTenantContext(appPool, { tenantId: tenantAId, userId: userAId }, async (tx) => {
-      await tx.execute(sql`
-        UPDATE app.document_processing_jobs
-        SET locked_at = now() - interval '120 seconds'
-        WHERE id = ${jobId}::uuid
-      `);
-    });
-    const claim3 = await withTransaction(appPool, (tx) =>
-      dbClaimNextDocumentProcessingJob(tx, 'it-worker-3', 60),
-    );
-    expect(claim3).toBeNull();
-
-    const finalStatus = await withTenantContext(
-      appPool,
-      { tenantId: tenantAId, userId: userAId },
-      async (tx) => {
-        const r = await tx.execute(
-          sql`SELECT status FROM app.document_processing_jobs WHERE id = ${jobId}::uuid`,
+        payload: { uploadSessionId },
+      });
+      const claim1 = await dbClaimNextDocumentProcessingJob(tx, 'it-worker-1', 60);
+      expect(claim1?.id).toBe(jobId);
+      expect(Number(claim1?.attempts)).toBe(1);
+      const expire = () =>
+        tx.execute(
+          sql`UPDATE app.document_processing_jobs SET locked_at=now()-interval '120 seconds',max_attempts=2 WHERE id=${jobId}::uuid AND tenant_id=${tenantAId}::uuid`,
         );
-        return (r.rows[0] as { status: string }).status;
-      },
-    );
-    expect(finalStatus).toBe('failed');
+      await expire();
+      const claim2 = await dbClaimNextDocumentProcessingJob(tx, 'it-worker-2', 60);
+      expect(claim2?.id).toBe(jobId);
+      expect(Number(claim2?.attempts)).toBe(2);
+      await expire();
+      expect(await dbClaimNextDocumentProcessingJob(tx, 'it-worker-3', 60)).toBeNull();
+      const r = await tx.execute(
+        sql`SELECT status FROM app.document_processing_jobs WHERE id=${jobId}::uuid AND tenant_id=${tenantAId}::uuid`,
+      );
+      expect(r.rows[0]?.status).toBe('failed');
+    });
   });
 
   it('prevents confidentiality leakage via library, folder, category, search, and dashboard counts', async () => {
@@ -642,6 +624,141 @@ describe('V1-DocStor Migration 0009 Document Management & Private Storage (Live 
         allowedLibraryCompanyIds: null,
       });
       expect(allHighClearance.totalDocuments).toBe(totalWithoutConf + 1);
+      const base = { tenantId: tenantAId, ...lowClearanceVis, limit: 10, offset: 0 };
+      expect(
+        (await dbGetDocumentDashboardStats(tx, { ...base, companyId: randomUUID() }))
+          .totalDocuments,
+      ).toBe(0);
+      const restricted = { ...base, reportScope: { companies: [randomUUID()], departments: [] } };
+      expect(await dbListAuthorisedDocuments(tx, restricted)).toEqual([]);
+      expect((await dbGetDocumentDashboardStats(tx, restricted)).totalDocuments).toBe(0);
+      expect(
+        (await dbGetDocumentDashboardStats(tx, { ...base, report: true })).totalDocuments,
+      ).toBe(stats.totalDocuments);
+      if (process.env.MEASURE_WORKSPACE === 'true') {
+        const timings: Record<string, number[]> = {};
+        const measure = async (name: string, fn: () => Promise<unknown>) => {
+          const samples: number[] = [];
+          for (let i = 0; i < 3; i++) {
+            const start = performance.now();
+            await fn();
+            samples.push(Math.round(performance.now() - start));
+          }
+          timings[name] = samples;
+        };
+        await measure('search', () =>
+          dbListAuthorisedDocuments(tx, { ...base, search: 'IT-CONF-0001' }),
+        );
+        await measure('dashboard', () => dbGetDocumentDashboardStats(tx, base));
+        await measure('report', () => dbGetDocumentDashboardStats(tx, { ...base, report: true }));
+        const plan = await tx.execute(
+          sql`EXPLAIN (ANALYZE,FORMAT JSON) SELECT id FROM app.documents WHERE tenant_id=${tenantAId}::uuid AND app.document_search_vector(reference,title,description,keywords) @@ websearch_to_tsquery('simple','visible')`,
+        );
+        const nodes = JSON.stringify(plan.rows).match(/"Node Type":"[^"]+"/g);
+        process.stdout.write(
+          JSON.stringify({
+            timings,
+            documents: allHighClearance.totalDocuments,
+            visible: stats.totalDocuments,
+            nodes,
+          }) + '\n',
+        );
+      }
+
+      for (const search of ['Secret Executive SOP', 'IT-CONF-0002', "' OR 1=1 --", '%_']) {
+        expect(await dbListAuthorisedDocuments(tx, { ...base, search })).toEqual([]);
+      }
+      for (const search of ['it-conf-00', 'Internal Visible', 'IT-CONF-0001']) {
+        const hits = await dbListAuthorisedDocuments(tx, { ...base, search });
+        expect(hits.map((d) => d.id)).toEqual([internalDocId]);
+        expect(hits[0]?.total_count).toBe('1');
+      }
+      await tx.execute(
+        sql`UPDATE app.documents SET keywords=ARRAY['uniquelexeme'] WHERE id=${internalDocId}::uuid AND tenant_id=${tenantAId}::uuid`,
+      );
+      expect(
+        await dbListAuthorisedDocuments(tx, {
+          ...base,
+          search: 'uniquelexeme',
+          ownerMembershipId: memAId,
+          documentType: 'controlled',
+        }),
+      ).toHaveLength(1);
+      for (const id of [internalDocId, confDocId]) {
+        await dbTouchPersonalDocument(tx, tenantAId, memAId, id, true);
+        await dbTouchPersonalDocument(tx, tenantAId, memAId, id, true);
+        await dbTouchPersonalDocument(tx, tenantAId, memAId, id);
+      }
+      for (const personal of ['favourites', 'recent']) {
+        expect(
+          (await dbListAuthorisedDocuments(tx, { ...base, personal })).map((d) => d.id),
+        ).toEqual([internalDocId]);
+        expect(
+          await dbListAuthorisedDocuments(tx, {
+            ...base,
+            personal,
+            hasTenantRead: false,
+            canUseExplicitGrants: false,
+          }),
+        ).toEqual([]);
+        expect(
+          await dbListAuthorisedDocuments(tx, { ...base, personal, tenantClearanceRank: 5 }),
+        ).toHaveLength(2);
+      }
+      expect((await dbGetDocumentDashboardStats(tx, base)).metrics.favourites).toBe(1);
+      expect(await dbTouchPersonalDocument(tx, tenantAId, memAId, internalDocId, false)).toBe(
+        false,
+      );
+      expect(await dbListAuthorisedDocuments(tx, { ...base, personal: 'favourites' })).toEqual([]);
+      expect(
+        await dbListTenantAuditEvents(tx, {
+          tenantId: tenantAId,
+          allowedCompanyIds: null,
+          documentPredicate: visibleAuditDocument(lowClearanceVis),
+          limit: 10,
+          offset: 0,
+          resource: 'document',
+          category: 'document',
+        }),
+      ).toEqual([]);
+      expect(Number((await dbGetTenantCounts(tx, tenantAId, null)).libraries)).toBeGreaterThan(0);
     });
+  });
+
+  it('isolates setup dismissals and personal rows, including concurrent setup writes', async () => {
+    const ctx = { tenantId: tenantAId, userId: userAId };
+    await Promise.all(
+      [1, 2].map(() =>
+        withTenantContext(appPool, ctx, (tx) =>
+          tx.execute(
+            sql`INSERT INTO app.workspace_setup(tenant_id,checklist_version,snapshot) VALUES(${tenantAId}::uuid,1,'{}') ON CONFLICT DO NOTHING`,
+          ),
+        ),
+      ),
+    );
+    await withTenantContext(appPool, ctx, async (tx) => {
+      expect((await tx.execute(sql`SELECT tenant_id FROM app.workspace_setup`)).rows).toHaveLength(
+        1,
+      );
+      await tx.execute(
+        sql`INSERT INTO app.workspace_setup_dismissals(tenant_id,membership_id) VALUES(${tenantAId}::uuid,${memAId}::uuid)`,
+      );
+    });
+    for (const other of [
+      { ...ctx, userId: randomUUID() },
+      { ...ctx, tenantId: tenantBId },
+    ]) {
+      await withTenantContext(appPool, other, async (tx) => {
+        expect((await tx.execute(sql`SELECT * FROM app.personal_documents`)).rows).toEqual([]);
+        expect((await tx.execute(sql`SELECT * FROM app.workspace_setup_dismissals`)).rows).toEqual(
+          [],
+        );
+      });
+    }
+    await expect(
+      withTenantContext(appPool, ctx, (tx) =>
+        tx.execute(sql`UPDATE app.workspace_setup SET checklist_version=2`),
+      ),
+    ).rejects.toThrow();
   });
 });

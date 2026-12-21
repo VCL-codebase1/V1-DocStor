@@ -15,6 +15,8 @@ import {
   ApiForbiddenResponse,
   ApiOperation,
   ApiTags,
+  ApiQuery,
+  ApiBody,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import {
@@ -46,6 +48,31 @@ export class DocumentsController {
   ) {}
 
   @Get()
+  @ApiQuery({ name: 'page', required: false, type: Number })
+  @ApiQuery({ name: 'pageSize', required: false, type: Number })
+  @ApiQuery({ name: 'search', required: false, type: String })
+  @ApiQuery({ name: 'libraryId', required: false, type: String })
+  @ApiQuery({ name: 'folderId', required: false, type: String })
+  @ApiQuery({ name: 'companyId', required: false, type: String })
+  @ApiQuery({ name: 'departmentId', required: false, type: String })
+  @ApiQuery({ name: 'ownerMembershipId', required: false, type: String })
+  @ApiQuery({ name: 'categoryId', required: false, type: String })
+  @ApiQuery({ name: 'classificationId', required: false, type: String })
+  @ApiQuery({ name: 'lifecycleStatus', required: false, type: String })
+  @ApiQuery({ name: 'processingStatus', required: false, type: String })
+  @ApiQuery({ name: 'includeArchived', required: false, type: Boolean })
+  @ApiQuery({ name: 'personal', required: false, type: String })
+  @ApiQuery({ name: 'reference', required: false, type: String })
+  @ApiQuery({ name: 'companyName', required: false, type: String })
+  @ApiQuery({ name: 'departmentName', required: false, type: String })
+  @ApiQuery({ name: 'ownerName', required: false, type: String })
+  @ApiQuery({ name: 'documentType', required: false, type: String })
+  @ApiQuery({ name: 'createdFrom', required: false, type: String })
+  @ApiQuery({ name: 'createdTo', required: false, type: String })
+  @ApiQuery({ name: 'modifiedFrom', required: false, type: String })
+  @ApiQuery({ name: 'modifiedTo', required: false, type: String })
+  @ApiQuery({ name: 'sort', required: false, type: String })
+  @ApiQuery({ name: 'report', required: false, type: Boolean })
   @ApiOperation({
     summary: 'Search and list documents filtered strictly by authorised scope and clearance',
   })
@@ -63,6 +90,24 @@ export class DocumentsController {
     return this.service.listDocuments(principal, parsed.data);
   }
 
+  @Patch(':documentId/favourite')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['favourite'],
+      properties: { favourite: { type: 'boolean' } },
+    },
+  })
+  @ApiOperation({ summary: 'Set current membership favourite on a readable document' })
+  setFavourite(
+    @CurrentPrincipal() principal: AuthenticatedPrincipal,
+    @Param('documentId', ParseUUIDPipe) id: string,
+    @Body() body: unknown,
+  ) {
+    const parsed = z.object({ favourite: z.boolean() }).strict().safeParse(body);
+    if (!parsed.success) throw new BadRequestException('Expected a favourite flag.');
+    return this.service.setFavourite(principal, id, parsed.data.favourite);
+  }
   @Post()
   @ApiOperation({ summary: 'Register a new document and allocate an atomic reference number' })
   registerDocument(

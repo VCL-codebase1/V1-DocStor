@@ -7,6 +7,8 @@ import {
 import { Test } from '@nestjs/testing';
 import {
   createDocumentAccessGrantSchema,
+  documentListQuerySchema,
+  tenantAuditQuerySchema,
   createLibrarySchema,
   createMembershipClearanceSchema,
   initiateUploadSchema,
@@ -154,6 +156,9 @@ describe('Document Management API & Security Controls (e2e)', () => {
 
   it('rejects unauthenticated requests across all PROMPT-007 endpoints with 401', async () => {
     const routes = [
+      { m: 'patch', p: '/api/v1/tenant/onboarding/dismiss' },
+      { m: 'patch', p: '/api/v1/documents/' + PROFILE_ID + '/favourite' },
+      { m: 'get', p: '/api/v1/dashboard/overview?report=true' },
       { m: 'get', p: '/api/v1/libraries' },
       { m: 'get', p: '/api/v1/document-categories' },
       { m: 'get', p: '/api/v1/document-classifications' },
@@ -170,6 +175,20 @@ describe('Document Management API & Security Controls (e2e)', () => {
     }
   });
 
+  it('bounds workspace searches and parses explicit false without coercion', () => {
+    expect(documentListQuerySchema.parse({ includeArchived: 'false' }).includeArchived).toBe(false);
+    for (const invalid of [
+      { search: 'x'.repeat(161) },
+      { report: 'yes' },
+      { page: 100001 },
+      { personal: 'other' },
+      { sort: 'random()' },
+      { createdFrom: '2026-02-31' },
+    ]) {
+      expect(documentListQuerySchema.safeParse(invalid).success).toBe(false);
+    }
+    expect(tenantAuditQuerySchema.safeParse({ actor: 'x'.repeat(101) }).success).toBe(false);
+  });
   it('rejects mass assignment of protected fields in strict document contracts', () => {
     expect(
       updateDocumentSchema.safeParse({

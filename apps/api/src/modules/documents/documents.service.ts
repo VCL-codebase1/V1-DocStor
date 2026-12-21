@@ -24,6 +24,7 @@ import {
   dbGetLibraryById,
   dbGetMemberEffectiveClearanceRank,
   dbListAuthorisedDocuments,
+  dbTouchPersonalDocument,
   dbListDocumentFiles,
   dbListDocumentVersions,
   dbListTenantDocumentAuditEvents,
@@ -169,7 +170,10 @@ export class DocumentsService {
     return this.scope.runInTenant(principal, async (db, auth) => {
       const { membershipId, visibility } = await this.access.buildVisibilityContext(db, auth);
 
+      const reportScope = query.report ? await this.scope.reportScope(db, auth) : undefined;
       const rows = await dbListAuthorisedDocuments(db, {
+        ...query,
+        reportScope,
         tenantId: auth.tenantId,
         membershipId,
         hasTenantRead: visibility.hasTenantRead,
@@ -421,6 +425,29 @@ export class DocumentsService {
     });
   }
 
+  async setFavourite(principal: AuthenticatedPrincipal, documentId: string, favourite: boolean) {
+    return this.scope.runInTenant(principal, async (db, auth) => {
+      const { membershipId, visibility } = await this.access.buildVisibilityContext(db, auth);
+      const rows = await dbListAuthorisedDocuments(db, {
+        ...visibility,
+        tenantId: auth.tenantId,
+        documentId,
+        includeArchived: true,
+        limit: 1,
+        offset: 0,
+      });
+      if (!rows.length) throw new NotFoundException('Document not found.');
+      return {
+        favourite: await dbTouchPersonalDocument(
+          db,
+          auth.tenantId,
+          membershipId,
+          documentId,
+          favourite,
+        ),
+      };
+    });
+  }
   async getDocumentDetail(
     principal: AuthenticatedPrincipal,
     documentId: string,
@@ -436,6 +463,7 @@ export class DocumentsService {
         throw new NotFoundException({ code: 'NOT_FOUND', message: 'Document not found.' });
       }
       await this.access.assertDocumentAccess(db, auth, doc, 'read', membershipId);
+      doc.favourite = await dbTouchPersonalDocument(db, auth.tenantId, membershipId, documentId);
       return this.hydrateDetail(db, auth, doc, membershipId);
     });
   }
@@ -718,9 +746,9 @@ export class DocumentsService {
         targetEntityId: row.target_entity_id,
         outcome: row.outcome,
         correlationId: row.correlation_id,
-        metadata: row.metadata ?? {},
-        beforeState: row.before_state ?? null,
-        afterState: row.after_state ?? null,
+        metadata: {},
+        beforeState: null,
+        afterState: null,
         occurredAt: new Date(row.occurred_at).toISOString(),
       }));
     });

@@ -1,4 +1,5 @@
 import { type INestApplication, ValidationPipe } from '@nestjs/common';
+import type { Request, Response, NextFunction } from 'express';
 import { ConfigService } from '@nestjs/config';
 import { DocumentBuilder, type OpenAPIObject, SwaggerModule } from '@nestjs/swagger';
 import { GlobalHttpExceptionFilter } from './common/filters/http-exception.filter.js';
@@ -39,6 +40,10 @@ export function createSwaggerDocument(app: INestApplication, appVersion: string)
 }
 
 export function configureApp(app: INestApplication): Pick<ApiEnv, 'PORT' | 'NODE_ENV'> {
+  app.use((_request: Request, response: Response, next: NextFunction) => {
+    response.setHeader('Cache-Control', 'private, no-store');
+    next();
+  });
   const configService = app.get<ConfigService<ApiEnv, true>>(ConfigService);
 
   const nodeEnv = configService.get('NODE_ENV', { infer: true });

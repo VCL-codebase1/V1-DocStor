@@ -140,6 +140,9 @@ export interface TenantOnboardingMilestone {
 }
 
 export interface TenantOnboardingChecklist {
+  completedAt?: string;
+  dismissed?: boolean;
+  version?: number;
   completedCount: number;
   totalActionableCount: number;
   percentComplete: number;
@@ -156,16 +159,33 @@ export interface TenantAdminOverview {
   activeCompanies: number;
   totalDepartments: number;
   totalBranches: number;
-  activeMembers: number;
-  pendingInvitations: number;
-  configuredRoles: number;
-  allocatedQuotaBytes: string;
-  usedBytes: string;
-  onboarding: TenantOnboardingChecklist;
+  activeMembers: number | null;
+  canViewOrganisation: boolean;
+  pendingInvitations: number | null;
+  configuredRoles: number | null;
+  allocatedQuotaBytes: string | null;
+  usedBytes: string | null;
+  onboarding: TenantOnboardingChecklist | null;
   recentActivity: TenantAuditEventItem[];
 }
 
 export interface TenantDashboardOverview {
+  generatedAt: string;
+  canViewOrganisation: boolean;
+  canViewMembers: boolean;
+  canViewInvitations: boolean;
+  canViewDocuments: boolean;
+  canReadAudit: boolean;
+  metrics: {
+    drafts: number;
+    archived: number;
+    available: number;
+    owned: number;
+    favourites: number;
+    recent: number;
+    lifecycle: Record<string, number>;
+    trend: Record<string, number>;
+  };
   tenantId: string;
   tenantName: string;
   tenantStatus: string;
@@ -176,7 +196,7 @@ export interface TenantDashboardOverview {
   branchesCount: number;
   activeMembersCount: number;
   pendingInvitationsCount: number;
-  configuredRolesCount: number;
+  configuredRolesCount: number | null;
   allocatedQuotaBytes: string | null;
   usedBytes: string | null;
   reservedBytes: string | null;
@@ -655,6 +675,11 @@ export interface TenantInvitationItem {
 // =============================================================================
 
 export const tenantAuditQuerySchema = tenantPaginationSchema.extend({
+  page: z.coerce.number().int().min(1).max(100000).default(1),
+  actor: z.string().trim().max(100).optional(),
+  resource: z.string().trim().max(80).optional(),
+  category: z.string().trim().max(80).optional(),
+  companyId: z.string().uuid().optional(),
   eventType: z.string().trim().max(120).optional(),
   outcome: z.enum(['success', 'denied', 'failure']).optional(),
   fromDate: z.string().datetime().optional(),

@@ -403,7 +403,7 @@ export class PlatformService {
       targetEntityId: row.target_entity_id,
       outcome: row.outcome,
       correlationId: row.correlation_id,
-      metadata: row.metadata ?? {},
+      metadata: {},
       occurredAt: toIsoString(row.occurred_at),
     };
   }

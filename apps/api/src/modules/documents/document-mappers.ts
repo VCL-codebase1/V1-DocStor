@@ -191,6 +191,7 @@ export function mapDocumentRow(r: DbDocumentRow): DocumentSummaryItem {
       ? `v${r.latest_major_version}.${r.latest_minor_version}`
       : null;
   return {
+    favourite: r.favourite,
     id: r.id,
     reference: r.reference,
     title: r.title,

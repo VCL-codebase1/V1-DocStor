@@ -20,6 +20,7 @@ import type {
 import {
   dbGetDocumentById,
   dbRecordTenantAuditEvent,
+  dbTouchPersonalDocument,
   dbReleaseStorageReservation,
   dbReserveTenantStorage,
   sql,
@@ -457,6 +458,7 @@ export class UploadsFilesService {
         metadata: { document_id: documentId, delivery_mode: 'stream' },
       });
 
+      await dbTouchPersonalDocument(db, auth.tenantId, membershipId, documentId);
       return file;
     });
 
@@ -542,6 +544,7 @@ export class UploadsFilesService {
             : this.signedUrlTtlSeconds,
         },
       });
+      await dbTouchPersonalDocument(db, auth.tenantId, membershipId, documentId);
       return { doc, file, isHighlyRestricted };
     });
 

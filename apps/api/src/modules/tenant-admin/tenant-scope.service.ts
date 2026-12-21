@@ -232,6 +232,17 @@ export class TenantScopeService {
    * Returns list of company IDs where the actor holds at least one of `requiredAny`,
    * or `null` if the actor holds it tenant-wide.
    */
+  async reportScope(db: DatabaseClient, auth: TenantScopedAuthority) {
+    const companies = this.getAuthorisedCompanyIdsFor(auth, 'report:read');
+    if (companies === null) return undefined;
+    const departments = Object.entries(auth.scoped.departmentPermissions)
+      .filter(([, perms]) => perms.includes('report:read'))
+      .map(([id]) => id);
+    if (!companies.length && !departments.length)
+      await this.assertTenantPermission(db, auth, 'report', null, 'report:read');
+    return { companies, departments };
+  }
+
   getAuthorisedCompanyIdsFor(
     auth: TenantScopedAuthority,
     ...requiredAny: string[]

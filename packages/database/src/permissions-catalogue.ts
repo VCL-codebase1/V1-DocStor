@@ -614,10 +614,10 @@ export const SYSTEM_PERMISSIONS: readonly SystemPermissionDefinition[] = [
     code: 'report:read',
     module: 'reporting',
     actionGroup: 'read',
-    description: 'View and export controlled document register and compliance reports (upcoming).',
+    description: 'View operational reports within existing resource permissions.',
     isPrivileged: false,
     isDelegable: true,
-    moduleAvailable: false,
+    moduleAvailable: true,
     supportedScopes: ALL_SCOPES,
   },
 ] as const;

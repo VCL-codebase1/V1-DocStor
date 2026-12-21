@@ -82,7 +82,8 @@ function buildAuthorisedDocumentPredicate(
       : companyClearanceExpr;
 
   return sql`(
-    ${cls}.security_rank <= ${effectiveClearanceExpr}
+    (${d}.company_id IS NULL OR EXISTS(SELECT 1 FROM app.companies active_company WHERE active_company.tenant_id=${d}.tenant_id AND active_company.id=${d}.company_id AND active_company.status='active'))
+    AND ${cls}.security_rank <= ${effectiveClearanceExpr}
     AND (
       ${vis.hasTenantRead}::boolean
       OR (${d}.ownership_scope = 'company' AND ${d}.company_id = ANY(${companyIdsSql}))
@@ -170,6 +171,7 @@ export interface DbDocumentNumberingConfigRow {
 }
 
 export interface DbDocumentRow {
+  favourite?: boolean;
   id: string;
   tenant_id: string;
   reference: string;
@@ -717,6 +719,12 @@ export async function dbGetActiveDocumentGrant(
   };
 }
 
+type ReportScope = { companies: string[]; departments: string[] };
+function reportFilter(scope?: ReportScope) {
+  return scope
+    ? sql`(d.company_id=ANY(${sqlUuidArray(scope.companies)}) OR d.department_id=ANY(${sqlUuidArray(scope.departments)}))`
+    : sql`true`;
+}
 export async function dbListAuthorisedDocuments(
   db: DatabaseClient,
   params: {
@@ -737,12 +745,47 @@ export async function dbListAuthorisedDocuments(
     lifecycleStatus?: string;
     processingStatus?: string;
     includeArchived?: boolean;
+    documentId?: string;
+    reference?: string;
+    departmentId?: string;
+    ownerMembershipId?: string;
+    companyName?: string;
+    departmentName?: string;
+    ownerName?: string;
+    documentType?: string;
+    createdFrom?: string;
+    createdTo?: string;
+    modifiedFrom?: string;
+    modifiedTo?: string;
+    reportScope?: ReportScope;
+    personal?: string;
+    sort?: string;
     search?: string;
     limit: number;
     offset: number;
   },
 ): Promise<DbDocumentRow[]> {
-  const pattern = params.search ? `%${params.search}%` : null;
+  const term = params.search?.trim();
+  const vector = sql`app.document_search_vector(d.reference,d.title,d.description,d.keywords)`;
+  const ts = sql`websearch_to_tsquery('simple',${term ?? ''}::text)`;
+  const category = sql`to_tsvector('simple',cat.code || ' ' || cat.name)`;
+  const match = term
+    ? sql`(${vector} @@ ${ts} OR ${category} @@ ${ts}
+ OR starts_with(lower(d.reference),lower(${term}))
+ OR strpos(lower(concat_ws(' ',d.title,d.reference,d.description,cat.name,cat.code,array_to_string(d.keywords,' '))),lower(${term}))>0)`
+    : sql`true`;
+  const order =
+    params.personal === 'recent'
+      ? sql`pd.accessed_at DESC`
+      : params.sort === 'title'
+        ? sql`lower(d.title)`
+        : params.sort === 'reference'
+          ? sql`lower(d.reference)`
+          : params.sort === 'registered'
+            ? sql`d.created_at DESC`
+            : term && params.sort !== 'modified'
+              ? sql`(lower(d.reference)=lower(${term})) DESC,starts_with(lower(d.reference),lower(${term})) DESC,ts_rank(${vector},${ts}) DESC,d.updated_at DESC`
+              : sql`d.updated_at DESC`;
   const visPred = buildAuthorisedDocumentPredicate(
     {
       membershipId: params.membershipId,
@@ -764,7 +807,7 @@ export async function dbListAuthorisedDocuments(
 
   const result = await db.execute(sql`
     SELECT
-      d.id,
+      coalesce(pd.favourite,false) favourite,d.id,
       d.tenant_id,
       d.reference,
       d.is_legacy_reference,
@@ -806,7 +849,7 @@ export async function dbListAuthorisedDocuments(
       d.created_at,
       d.updated_at,
       count(*) OVER()::text AS total_count
-    FROM app.documents d
+    FROM app.documents d LEFT JOIN app.personal_documents pd ON pd.tenant_id=d.tenant_id AND pd.document_id=d.id AND pd.membership_id=${params.membershipId}::uuid
     INNER JOIN app.document_libraries dl ON dl.tenant_id = d.tenant_id AND dl.id = d.library_id
     INNER JOIN app.document_categories cat ON cat.tenant_id = d.tenant_id AND cat.id = d.category_id
     INNER JOIN app.document_classifications cls ON cls.tenant_id = d.tenant_id AND cls.id = d.classification_id
@@ -832,7 +875,7 @@ export async function dbListAuthorisedDocuments(
       LIMIT 1
     ) lf ON true
     WHERE d.tenant_id = ${params.tenantId}::uuid
-      AND ${visPred}
+ AND ${visPred} AND ${reportFilter(params.reportScope)}
       AND (${Boolean(params.includeArchived)}::boolean OR ${params.lifecycleStatus ?? null}::text = 'archived' OR d.lifecycle_status <> 'archived')
       AND (${params.libraryId ?? null}::uuid IS NULL OR d.library_id = ${params.libraryId ?? null}::uuid)
       AND (${params.folderId ?? null}::uuid IS NULL OR d.folder_id = ${params.folderId ?? null}::uuid)
@@ -841,19 +884,41 @@ export async function dbListAuthorisedDocuments(
       AND (${params.classificationId ?? null}::uuid IS NULL OR d.classification_id = ${params.classificationId ?? null}::uuid)
       AND (${params.lifecycleStatus ?? null}::text IS NULL OR d.lifecycle_status = ${params.lifecycleStatus ?? null}::text)
       AND (${params.processingStatus ?? null}::text IS NULL OR lf.processing_status = ${params.processingStatus ?? null}::text)
-      AND (
-        ${pattern}::text IS NULL
-        OR d.title ILIKE ${pattern}::text
-        OR d.reference ILIKE ${pattern}::text
-        OR COALESCE(d.description, '') ILIKE ${pattern}::text
-        OR cat.name ILIKE ${pattern}::text
-        OR cat.code ILIKE ${pattern}::text
-        OR array_to_string(d.keywords, ' ') ILIKE ${pattern}::text
-      )
-    ORDER BY d.updated_at DESC
+ AND (${params.documentId ?? null}::uuid IS NULL OR d.id=${params.documentId ?? null}::uuid) AND ${match}
+ AND (${params.reference ?? null}::text IS NULL OR starts_with(lower(d.reference),lower(${params.reference ?? null}::text)))
+ AND (${params.departmentId ?? null}::uuid IS NULL OR d.department_id=${params.departmentId ?? null}::uuid)
+ AND (${params.ownerMembershipId ?? null}::uuid IS NULL OR d.owner_membership_id=${params.ownerMembershipId ?? null}::uuid)
+ AND (${params.documentType ?? null}::text IS NULL OR d.document_type=${params.documentType ?? null}::text)
+ AND (${params.personal !== 'favourites'} OR pd.favourite)
+ AND (${params.personal !== 'recent'} OR pd.accessed_at IS NOT NULL)
+ AND (${params.personal !== 'owned'} OR d.owner_membership_id=${params.membershipId}::uuid)
+ AND (${params.companyName ?? null}::text IS NULL OR strpos(lower(c.display_name),lower(${params.companyName ?? null}::text))>0)
+ AND (${params.departmentName ?? null}::text IS NULL OR strpos(lower(dep.name),lower(${params.departmentName ?? null}::text))>0)
+ AND (${params.ownerName ?? null}::text IS NULL OR strpos(lower(owner_up.display_name),lower(${params.ownerName ?? null}::text))>0)
+ AND (${params.createdFrom ?? null}::date IS NULL OR d.created_at>=((${params.createdFrom ?? null}::date)::timestamp AT TIME ZONE 'UTC'))
+ AND (${params.createdTo ?? null}::date IS NULL OR d.created_at<((${params.createdTo ?? null}::date+1)::timestamp AT TIME ZONE 'UTC'))
+ AND (${params.modifiedFrom ?? null}::date IS NULL OR d.updated_at>=((${params.modifiedFrom ?? null}::date)::timestamp AT TIME ZONE 'UTC'))
+ AND (${params.modifiedTo ?? null}::date IS NULL OR d.updated_at<((${params.modifiedTo ?? null}::date+1)::timestamp AT TIME ZONE 'UTC'))
+ ORDER BY ${order}, d.id
     LIMIT ${params.limit} OFFSET ${params.offset}
   `);
   return result.rows as unknown as DbDocumentRow[];
+}
+
+export async function dbTouchPersonalDocument(
+  db: DatabaseClient,
+  tenantId: string,
+  membershipId: string,
+  documentId: string,
+  favourite?: boolean,
+) {
+  const result =
+    await db.execute(sql`INSERT INTO app.personal_documents(tenant_id,membership_id,document_id,favourite,accessed_at)
+ VALUES(${tenantId}::uuid,${membershipId}::uuid,${documentId}::uuid,${favourite ?? false},CASE WHEN ${favourite === undefined} THEN clock_timestamp() END)
+ ON CONFLICT(tenant_id,membership_id,document_id) DO UPDATE SET
+ ${favourite === undefined ? sql`accessed_at=greatest(personal_documents.accessed_at,excluded.accessed_at)` : sql`favourite=excluded.favourite`}
+ RETURNING favourite`);
+  return result.rows[0]?.favourite === true;
 }
 
 export async function dbGetDocumentById(
@@ -930,7 +995,7 @@ export async function dbGetDocumentById(
       ORDER BY df.created_at DESC
       LIMIT 1
     ) lf ON true
-    WHERE d.tenant_id = ${tenantId}::uuid AND d.id = ${documentId}::uuid
+    WHERE d.tenant_id = ${tenantId}::uuid AND d.id = ${documentId}::uuid AND (d.company_id IS NULL OR c.status='active')
     LIMIT 1
   `);
   return (result.rows[0] as unknown as DbDocumentRow | undefined) ?? null;
@@ -1062,10 +1127,23 @@ export async function dbGetDocumentDashboardStats(
     tenantClearanceRank: number;
     companyClearanceRanks?: Record<string, number>;
     departmentClearanceRanks?: Record<string, number>;
+    reportScope?: ReportScope;
+    companyId?: string;
+    report?: boolean;
     includeTenantLibraries?: boolean;
     allowedLibraryCompanyIds?: string[] | null;
   },
 ): Promise<{
+  metrics: {
+    drafts: number;
+    archived: number;
+    available: number;
+    owned: number;
+    favourites: number;
+    recent: number;
+    lifecycle: Record<string, number>;
+    trend: Record<string, number>;
+  };
   totalDocuments: number;
   totalLibraries: number;
   filesAwaitingProcessing: number;
@@ -1092,7 +1170,7 @@ export async function dbGetDocumentDashboardStats(
     companyClearanceRanks: params.companyClearanceRanks ?? {},
     departmentClearanceRanks: params.departmentClearanceRanks ?? {},
   };
-  const visPred = buildAuthorisedDocumentPredicate(visibility, 'd', 'cls');
+  const visPred = sql`${buildAuthorisedDocumentPredicate(visibility, 'd', 'cls')} AND ${reportFilter(params.reportScope)} AND (${params.companyId ?? null}::uuid IS NULL OR d.company_id=${params.companyId ?? null}::uuid)`;
   const libCompanyFilter =
     params.allowedLibraryCompanyIds === undefined || params.allowedLibraryCompanyIds === null
       ? null
@@ -1104,14 +1182,23 @@ export async function dbGetDocumentDashboardStats(
   const includeTenantLibs = params.includeTenantLibraries ?? params.hasTenantRead;
 
   const totals = await db.execute(sql`
-    SELECT
-      count(*) FILTER (
-        WHERE d.lifecycle_status <> 'archived'
-          AND ${visPred}
-      )::int AS total_documents
-    FROM app.documents d
-    INNER JOIN app.document_classifications cls ON cls.tenant_id = d.tenant_id AND cls.id = d.classification_id
-    WHERE d.tenant_id = ${params.tenantId}::uuid
+WITH visible AS MATERIALIZED (
+ SELECT d.id,d.created_at,d.lifecycle_status,d.owner_membership_id,p.favourite,p.accessed_at
+ FROM app.documents d JOIN app.document_classifications cls ON cls.tenant_id=d.tenant_id AND cls.id=d.classification_id
+ LEFT JOIN app.personal_documents p ON p.tenant_id=d.tenant_id AND p.document_id=d.id AND p.membership_id=${params.membershipId}::uuid
+ WHERE d.tenant_id=${params.tenantId}::uuid AND ${visPred}
+ )
+ SELECT count(*) FILTER(WHERE lifecycle_status<>'archived')::int total_documents,
+ jsonb_build_object(
+ 'archived',count(*) FILTER(WHERE lifecycle_status='archived'),
+ 'drafts',count(*) FILTER(WHERE lifecycle_status='draft'),
+ 'owned',count(*) FILTER(WHERE lifecycle_status<>'archived' AND owner_membership_id=${params.membershipId}::uuid),
+ 'favourites',count(*) FILTER(WHERE favourite AND lifecycle_status<>'archived'),
+ 'recent',count(*) FILTER(WHERE accessed_at IS NOT NULL AND lifecycle_status<>'archived'),
+ 'available',count(*) FILTER(WHERE lifecycle_status<>'archived' AND EXISTS(SELECT 1 FROM app.document_files df WHERE df.tenant_id=${params.tenantId}::uuid AND df.document_id=v.id AND df.processing_status='available')),
+ 'lifecycle',coalesce((SELECT jsonb_object_agg(status,n) FROM (SELECT lifecycle_status status,count(*) n FROM visible GROUP BY 1) x),'{}'),
+ 'trend',coalesce((SELECT jsonb_object_agg(month_key,n) FROM (SELECT to_char(created_at AT TIME ZONE 'UTC','YYYY-MM') AS month_key,count(*) n FROM visible GROUP BY 1 ORDER BY 1 DESC LIMIT 12) x),'{}')
+ ) metrics FROM visible v
   `);
 
   const libRes = await db.execute(sql`
@@ -1149,8 +1236,8 @@ export async function dbGetDocumentDashboardStats(
       AND d.lifecycle_status <> 'archived'
       AND ${visPred}
     GROUP BY d.company_id, c.display_name
-    ORDER BY cnt DESC
-    LIMIT 10
+    ORDER BY cnt DESC,d.company_id
+    LIMIT ${params.report ? 100 : 10}
   `);
 
   const byCatRes = await db.execute(sql`
@@ -1166,11 +1253,21 @@ export async function dbGetDocumentDashboardStats(
       AND d.lifecycle_status <> 'archived'
       AND ${visPred}
     GROUP BY cat.id, cat.code, cat.name
-    ORDER BY cnt DESC
-    LIMIT 10
+    ORDER BY cnt DESC,cat.id
+    LIMIT ${params.report ? 100 : 10}
   `);
 
   return {
+    metrics: totals.rows[0]!.metrics as {
+      drafts: number;
+      archived: number;
+      available: number;
+      owned: number;
+      favourites: number;
+      recent: number;
+      lifecycle: Record<string, number>;
+      trend: Record<string, number>;
+    },
     totalDocuments: Number(
       (totals.rows[0] as { total_documents: number } | undefined)?.total_documents ?? 0,
     ),
@@ -1270,16 +1367,14 @@ export async function dbListTenantDocumentAuditEvents(
       ae.target_entity_id,
       ae.outcome,
       ae.correlation_id,
-      ae.metadata,
-      ae.before_state,
-      ae.after_state,
+'{}'::jsonb metadata,NULL before_state,NULL after_state,
       ae.occurred_at
     FROM audit.events ae
     LEFT JOIN app.user_profiles up ON up.id = ae.actor_user_id
     WHERE ae.tenant_id = ${tenantId}::uuid
-      AND ae.target_entity_id = ${documentId}::text
+      AND (CASE WHEN ae.target_entity_type='document' THEN ae.target_entity_id ELSE ae.metadata->>'document_id' END) = ${documentId}::text
       AND EXISTS (SELECT 1 FROM unnest(${prefixes}) AS p WHERE ae.event_type LIKE p || '%')
-    ORDER BY ae.occurred_at DESC
+    ORDER BY ae.occurred_at DESC,ae.id DESC
     LIMIT ${limit}
   `);
   return res.rows;
@@ -1342,57 +1437,29 @@ export async function dbListTenantsWithExpiredUploads(
   return (res.rows as unknown as Array<{ tenant_id: string }>).map((r) => r.tenant_id);
 }
 
+export function visibleAuditDocument(visibility: DocumentVisibilityContext, companyId?: string) {
+  return sql`EXISTS (SELECT 1 FROM app.documents d JOIN app.document_classifications cls ON cls.tenant_id=d.tenant_id AND cls.id=d.classification_id
+ WHERE d.tenant_id=e.tenant_id AND (${companyId ?? null}::uuid IS NULL OR d.company_id=${companyId ?? null}::uuid) AND d.id::text=CASE WHEN e.target_entity_type='document' THEN e.target_entity_id ELSE e.metadata->>'document_id' END
+ AND ${buildAuthorisedDocumentPredicate(visibility)})`;
+}
+
 export async function dbListAuthorisedDocumentAuditEvents(
   db: DatabaseClient,
   params: {
     tenantId: string;
     visibility: DocumentVisibilityContext;
     limit?: number;
+    companyId?: string;
+    includeLibraryEvents?: boolean;
   },
 ) {
-  const prefixes = sqlTextArray(['document.', 'folder.', 'library.']);
-  const visPred = buildAuthorisedDocumentPredicate(params.visibility, 'd', 'cls');
-  const limit = Math.min(Math.max(params.limit ?? 6, 1), 50);
-  const res = await db.execute(sql`
-    SELECT
-      ae.id,
-      ae.tenant_id,
-      ae.actor_user_id,
-      up.display_name AS actor_display_name,
-      ae.actor_type,
-      ae.event_type,
-      ae.target_entity_type,
-      ae.target_entity_id,
-      ae.outcome,
-      ae.correlation_id,
-      ae.metadata,
-      ae.before_state,
-      ae.after_state,
-      ae.occurred_at
-    FROM audit.events ae
-    LEFT JOIN app.user_profiles up ON up.id = ae.actor_user_id
-    WHERE ae.tenant_id = ${params.tenantId}::uuid
-      AND EXISTS (SELECT 1 FROM unnest(${prefixes}) AS p WHERE ae.event_type LIKE p || '%')
-      AND (
-        (
-          ae.target_entity_type NOT IN ('document', 'document_file', 'document_version', 'document_access_grant')
-          AND NOT (ae.metadata ? 'document_id')
-        )
-        OR EXISTS (
-          SELECT 1
-          FROM app.documents d
-          INNER JOIN app.document_classifications cls ON cls.tenant_id = d.tenant_id AND cls.id = d.classification_id
-          WHERE d.tenant_id = ae.tenant_id
-            AND (
-              (ae.target_entity_type = 'document' AND d.id::text = ae.target_entity_id)
-              OR (ae.metadata ? 'document_id' AND d.id::text = ae.metadata->>'document_id')
-            )
-            AND ${visPred}
-        )
-      )
-    ORDER BY ae.occurred_at DESC
-    LIMIT ${limit}
-  `);
+  const res =
+    await db.execute(sql`SELECT e.id,e.tenant_id,e.event_type,e.target_entity_type,e.outcome,e.occurred_at,e.actor_type,
+ NULL AS actor_user_id,NULL AS actor_display_name,NULL AS correlation_id,NULL AS target_entity_id
+ FROM audit.events e WHERE e.tenant_id=${params.tenantId}::uuid AND e.outcome='success' AND
+ ((e.event_type IN ('document.registered','document.metadata.updated','document.version.created','document.archived','document.file.available','document.file.promoted','document.upload.completed') AND ${visibleAuditDocument(params.visibility, params.companyId)})
+ OR (${params.includeLibraryEvents ?? false} AND (e.event_type LIKE 'library.%' OR e.event_type LIKE 'folder.%')))
+ ORDER BY e.occurred_at DESC,e.id DESC LIMIT ${Math.min(50, params.limit ?? 6)}`);
   return res.rows;
 }
 

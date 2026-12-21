@@ -114,7 +114,7 @@ export const MAX_DOCUMENT_FILE_BYTES = 104_857_600; // 100 MB product target
 export const DEFAULT_DEV_MAX_DOCUMENT_FILE_BYTES = 52_428_800; // 50 MB effective limit on Supabase Free dev tier
 
 export const docPaginationSchema = z.object({
-  page: z.coerce.number().int().min(1).default(1),
+  page: z.coerce.number().int().min(1).max(100000).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(20),
   search: z.string().trim().max(160).optional(),
 });
@@ -317,7 +317,22 @@ export interface DocumentNumberingConfigItem {
 // Documents & Versions
 // =============================================================================
 
+const queryFlag = z.union([z.boolean(), z.enum(['true', 'false']).transform((v) => v === 'true')]);
 export const documentListQuerySchema = docPaginationSchema.extend({
+  reference: z.string().trim().max(120).optional(),
+  departmentId: z.string().uuid().optional(),
+  ownerMembershipId: z.string().uuid().optional(),
+  companyName: z.string().trim().max(120).optional(),
+  departmentName: z.string().trim().max(120).optional(),
+  ownerName: z.string().trim().max(120).optional(),
+  documentType: z.enum(DOCUMENT_TYPES).optional(),
+  createdFrom: z.string().date().optional(),
+  createdTo: z.string().date().optional(),
+  modifiedFrom: z.string().date().optional(),
+  modifiedTo: z.string().date().optional(),
+  personal: z.enum(['favourites', 'recent', 'owned']).optional(),
+  sort: z.enum(['title', 'reference', 'registered', 'modified', 'relevance']).optional(),
+  report: queryFlag.optional(),
   libraryId: z.string().uuid().optional(),
   folderId: z.string().uuid().optional(),
   companyId: z.string().uuid().optional(),
@@ -325,7 +340,7 @@ export const documentListQuerySchema = docPaginationSchema.extend({
   classificationId: z.string().uuid().optional(),
   lifecycleStatus: z.enum(DOCUMENT_LIFECYCLE_STATUSES).optional(),
   processingStatus: z.enum(FILE_PROCESSING_STATUSES).optional(),
-  includeArchived: z.coerce.boolean().default(false),
+  includeArchived: queryFlag.default(false),
 });
 export type DocumentListQuery = z.infer<typeof documentListQuerySchema>;
 
@@ -418,6 +433,7 @@ export interface DocumentVersionItem {
 }
 
 export interface DocumentSummaryItem {
+  favourite?: boolean;
   id: string;
   reference: string;
   title: string;
