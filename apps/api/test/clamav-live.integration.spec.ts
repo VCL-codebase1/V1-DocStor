@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { createServer, type Server } from 'node:net';
+import { createServer, type Server, type Socket } from 'node:net';
 import { ForbiddenException } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import type { ApiEnv } from '../src/config/env.schema.js';
@@ -264,7 +264,7 @@ describe('Live ClamAV 1.5.5 Malware Scanning Verification (PROMPT-007A Section 3
 
   it('fails closed (quarantined) when scanner daemon times out', async () => {
     let hungServer: Server | null = null;
-    const sockets = new Set<import('node:net').Socket>();
+    const sockets = new Set<Socket>();
     const hungPort = await new Promise<number>((resolve) => {
       hungServer = createServer((sock) => {
         sockets.add(sock);

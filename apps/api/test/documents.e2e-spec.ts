@@ -23,7 +23,7 @@ import {
   type IdentityStorePort,
 } from '../src/modules/auth/identity-resolution.service.js';
 import { SUPABASE_JWKS_RESOLVER } from '../src/modules/auth/supabase-jwt-verifier.service.js';
-import { ConfigService } from '@nestjs/config';
+import type { ConfigService } from '@nestjs/config';
 import { DocumentAccessService } from '../src/modules/documents/document-access.service.js';
 import { translateDocumentDbError } from '../src/modules/documents/document-mappers.js';
 import { DocumentsService } from '../src/modules/documents/documents.service.js';
