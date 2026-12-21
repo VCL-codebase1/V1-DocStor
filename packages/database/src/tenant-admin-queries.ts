@@ -47,6 +47,7 @@ export interface DbTenantSettingsRow {
   allow_company_review_override: boolean;
   allocated_quota_bytes: string;
   used_bytes: string;
+  reserved_bytes: string;
   settings_reviewed_at: Date | string | null;
   updated_at: Date | string;
 }
@@ -234,7 +235,7 @@ export async function dbGetTenantSettings(
       ts.allow_company_branding_override,
       ts.allow_company_review_override,
       tsu.allocated_quota_bytes::text AS allocated_quota_bytes,
-      tsu.used_bytes::text AS used_bytes,
+      tsu.used_bytes::text AS used_bytes,tsu.reserved_bytes::text AS reserved_bytes,
       ts.settings_reviewed_at,
       ts.updated_at
     FROM app.tenants t

@@ -383,11 +383,11 @@ describe('Live ClamAV 1.5.5 Malware Scanning Verification (PROMPT-007A Section 3
           fn(mockDb, {
             tenantId: '00000000-0000-4000-8000-000000000001',
             actorUserId: '00000000-0000-4000-8000-000000000099',
+            membershipId: 'mem-1',
             correlationId: 'ret-deny',
           }),
       } as unknown as TenantScopeService;
       const mockAccess = {
-        resolveActorMembershipId: async () => 'mem-1',
         assertDocumentAccess: async () => undefined,
       } as unknown as DocumentAccessService;
 

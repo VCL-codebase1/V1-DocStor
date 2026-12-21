@@ -1148,6 +1148,7 @@ export async function dbGetDocumentDashboardStats(
   totalLibraries: number;
   filesAwaitingProcessing: number;
   quarantinedOrFailedFiles: number;
+  recentDocuments: Array<{ id: string; reference: string; title: string }>;
   documentsByCompany: Array<{ companyId: string | null; companyName: string; count: number }>;
   documentsByCategory: Array<{
     categoryId: string;
@@ -1183,12 +1184,60 @@ export async function dbGetDocumentDashboardStats(
 
   const totals = await db.execute(sql`
 WITH visible AS MATERIALIZED (
- SELECT d.id,d.created_at,d.lifecycle_status,d.owner_membership_id,p.favourite,p.accessed_at
+ SELECT d.id,d.tenant_id,d.company_id,d.category_id,d.reference,d.title,d.created_at,d.lifecycle_status,d.owner_membership_id,p.favourite,p.accessed_at
  FROM app.documents d JOIN app.document_classifications cls ON cls.tenant_id=d.tenant_id AND cls.id=d.classification_id
  LEFT JOIN app.personal_documents p ON p.tenant_id=d.tenant_id AND p.document_id=d.id AND p.membership_id=${params.membershipId}::uuid
  WHERE d.tenant_id=${params.tenantId}::uuid AND ${visPred}
  )
- SELECT count(*) FILTER(WHERE lifecycle_status<>'archived')::int total_documents,
+ SELECT (
+    SELECT count(*)::int AS total_libraries
+    FROM app.document_libraries dl
+    WHERE dl.tenant_id = ${params.tenantId}::uuid
+      AND dl.status = 'active'
+      AND (
+        ${allLibsAllowed}::boolean
+        OR (${includeTenantLibs}::boolean AND dl.ownership_scope = 'tenant')
+        OR (dl.ownership_scope = 'company' AND dl.company_id = ANY(${libCompanyFilter ?? sql`ARRAY[]::uuid[]`}))
+      )
+  ) AS total_libraries,
+  (SELECT jsonb_build_object(
+      'awaiting',count(*) FILTER (WHERE df.processing_status IN ('pending', 'uploaded', 'validating', 'scanning')),
+      'quarantined_or_failed',count(*) FILTER (WHERE df.processing_status IN ('quarantined', 'failed'))
+    ) FROM app.document_files df
+    JOIN visible d ON d.tenant_id=df.tenant_id AND d.id=df.document_id
+    WHERE df.tenant_id=${params.tenantId}::uuid
+  ) AS files,
+  (SELECT COALESCE(jsonb_agg(g ORDER BY cnt DESC,company_id),'[]'::jsonb) FROM (
+    SELECT
+      d.company_id,
+      COALESCE(c.display_name, 'Tenant-Wide') AS company_name,
+      count(*)::int AS cnt
+    FROM visible d
+    LEFT JOIN app.companies c ON c.tenant_id = d.tenant_id AND c.id = d.company_id
+    WHERE d.lifecycle_status <> 'archived'
+    GROUP BY d.company_id, c.display_name
+    ORDER BY cnt DESC,d.company_id
+    LIMIT ${params.report ? 100 : 10}
+  ) g) AS companies,
+  (SELECT COALESCE(jsonb_agg(g ORDER BY cnt DESC,category_id),'[]'::jsonb) FROM (
+    SELECT
+      cat.id AS category_id,
+      cat.code AS category_code,
+      cat.name AS category_name,
+      count(*)::int AS cnt
+    FROM visible d
+    INNER JOIN app.document_categories cat ON cat.tenant_id = d.tenant_id AND cat.id = d.category_id
+    WHERE d.lifecycle_status <> 'archived'
+    GROUP BY cat.id, cat.code, cat.name
+    ORDER BY cnt DESC,cat.id
+    LIMIT ${params.report ? 100 : 10}
+  ) g) AS categories,
+  (SELECT COALESCE(jsonb_agg(jsonb_build_object('id',id,'reference',reference,'title',title) ORDER BY accessed_at DESC,id),'[]'::jsonb)
+   FROM (SELECT id,reference,title,accessed_at FROM visible
+         WHERE NOT ${Boolean(params.report)}::boolean AND accessed_at IS NOT NULL AND lifecycle_status<>'archived'
+         ORDER BY accessed_at DESC,id LIMIT 5) recent
+  ) AS recent_documents,
+  count(*) FILTER(WHERE lifecycle_status<>'archived')::int total_documents,
  jsonb_build_object(
  'archived',count(*) FILTER(WHERE lifecycle_status='archived'),
  'drafts',count(*) FILTER(WHERE lifecycle_status='draft'),
@@ -1201,64 +1250,10 @@ WITH visible AS MATERIALIZED (
  ) metrics FROM visible v
   `);
 
-  const libRes = await db.execute(sql`
-    SELECT count(*)::int AS total_libraries
-    FROM app.document_libraries dl
-    WHERE dl.tenant_id = ${params.tenantId}::uuid
-      AND dl.status = 'active'
-      AND (
-        ${allLibsAllowed}::boolean
-        OR (${includeTenantLibs}::boolean AND dl.ownership_scope = 'tenant')
-        OR (dl.ownership_scope = 'company' AND dl.company_id = ANY(${libCompanyFilter ?? sql`ARRAY[]::uuid[]`}))
-      )
-  `);
-
-  const fileRes = await db.execute(sql`
-    SELECT
-      count(*) FILTER (WHERE df.processing_status IN ('pending', 'uploaded', 'validating', 'scanning'))::int AS awaiting,
-      count(*) FILTER (WHERE df.processing_status IN ('quarantined', 'failed'))::int AS quarantined_or_failed
-    FROM app.document_files df
-    INNER JOIN app.documents d ON d.tenant_id = df.tenant_id AND d.id = df.document_id
-    INNER JOIN app.document_classifications cls ON cls.tenant_id = d.tenant_id AND cls.id = d.classification_id
-    WHERE df.tenant_id = ${params.tenantId}::uuid
-      AND ${visPred}
-  `);
-
-  const byCompanyRes = await db.execute(sql`
-    SELECT
-      d.company_id,
-      COALESCE(c.display_name, 'Tenant-Wide') AS company_name,
-      count(*)::int AS cnt
-    FROM app.documents d
-    INNER JOIN app.document_classifications cls ON cls.tenant_id = d.tenant_id AND cls.id = d.classification_id
-    LEFT JOIN app.companies c ON c.tenant_id = d.tenant_id AND c.id = d.company_id
-    WHERE d.tenant_id = ${params.tenantId}::uuid
-      AND d.lifecycle_status <> 'archived'
-      AND ${visPred}
-    GROUP BY d.company_id, c.display_name
-    ORDER BY cnt DESC,d.company_id
-    LIMIT ${params.report ? 100 : 10}
-  `);
-
-  const byCatRes = await db.execute(sql`
-    SELECT
-      cat.id AS category_id,
-      cat.code AS category_code,
-      cat.name AS category_name,
-      count(*)::int AS cnt
-    FROM app.documents d
-    INNER JOIN app.document_categories cat ON cat.tenant_id = d.tenant_id AND cat.id = d.category_id
-    INNER JOIN app.document_classifications cls ON cls.tenant_id = d.tenant_id AND cls.id = d.classification_id
-    WHERE d.tenant_id = ${params.tenantId}::uuid
-      AND d.lifecycle_status <> 'archived'
-      AND ${visPred}
-    GROUP BY cat.id, cat.code, cat.name
-    ORDER BY cnt DESC,cat.id
-    LIMIT ${params.report ? 100 : 10}
-  `);
-
+  const stats = totals.rows[0]!;
+  const files = stats.files as { awaiting: number; quarantined_or_failed: number };
   return {
-    metrics: totals.rows[0]!.metrics as {
+    metrics: stats.metrics as {
       drafts: number;
       archived: number;
       available: number;
@@ -1268,21 +1263,17 @@ WITH visible AS MATERIALIZED (
       lifecycle: Record<string, number>;
       trend: Record<string, number>;
     },
-    totalDocuments: Number(
-      (totals.rows[0] as { total_documents: number } | undefined)?.total_documents ?? 0,
-    ),
-    totalLibraries: Number(
-      (libRes.rows[0] as { total_libraries: number } | undefined)?.total_libraries ?? 0,
-    ),
-    filesAwaitingProcessing: Number(
-      (fileRes.rows[0] as { awaiting: number } | undefined)?.awaiting ?? 0,
-    ),
-    quarantinedOrFailedFiles: Number(
-      (fileRes.rows[0] as { quarantined_or_failed: number } | undefined)?.quarantined_or_failed ??
-        0,
-    ),
+    recentDocuments: stats.recent_documents as Array<{
+      id: string;
+      reference: string;
+      title: string;
+    }>,
+    totalDocuments: Number(stats.total_documents),
+    totalLibraries: Number(stats.total_libraries),
+    filesAwaitingProcessing: files.awaiting,
+    quarantinedOrFailedFiles: files.quarantined_or_failed,
     documentsByCompany: (
-      byCompanyRes.rows as unknown as Array<{
+      stats.companies as Array<{
         company_id: string | null;
         company_name: string;
         cnt: number;
@@ -1293,7 +1284,7 @@ WITH visible AS MATERIALIZED (
       count: Number(r.cnt),
     })),
     documentsByCategory: (
-      byCatRes.rows as unknown as Array<{
+      stats.categories as Array<{
         category_id: string;
         category_code: string;
         category_name: string;

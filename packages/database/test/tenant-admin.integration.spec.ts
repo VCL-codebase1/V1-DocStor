@@ -6,6 +6,12 @@ import {
   acceptPendingInvitation,
   assertTenantHasRemainingAdmin,
   createDatabasePool,
+  createDrizzleClient,
+  lookupRequestIdentity,
+  readTenantAccess,
+  permissionsForScope,
+  groupPermissions,
+  evaluateTenantPermissions,
   dbGetTenantCounts,
   dbGetTenantSettings,
   dbListAuthorisedCompaniesLite,
@@ -301,6 +307,35 @@ describe('V1-DocStor Migration 0007 Tenant Admin, Scoped RBAC & Concurrency (Liv
     await appPoolB.end();
     await adminPool.end();
   }, 30_000);
+
+  it('resolves only current memberships and preserves company boundaries on protected requests', async () => {
+    const identity = await lookupRequestIdentity(createDrizzleClient(appPoolA), regularAuthId);
+    expect(identity?.id).toBe(regularUserId);
+    expect(identity?.workspace_ids).toEqual([tenantAId]);
+    const actor = { tenantId: tenantAId, userProfileId: regularUserId };
+    await withTenantContext(
+      appPoolA,
+      { tenantId: tenantAId, userId: regularUserId },
+      async (db) => {
+        const access = await readTenantAccess(db, actor);
+        expect(access?.membershipId).toBe(regularMembershipId);
+        expect(access?.mfaRequired).toBe(true);
+        const grants = access!.grants;
+        expect(groupPermissions(grants)).toEqual(await evaluateScopedPermissions(db, actor));
+        const company = permissionsForScope(grants, { companyId: companyA1Id });
+        expect(company.length).toBeGreaterThan(0);
+        expect(company).toEqual(
+          await evaluateTenantPermissions(db, { ...actor, companyId: companyA1Id }),
+        );
+        expect(permissionsForScope(grants, { companyId: companyA2Id })).toEqual([]);
+        expect(permissionsForScope(grants, { strictTenantScope: true })).toEqual([]);
+        expect(await readTenantAccess(db, { ...actor, tenantId: tenantBId })).toBeUndefined();
+        expect(
+          await readTenantAccess(db, { ...actor, userProfileId: randomUUID() }),
+        ).toBeUndefined();
+      },
+    );
+  });
 
   it('has 37 system permissions with metadata and 6 system templates per tenant', async () => {
     const perms = await adminPool.query<{ cnt: string }>(

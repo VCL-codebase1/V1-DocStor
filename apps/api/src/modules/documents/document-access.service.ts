@@ -5,7 +5,6 @@ import {
   dbGetMemberEffectiveClearanceRank,
   dbGetMembershipClearanceMap,
   dbRecordTenantAuditEvent,
-  sql,
   type DatabaseClient,
   type DbDocumentRow,
   type DocumentVisibilityContext,
@@ -39,28 +38,6 @@ const ACTION_PERMISSION_MAP: Record<DocumentAction, string[]> = {
 
 @Injectable()
 export class DocumentAccessService {
-  async resolveActorMembershipId(
-    db: DatabaseClient,
-    tenantId: string,
-    userProfileId: string,
-  ): Promise<string> {
-    const res = await db.execute(sql`
-      SELECT id FROM app.tenant_memberships
-      WHERE tenant_id = ${tenantId}::uuid
-        AND user_profile_id = ${userProfileId}::uuid
-        AND status = 'active'
-      LIMIT 1
-    `);
-    const row = res.rows[0] as { id: string } | undefined;
-    if (!row) {
-      throw new ForbiddenException({
-        code: 'WORKSPACE_FORBIDDEN',
-        message: 'No active tenant membership found for this workspace.',
-      });
-    }
-    return row.id;
-  }
-
   hasScopedDocumentPermission(
     auth: TenantScopedAuthority,
     ownershipScope: 'tenant' | 'company',
@@ -110,7 +87,7 @@ export class DocumentAccessService {
     db: DatabaseClient,
     auth: TenantScopedAuthority,
   ): Promise<{ membershipId: string; visibility: DocumentVisibilityContext }> {
-    const membershipId = await this.resolveActorMembershipId(db, auth.tenantId, auth.actorUserId);
+    const { membershipId } = auth;
     const clearance = await dbGetMembershipClearanceMap(db, auth.tenantId, membershipId);
     const visibility = buildDocumentVisibilityContextFromScoped({
       membershipId,
@@ -122,76 +99,91 @@ export class DocumentAccessService {
     return { membershipId, visibility };
   }
 
-  async evaluateDocumentAccess(
+  forDocument(
     db: DatabaseClient,
     auth: TenantScopedAuthority,
     doc: DbDocumentRow,
-    action: DocumentAction,
     membershipId: string,
-  ): Promise<{ allowed: boolean; code?: string; reason?: string }> {
-    const requiredPerms = ACTION_PERMISSION_MAP[action];
-    const inScopePermitted = this.hasScopedDocumentPermission(
-      auth,
-      doc.ownership_scope,
-      doc.company_id,
-      doc.department_id,
-      requiredPerms,
-    );
+  ) {
+    // Reuse only while describing this exact row in this transaction. Never share
+    // decisions between documents, actors, mutations or subsequent requests.
+    let grantQuery: ReturnType<typeof dbGetActiveDocumentGrant> | undefined;
+    let clearanceQuery: ReturnType<typeof dbGetMemberEffectiveClearanceRank> | undefined;
+    return async (
+      action: DocumentAction,
+    ): Promise<{ allowed: boolean; code?: string; reason?: string }> => {
+      const requiredPerms = ACTION_PERMISSION_MAP[action];
+      const inScopePermitted = this.hasScopedDocumentPermission(
+        auth,
+        doc.ownership_scope,
+        doc.company_id,
+        doc.department_id,
+        requiredPerms,
+      );
 
-    let grantPermitted = false;
-    if (!inScopePermitted && (action === 'read' || action === 'preview' || action === 'download')) {
-      const hasUnderlyingAction = this.hasAnyRolePermissionForGrant(auth, requiredPerms);
-      if (hasUnderlyingAction) {
-        const grant = await dbGetActiveDocumentGrant(db, auth.tenantId, doc.id, membershipId);
-        if (grant) {
-          grantPermitted =
-            (action === 'read' &&
-              (grant.canReadMetadata || grant.canPreview || grant.canDownload)) ||
-            (action === 'preview' && grant.canPreview) ||
-            (action === 'download' && grant.canDownload);
+      let grantPermitted = false;
+      if (
+        !inScopePermitted &&
+        (action === 'read' || action === 'preview' || action === 'download')
+      ) {
+        const hasUnderlyingAction = this.hasAnyRolePermissionForGrant(auth, requiredPerms);
+        if (hasUnderlyingAction) {
+          const grant = await (grantQuery ??= dbGetActiveDocumentGrant(
+            db,
+            auth.tenantId,
+            doc.id,
+            membershipId,
+          ));
+          if (grant) {
+            grantPermitted =
+              (action === 'read' &&
+                (grant.canReadMetadata || grant.canPreview || grant.canDownload)) ||
+              (action === 'preview' && grant.canPreview) ||
+              (action === 'download' && grant.canDownload);
+          }
         }
       }
-    }
 
-    if (!inScopePermitted && !grantPermitted) {
-      return {
-        allowed: false,
-        code: 'INSUFFICIENT_PERMISSION',
-        reason: 'You do not have permission or scope to perform this action on this document.',
-      };
-    }
+      if (!inScopePermitted && !grantPermitted) {
+        return {
+          allowed: false,
+          code: 'INSUFFICIENT_PERMISSION',
+          reason: 'You do not have permission or scope to perform this action on this document.',
+        };
+      }
 
-    // Confidentiality clearance is ALWAYS enforced — never bypassed by admin roles, ownership, or grants.
-    const clearanceRank = await dbGetMemberEffectiveClearanceRank(db, {
-      tenantId: auth.tenantId,
-      membershipId,
-      ownershipScope: doc.ownership_scope,
-      companyId: doc.company_id,
-      departmentId: doc.department_id,
-    });
-    if (clearanceRank < Number(doc.classification_rank)) {
-      return {
-        allowed: false,
-        code: 'CLEARANCE_INSUFFICIENT',
-        reason: 'You are not authorised to access this document or perform the requested action.',
-      };
-    }
+      // Confidentiality clearance is ALWAYS enforced — never bypassed by admin roles, ownership, or grants.
+      const clearanceRank = await (clearanceQuery ??= dbGetMemberEffectiveClearanceRank(db, {
+        tenantId: auth.tenantId,
+        membershipId,
+        ownershipScope: doc.ownership_scope,
+        companyId: doc.company_id,
+        departmentId: doc.department_id,
+      }));
+      if (clearanceRank < Number(doc.classification_rank)) {
+        return {
+          allowed: false,
+          code: 'CLEARANCE_INSUFFICIENT',
+          reason: 'You are not authorised to access this document or perform the requested action.',
+        };
+      }
 
-    if (
-      doc.lifecycle_status === 'archived' &&
-      (action === 'update' ||
-        action === 'upload' ||
-        action === 'create_version' ||
-        action === 'archive')
-    ) {
-      return {
-        allowed: false,
-        code: 'INVALID_LIFECYCLE_TRANSITION',
-        reason: 'Archived documents are read-only and cannot be modified or archived again.',
-      };
-    }
+      if (
+        doc.lifecycle_status === 'archived' &&
+        (action === 'update' ||
+          action === 'upload' ||
+          action === 'create_version' ||
+          action === 'archive')
+      ) {
+        return {
+          allowed: false,
+          code: 'INVALID_LIFECYCLE_TRANSITION',
+          reason: 'Archived documents are read-only and cannot be modified or archived again.',
+        };
+      }
 
-    return { allowed: true };
+      return { allowed: true };
+    };
   }
 
   async assertDocumentAccess(
@@ -200,9 +192,10 @@ export class DocumentAccessService {
     doc: DbDocumentRow,
     action: DocumentAction,
     membershipId: string,
-  ): Promise<void> {
-    const decision = await this.evaluateDocumentAccess(db, auth, doc, action, membershipId);
-    if (decision.allowed) return;
+  ) {
+    const evaluate = this.forDocument(db, auth, doc, membershipId);
+    const decision = await evaluate(action);
+    if (decision.allowed) return evaluate;
 
     await dbRecordTenantAuditEvent(db, {
       tenantId: auth.tenantId,

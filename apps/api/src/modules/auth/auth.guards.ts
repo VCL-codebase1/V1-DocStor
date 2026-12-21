@@ -138,7 +138,15 @@ export class JwtAuthGuard implements CanActivate {
       RequiredPermissionMetadata | undefined
     >(REQUIRE_PERMISSIONS_KEY, targets);
 
-    const identity = await this.identityResolution.findIdentityByAuthUserId(claims.sub);
+    // Only workspace selection and identity endpoints need the full sidebar payload.
+    const needsSummaries = allowUnassigned || allowPendingActivation || allowUnlinked;
+    const { identity, workspaceIds } =
+      needsSummaries || requiredPlatformRoles?.length || requiredPlatformPermissions.length
+        ? {
+            identity: await this.identityResolution.findIdentityByAuthUserId(claims.sub),
+            workspaceIds: undefined,
+          }
+        : await this.identityResolution.lookupRequest(claims.sub);
 
     if (!identity) {
       if (allowUnlinked) {
@@ -415,16 +423,21 @@ export class JwtAuthGuard implements CanActivate {
       return true;
     }
 
+    const permissionsByTenant = new Map<string, string[]>();
     const workspaces =
-      identity.accountStatus === 'active'
-        ? await this.identityResolution.listWorkspacesForUser(identity.userProfileId)
+      identity.accountStatus === 'active' && workspaceIds === undefined
+        ? await this.identityResolution.listWorkspacesForUser(
+            identity.userProfileId,
+            permissionsByTenant,
+          )
         : [];
 
-    if (allowUnassigned || allowPendingActivation || allowUnlinked) {
+    if (needsSummaries) {
       request.authPrincipal = {
         claims,
         identity,
         workspaces,
+        permissionsByTenant,
         activeTenantId: workspaces.length === 1 ? (workspaces[0]?.tenantId ?? null) : null,
         activePlatformRole: null,
         effectivePermissions: [],
@@ -455,13 +468,15 @@ export class JwtAuthGuard implements CanActivate {
       readOptionalUuid(readSingleHeader(request.headers['x-tenant-id']), 'x-tenant-id') ??
       readOptionalUuid(request.query?.tenantId, 'tenantId');
 
-    const activeTenantWorkspace = requestedTenantId
-      ? workspaces.find((ws) => ws.tenantId === requestedTenantId)
-      : workspaces.length === 1
-        ? workspaces[0]
+    const allowedIds = workspaceIds ?? workspaces.map((ws) => ws.tenantId);
+    const tenantId = requestedTenantId
+      ? allowedIds.includes(requestedTenantId)
+        ? requestedTenantId
+        : undefined
+      : allowedIds.length === 1
+        ? allowedIds[0]
         : undefined;
-
-    if (!activeTenantWorkspace || !activeTenantWorkspace.tenantId) {
+    if (!tenantId) {
       await this.authAudit.recordSecurityEvent({
         tenantId: requestedTenantId ?? null,
         actorUserId: identity.userProfileId,
@@ -473,29 +488,11 @@ export class JwtAuthGuard implements CanActivate {
         correlationId,
       });
       throw new ForbiddenException({
-        code: workspaces.length === 0 ? 'NO_ACTIVE_ASSIGNMENT' : 'WORKSPACE_FORBIDDEN',
+        code: allowedIds.length === 0 ? 'NO_ACTIVE_ASSIGNMENT' : 'WORKSPACE_FORBIDDEN',
         message:
-          workspaces.length === 0
+          allowedIds.length === 0
             ? 'No active tenant workspace assignment exists for your account.'
             : 'Select an authorised workspace tenant to access this resource.',
-      });
-    }
-
-    if (activeTenantWorkspace.mfaRequired && claims.aal !== 'aal2') {
-      await this.authAudit.recordSecurityEvent({
-        tenantId: activeTenantWorkspace.tenantId,
-        actorUserId: identity.userProfileId,
-        actorType: 'user',
-        eventType: 'auth.tenant_mfa.required_denied',
-        targetEntityType: 'tenant',
-        targetEntityId: activeTenantWorkspace.tenantId,
-        outcome: 'denied',
-        correlationId,
-        metadata: { aal: claims.aal, path: request.path },
-      });
-      throw new ForbiddenException({
-        code: 'MFA_VERIFICATION_REQUIRED',
-        message: 'Multi-factor authentication is required to access this workspace.',
       });
     }
 
@@ -506,21 +503,37 @@ export class JwtAuthGuard implements CanActivate {
       readOptionalUuid(readSingleHeader(request.headers['x-department-id']), 'x-department-id') ??
       readOptionalUuid(request.query?.departmentId, 'departmentId');
 
-    const effectivePermissions = await this.identityResolution.evaluatePermissions({
-      tenantId: activeTenantWorkspace.tenantId,
-      userProfileId: identity.userProfileId,
-      companyId,
-      departmentId,
-    });
+    const { mfaRequired, effectivePermissions } =
+      await this.identityResolution.resolveTenantRequest(
+        { tenantId, userProfileId: identity.userProfileId, companyId, departmentId },
+        workspaces,
+      );
+    if (mfaRequired && claims.aal !== 'aal2') {
+      await this.authAudit.recordSecurityEvent({
+        tenantId,
+        actorUserId: identity.userProfileId,
+        actorType: 'user',
+        eventType: 'auth.tenant_mfa.required_denied',
+        targetEntityType: 'tenant',
+        targetEntityId: tenantId,
+        outcome: 'denied',
+        correlationId,
+        metadata: { aal: claims.aal, path: request.path },
+      });
+      throw new ForbiddenException({
+        code: 'MFA_VERIFICATION_REQUIRED',
+        message: 'Multi-factor authentication is required to access this workspace.',
+      });
+    }
 
     if (hasPrivilegedTenantAdminPermission(effectivePermissions) && claims.aal !== 'aal2') {
       await this.authAudit.recordSecurityEvent({
-        tenantId: activeTenantWorkspace.tenantId,
+        tenantId,
         actorUserId: identity.userProfileId,
         actorType: 'user',
         eventType: 'auth.tenant_admin_mfa.required_denied',
         targetEntityType: 'tenant',
-        targetEntityId: activeTenantWorkspace.tenantId,
+        targetEntityId: tenantId,
         outcome: 'denied',
         correlationId,
         metadata: {
@@ -564,7 +577,7 @@ export class JwtAuthGuard implements CanActivate {
       if (!sessionDecision.allowed) {
         if (sessionDecision.denialReason === 'idle_expired') {
           await this.authAudit.recordSecurityEvent({
-            tenantId: activeTenantWorkspace.tenantId,
+            tenantId,
             actorUserId: identity.userProfileId,
             actorType: 'user',
             eventType: 'tenant.session.idle_expired',
@@ -581,7 +594,7 @@ export class JwtAuthGuard implements CanActivate {
         }
 
         await this.authAudit.recordSecurityEvent({
-          tenantId: activeTenantWorkspace.tenantId,
+          tenantId,
           actorUserId: identity.userProfileId,
           actorType: 'user',
           eventType:
@@ -610,7 +623,7 @@ export class JwtAuthGuard implements CanActivate {
         const mfaVerifiedAt = claims.mfaVerifiedAt;
         if (mfaVerifiedAt === null || nowSec - mfaVerifiedAt > stepUpMaxAgeMinutes * 60) {
           await this.authAudit.recordSecurityEvent({
-            tenantId: activeTenantWorkspace.tenantId,
+            tenantId,
             actorUserId: identity.userProfileId,
             actorType: 'user',
             eventType: 'tenant.step_up.required_denied',
@@ -652,7 +665,7 @@ export class JwtAuthGuard implements CanActivate {
       const missing = requiredPermissions.filter((perm) => !effectivePermissions.includes(perm));
       if (missing.length > 0) {
         await this.authAudit.recordSecurityEvent({
-          tenantId: activeTenantWorkspace.tenantId,
+          tenantId,
           actorUserId: identity.userProfileId,
           actorType: 'user',
           eventType: 'auth.permission.denied',
@@ -677,7 +690,7 @@ export class JwtAuthGuard implements CanActivate {
       claims,
       identity,
       workspaces,
-      activeTenantId: activeTenantWorkspace.tenantId,
+      activeTenantId: tenantId,
       activePlatformRole: null,
       effectivePermissions,
       correlationId,

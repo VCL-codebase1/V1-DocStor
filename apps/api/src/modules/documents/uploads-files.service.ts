@@ -92,11 +92,7 @@ export class UploadsFilesService {
     const quarantineBucket = this.storage.getQuarantineBucket();
 
     const reserved = await this.scope.runInTenant(principal, async (db, auth) => {
-      const membershipId = await this.access.resolveActorMembershipId(
-        db,
-        auth.tenantId,
-        auth.actorUserId,
-      );
+      const membershipId = auth.membershipId;
       const doc = await dbGetDocumentById(db, auth.tenantId, input.documentId);
       if (!doc) {
         throw new NotFoundException({ code: 'NOT_FOUND', message: 'Document not found.' });
@@ -242,11 +238,7 @@ export class UploadsFilesService {
         throw new NotFoundException({ code: 'NOT_FOUND', message: 'Upload session not found.' });
       }
       if (row.initiated_by_user_id !== auth.actorUserId) {
-        const membershipId = await this.access.resolveActorMembershipId(
-          db,
-          auth.tenantId,
-          auth.actorUserId,
-        );
+        const membershipId = auth.membershipId;
         const doc = await dbGetDocumentById(db, auth.tenantId, row.document_id);
         if (!doc) {
           throw new NotFoundException({ code: 'NOT_FOUND', message: 'Upload session not found.' });
@@ -288,11 +280,7 @@ export class UploadsFilesService {
         throw new NotFoundException({ code: 'NOT_FOUND', message: 'Upload session not found.' });
       }
       if (session.initiated_by_user_id !== auth.actorUserId) {
-        const membershipId = await this.access.resolveActorMembershipId(
-          db,
-          auth.tenantId,
-          auth.actorUserId,
-        );
+        const membershipId = auth.membershipId;
         const doc = await dbGetDocumentById(db, auth.tenantId, session.document_id);
         if (!doc) {
           throw new NotFoundException({ code: 'NOT_FOUND', message: 'Upload session not found.' });
@@ -362,11 +350,7 @@ export class UploadsFilesService {
         throw new NotFoundException({ code: 'NOT_FOUND', message: 'Upload session not found.' });
       }
       if (session.initiated_by_user_id !== auth.actorUserId) {
-        const membershipId = await this.access.resolveActorMembershipId(
-          db,
-          auth.tenantId,
-          auth.actorUserId,
-        );
+        const membershipId = auth.membershipId;
         const doc = await dbGetDocumentById(db, auth.tenantId, session.document_id);
         if (!doc) {
           throw new NotFoundException({ code: 'NOT_FOUND', message: 'Upload session not found.' });
@@ -403,11 +387,7 @@ export class UploadsFilesService {
   ): Promise<{ buffer: Buffer; contentType: string; filename: string }> {
     const action = disposition === 'inline' ? 'preview' : 'download';
     const meta = await this.scope.runInTenant(principal, async (db, auth) => {
-      const membershipId = await this.access.resolveActorMembershipId(
-        db,
-        auth.tenantId,
-        auth.actorUserId,
-      );
+      const membershipId = auth.membershipId;
       const doc = await dbGetDocumentById(db, auth.tenantId, documentId);
       if (!doc) {
         throw new NotFoundException({ code: 'NOT_FOUND', message: 'Document not found.' });
@@ -494,11 +474,7 @@ export class UploadsFilesService {
     fileId: string,
   ): Promise<FileDownloadCapabilityResponse> {
     const meta = await this.scope.runInTenant(principal, async (db, auth) => {
-      const membershipId = await this.access.resolveActorMembershipId(
-        db,
-        auth.tenantId,
-        auth.actorUserId,
-      );
+      const membershipId = auth.membershipId;
       const doc = await dbGetDocumentById(db, auth.tenantId, documentId);
       if (!doc) {
         throw new NotFoundException({ code: 'NOT_FOUND', message: 'Document not found.' });

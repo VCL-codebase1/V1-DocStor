@@ -14,14 +14,12 @@ import {
   visibleAuditDocument,
   dbGetDocumentDashboardStats,
   dbGetMembershipClearanceMap,
-  dbGetReservedBytesForTenant,
   dbGetTenantCounts,
   dbGetTenantSettings,
   dbListAuthorisedDocumentAuditEvents,
   dbListTenantAuditEvents,
   dbRecordTenantAuditEvent,
   eq,
-  sql,
   tenantSettings,
   tenants,
   type DbAuditEventRow,
@@ -342,26 +340,13 @@ export class TenantAdminService {
       const canManageTenantOnboarding =
         !report && this.scope.hasTenantPermission(auth, 'tenant:configure');
       // Authoritative live document & storage stats scoped to caller's permissions and clearance.
-      const memRes = await db.execute(sql`
-        SELECT id FROM app.tenant_memberships
-        WHERE tenant_id = ${auth.tenantId}::uuid
-          AND user_profile_id = ${auth.actorUserId}::uuid
-          AND status = 'active'
-        LIMIT 1
-      `);
-      const membershipId = (memRes.rows[0] as { id: string } | undefined)?.id ?? null;
-      const clearance = membershipId
-        ? await dbGetMembershipClearanceMap(db, auth.tenantId, membershipId)
-        : { tenantRank: 2, companyRanks: {}, departmentRanks: {} };
-      const visibility = membershipId
-        ? buildDocumentVisibilityContextFromScoped({
-            membershipId,
-            tenantPermissions: auth.scoped.tenantPermissions,
-            companyPermissions: auth.scoped.companyPermissions,
-            departmentPermissions: auth.scoped.departmentPermissions,
-            clearance,
-          })
-        : null;
+      const { membershipId } = auth;
+      const clearance = await dbGetMembershipClearanceMap(db, auth.tenantId, membershipId);
+      const visibility = buildDocumentVisibilityContextFromScoped({
+        ...auth.scoped,
+        membershipId,
+        clearance,
+      });
       const includeTenantLibs = this.scope.hasTenantPermission(
         auth,
         'library:read',
@@ -370,47 +355,25 @@ export class TenantAdminService {
       const allowedLibCompanyIds = includeTenantLibs
         ? null
         : (this.scope.getAuthorisedCompanyIdsFor(auth, 'library:read', 'library:create') ?? []);
-      const docStats =
-        membershipId && visibility
-          ? await dbGetDocumentDashboardStats(db, {
-              tenantId: auth.tenantId,
-              membershipId,
-              hasTenantRead: visibility.hasTenantRead,
-              allowedCompanyIds: visibility.allowedCompanyIds,
-              allowedDepartmentIds: visibility.allowedDepartmentIds,
-              canUseExplicitGrants: visibility.canUseExplicitGrants,
-              tenantClearanceRank: visibility.tenantClearanceRank,
-              companyClearanceRanks: visibility.companyClearanceRanks,
-              departmentClearanceRanks: visibility.departmentClearanceRanks,
-              includeTenantLibraries: includeTenantLibs,
-              report,
-              reportScope,
-              companyId,
-              allowedLibraryCompanyIds: allowedLibCompanyIds,
-            })
-          : {
-              metrics: {
-                drafts: 0,
-                available: 0,
-                archived: 0,
-                recent: 0,
-                owned: 0,
-                favourites: 0,
-                lifecycle: {},
-                trend: {},
-              },
-              totalDocuments: 0,
-              totalLibraries: 0,
-              filesAwaitingProcessing: 0,
-              quarantinedOrFailedFiles: 0,
-              documentsByCompany: [],
-              documentsByCategory: [],
-            };
-      const reservedBytes = hasTenantDashboard
-        ? await dbGetReservedBytesForTenant(db, auth.tenantId)
-        : null;
+      const docStats = await dbGetDocumentDashboardStats(db, {
+        tenantId: auth.tenantId,
+        membershipId,
+        hasTenantRead: visibility.hasTenantRead,
+        allowedCompanyIds: visibility.allowedCompanyIds,
+        allowedDepartmentIds: visibility.allowedDepartmentIds,
+        canUseExplicitGrants: visibility.canUseExplicitGrants,
+        tenantClearanceRank: visibility.tenantClearanceRank,
+        companyClearanceRanks: visibility.companyClearanceRanks,
+        departmentClearanceRanks: visibility.departmentClearanceRanks,
+        includeTenantLibraries: includeTenantLibs,
+        report,
+        reportScope,
+        companyId,
+        allowedLibraryCompanyIds: allowedLibCompanyIds,
+      });
+      const reservedBytes = hasTenantDashboard ? settings.reserved_bytes : null;
       const recentDocumentRows =
-        !report && visibility?.canUseExplicitGrants
+        !report && visibility.canUseExplicitGrants
           ? ((await dbListAuthorisedDocumentAuditEvents(db, {
               tenantId: auth.tenantId,
               visibility,
@@ -442,8 +405,9 @@ export class TenantAdminService {
         canViewMembers,
         canViewInvitations,
         canReadAudit,
-        canViewDocuments: Boolean(visibility?.canUseExplicitGrants),
+        canViewDocuments: Boolean(visibility.canUseExplicitGrants),
         metrics: docStats.metrics,
+        recentDocuments: docStats.recentDocuments,
         documentsStatus: 'live',
         totalDocuments: docStats.totalDocuments,
         totalLibraries: reportScope ? 0 : docStats.totalLibraries,
@@ -471,27 +435,13 @@ export class TenantAdminService {
       }
 
       const offset = (query.page - 1) * query.pageSize;
-      const memRes = await db.execute(sql`
-        SELECT id FROM app.tenant_memberships
-        WHERE tenant_id = ${auth.tenantId}::uuid
-          AND user_profile_id = ${auth.actorUserId}::uuid
-          AND status = 'active'
-        LIMIT 1
-      `);
-      const membershipId = (memRes.rows[0] as { id: string } | undefined)?.id ?? null;
-      const clearance = membershipId
-        ? await dbGetMembershipClearanceMap(db, auth.tenantId, membershipId)
-        : null;
-      const visibility =
-        membershipId && clearance
-          ? buildDocumentVisibilityContextFromScoped({
-              membershipId,
-              tenantPermissions: auth.scoped.tenantPermissions,
-              companyPermissions: auth.scoped.companyPermissions,
-              departmentPermissions: auth.scoped.departmentPermissions,
-              clearance,
-            })
-          : null;
+      const { membershipId } = auth;
+      const clearance = await dbGetMembershipClearanceMap(db, auth.tenantId, membershipId);
+      const visibility = buildDocumentVisibilityContextFromScoped({
+        ...auth.scoped,
+        membershipId,
+        clearance,
+      });
       const rows = await dbListTenantAuditEvents(db, {
         tenantId: auth.tenantId,
         allowedCompanyIds,
@@ -499,7 +449,7 @@ export class TenantAdminService {
         category: query.category,
         resource: query.resource,
         companyId: query.companyId,
-        documentPredicate: visibility ? visibleAuditDocument(visibility) : undefined,
+        documentPredicate: visibleAuditDocument(visibility),
         eventType: query.eventType,
         outcome: query.outcome,
         fromDate: query.fromDate,

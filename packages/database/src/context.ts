@@ -58,10 +58,11 @@ export async function withTenantContext<T>(
   const userId = context.userId ? uuidSchema.parse(context.userId) : null;
 
   return runInClientTransaction(pool, async (db, client) => {
-    await client.query("SELECT set_config('app.current_tenant_id', $1, true)", [tenantId]);
-    if (userId) {
-      await client.query("SELECT set_config('app.current_user_id', $1, true)", [userId]);
-    }
+    // Install both settings before issuing any RLS-protected SQL. Empty actor means no user.
+    await client.query(
+      "SELECT set_config('app.current_tenant_id', $1, true), set_config('app.current_user_id', $2, true)",
+      [tenantId, userId ?? ''],
+    );
     return callback(db);
   });
 }

@@ -521,6 +521,7 @@ describe('Tenant Administration, Organisation Management & Dynamic RBAC API (e2e
     const scopeSvc = new TenantScopeService({ isConfigured: () => false } as DatabaseService);
 
     const companyAdminAuth: TenantScopedAuthority = {
+      membershipId: '00000000-0000-4000-8000-000000000001',
       tenantId: TENANT_ID,
       actorUserId: TENANT_ADMIN_PROFILE_ID,
       correlationId: 'corr-1',

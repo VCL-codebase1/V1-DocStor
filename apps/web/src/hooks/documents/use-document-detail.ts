@@ -1,7 +1,12 @@
 'use client';
 
+import { refreshDocumentViews } from './refresh-document-views';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { CreateDocumentVersionInput, UpdateDocumentInput } from '@v1-docstor/contracts';
+import type {
+  CreateDocumentVersionInput,
+  UpdateDocumentInput,
+  DocumentDetailItem,
+} from '@v1-docstor/contracts';
 import { useTenantApi } from '@/hooks/tenant/use-tenant-api';
 import {
   archiveDocument,
@@ -26,20 +31,32 @@ export function useDocumentDetail(documentId: string) {
 }
 
 export function useDocumentDetailMutations(documentId: string) {
-  const { tenantId, getAccessToken } = useTenantApi();
+  const { tenantId, userProfileId, getAccessToken, contextKey } = useTenantApi();
   const qc = useQueryClient();
-  const invalidate = () => qc.invalidateQueries({ queryKey: ['documents', tenantId] });
+  const invalidate = () =>
+    refreshDocumentViews(qc, tenantId, userProfileId, { kind: 'document', id: documentId });
 
+  const showSavedDetail = (saved: DocumentDetailItem) => {
+    // The update response omits the viewer's personal favourite flag.
+    qc.setQueriesData<DocumentDetailItem>(
+      {
+        queryKey: ['documents', tenantId, userProfileId, 'detail', documentId, contextKey],
+        exact: true,
+      },
+      (current) => current && { ...saved, favourite: saved.favourite ?? current.favourite },
+    );
+    invalidate();
+  };
   const update = useMutation({
     mutationFn: async (input: UpdateDocumentInput) =>
       updateDocument(await getAccessToken(), tenantId!, documentId, input),
-    onSuccess: invalidate,
+    onSuccess: showSavedDetail,
   });
 
   const archive = useMutation({
     mutationFn: async (reason: string) =>
       archiveDocument(await getAccessToken(), tenantId!, documentId, reason),
-    onSuccess: invalidate,
+    onSuccess: showSavedDetail,
   });
 
   const createVersionWithFile = useMutation({

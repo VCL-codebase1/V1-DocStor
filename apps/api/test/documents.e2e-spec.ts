@@ -264,6 +264,7 @@ describe('Document Management API & Security Controls (e2e)', () => {
       tenantId: TENANT_ID,
       actorUserId: PROFILE_ID,
       correlationId: 'c-1',
+      membershipId: PROFILE_ID,
       hasTenantWideOrgRead: false,
       hasTenantWideMemberRead: false,
       authorisedCompanyIds: ['comp-a'],

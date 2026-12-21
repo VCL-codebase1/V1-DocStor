@@ -1,5 +1,6 @@
 'use client';
 
+import { refreshDocumentViews } from './refresh-document-views';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   CreateFolderInput,
@@ -52,9 +53,9 @@ export function useLibraryFolders(libraryId: string | undefined, includeArchived
 }
 
 export function useLibraryMutations() {
-  const { tenantId, getAccessToken } = useTenantApi();
+  const { tenantId, userProfileId, getAccessToken } = useTenantApi();
   const qc = useQueryClient();
-  const invalidate = () => qc.invalidateQueries({ queryKey: ['documents', tenantId] });
+  const invalidate = () => refreshDocumentViews(qc, tenantId, userProfileId, { kind: 'library' });
 
   const create = useMutation({
     mutationFn: async (input: CreateLibraryInput) =>
@@ -78,9 +79,10 @@ export function useLibraryMutations() {
 }
 
 export function useFolderMutations(libraryId: string | undefined) {
-  const { tenantId, getAccessToken } = useTenantApi();
+  const { tenantId, userProfileId, getAccessToken } = useTenantApi();
   const qc = useQueryClient();
-  const invalidate = () => qc.invalidateQueries({ queryKey: ['documents', tenantId] });
+  const invalidate = () =>
+    refreshDocumentViews(qc, tenantId, userProfileId, { kind: 'folder', libraryId });
 
   const create = useMutation({
     mutationFn: async (input: CreateFolderInput) =>

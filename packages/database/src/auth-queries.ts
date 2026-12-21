@@ -45,6 +45,15 @@ export async function lookupUserIdentity(
   return (result.rows[0] as DbIdentityLookupRow | undefined) ?? null;
 }
 
+// Both bootstrap functions already enforce account and membership boundaries. This
+// returns only workspace identifiers for the guard, never a client-supplied tenant.
+export async function lookupRequestIdentity(db: DatabaseClient, authUserId: string) {
+  const result = await db.execute(sql`SELECT i.*,
+ ARRAY(SELECT w.tenant_id::text FROM app.list_user_workspaces(i.id) w WHERE i.status='active') AS workspace_ids
+ FROM app.lookup_user_identity(${authUserId}::uuid) i`);
+  return result.rows[0] as (DbIdentityLookupRow & { workspace_ids: string[] }) | undefined;
+}
+
 export async function listUserWorkspaces(
   db: DatabaseClient,
   userProfileId: string,
@@ -100,17 +109,21 @@ export async function listActiveRoleAssignments(
     );
 }
 
-export async function evaluateTenantPermissions(
-  db: DatabaseClient,
-  params: {
-    tenantId: string;
-    userProfileId: string;
-    companyId?: string | null;
-    departmentId?: string | null;
-    strictTenantScope?: boolean;
-  },
-): Promise<string[]> {
-  const rows = await db
+type PermissionRow = {
+  permissionCode: string;
+  scopeType: string;
+  companyId: string | null;
+  departmentId: string | null;
+};
+type Actor = { tenantId: string; userProfileId: string };
+type PermissionFilter = {
+  companyId?: string | null;
+  departmentId?: string | null;
+  strictTenantScope?: boolean;
+};
+
+function activePermissions(db: DatabaseClient, params: Actor) {
+  return db
     .select({
       permissionCode: rolePermissions.permissionCode,
       scopeType: roleAssignments.scopeType,
@@ -147,7 +160,17 @@ export async function evaluateTenantPermissions(
         )`,
       ),
     );
-
+}
+export async function evaluateTenantPermissions(
+  db: DatabaseClient,
+  params: Actor & PermissionFilter,
+) {
+  return permissionsForScope(await activePermissions(db, params), params);
+}
+export function permissionsForScope(
+  rows: readonly PermissionRow[],
+  params: PermissionFilter,
+): string[] {
   const granted = new Set<string>();
   for (const row of rows) {
     if (row.scopeType === 'tenant') {
@@ -184,44 +207,10 @@ export async function evaluateScopedPermissions(
   db: DatabaseClient,
   params: { tenantId: string; userProfileId: string },
 ): Promise<ScopedPermissionMap> {
-  const rows = await db
-    .select({
-      permissionCode: rolePermissions.permissionCode,
-      scopeType: roleAssignments.scopeType,
-      companyId: roleAssignments.companyId,
-      departmentId: roleAssignments.departmentId,
-    })
-    .from(roleAssignments)
-    .innerJoin(
-      roles,
-      and(eq(roles.tenantId, roleAssignments.tenantId), eq(roles.id, roleAssignments.roleId)),
-    )
-    .innerJoin(
-      rolePermissions,
-      and(eq(rolePermissions.tenantId, roles.tenantId), eq(rolePermissions.roleId, roles.id)),
-    )
-    .innerJoin(
-      permissions,
-      and(eq(permissions.code, rolePermissions.permissionCode), eq(permissions.status, 'active')),
-    )
-    .where(
-      and(
-        eq(roleAssignments.tenantId, params.tenantId),
-        eq(roleAssignments.status, 'active'),
-        eq(roles.status, 'active'),
-        or(isNull(roleAssignments.expiresAt), gt(roleAssignments.expiresAt, new Date())),
-        sql`EXISTS (
-          SELECT 1
-          FROM app.tenant_memberships tm
-          WHERE tm.id = ${roleAssignments.tenantMembershipId}
-            AND tm.tenant_id = ${params.tenantId}
-            AND tm.user_profile_id = ${params.userProfileId}
-            AND tm.status = 'active'
-            AND (tm.expires_at IS NULL OR tm.expires_at > now())
-        )`,
-      ),
-    );
+  return groupPermissions(await activePermissions(db, params));
+}
 
+export function groupPermissions(rows: readonly PermissionRow[]): ScopedPermissionMap {
   const tenantSet = new Set<string>();
   const companyMap = new Map<string, Set<string>>();
   const departmentMap = new Map<string, Set<string>>();
@@ -264,6 +253,29 @@ export async function evaluateScopedPermissions(
     departmentPermissions,
     allPermissions: Array.from(allSet).sort(),
   };
+}
+
+// Read the membership and its current grants in one snapshot. Keep company and
+// department together until scope matching has completed. An empty grant set is valid.
+export async function readTenantAccess(db: DatabaseClient, params: Actor) {
+  const rows = activePermissions(db, params);
+  const result = await db.execute(sql`
+ SELECT tm.id AS membership_id, COALESCE(ts.mfa_required,true) AS mfa_required,
+   (SELECT coalesce(jsonb_agg(jsonb_build_object(
+      'permissionCode',p.permission_code,'scopeType',p.scope_type,
+      'companyId',p.company_id,'departmentId',p.department_id
+   )), '[]'::jsonb) FROM (${rows}) p) AS grants
+ FROM app.tenant_memberships tm
+ JOIN app.tenants t ON t.id=tm.tenant_id AND t.status IN ('active','read_only')
+ LEFT JOIN app.tenant_settings ts ON ts.tenant_id=tm.tenant_id
+ WHERE tm.tenant_id=${params.tenantId}::uuid AND tm.user_profile_id=${params.userProfileId}::uuid
+   AND tm.status='active' AND (tm.expires_at IS NULL OR tm.expires_at>now())
+ LIMIT 1`);
+  const row = result.rows[0] as
+    { membership_id: string; mfa_required: boolean; grants: PermissionRow[] } | undefined;
+  return (
+    row && { membershipId: row.membership_id, mfaRequired: row.mfa_required, grants: row.grants }
+  );
 }
 
 export async function assertTenantHasRemainingAdmin(

@@ -211,11 +211,7 @@ export class DocumentsService {
     input: RegisterDocumentInput,
   ): Promise<DocumentDetailItem> {
     return this.scope.runInTenant(principal, async (db, auth) => {
-      const membershipId = await this.access.resolveActorMembershipId(
-        db,
-        auth.tenantId,
-        auth.actorUserId,
-      );
+      const membershipId = auth.membershipId;
 
       if (input.ownershipScope === 'tenant') {
         await this.scope.assertTenantPermission(db, auth, 'document', null, 'document:create');
@@ -453,18 +449,14 @@ export class DocumentsService {
     documentId: string,
   ): Promise<DocumentDetailItem> {
     return this.scope.runInTenant(principal, async (db, auth) => {
-      const membershipId = await this.access.resolveActorMembershipId(
-        db,
-        auth.tenantId,
-        auth.actorUserId,
-      );
+      const membershipId = auth.membershipId;
       const doc = await dbGetDocumentById(db, auth.tenantId, documentId);
       if (!doc) {
         throw new NotFoundException({ code: 'NOT_FOUND', message: 'Document not found.' });
       }
-      await this.access.assertDocumentAccess(db, auth, doc, 'read', membershipId);
+      const evaluate = await this.access.assertDocumentAccess(db, auth, doc, 'read', membershipId);
       doc.favourite = await dbTouchPersonalDocument(db, auth.tenantId, membershipId, documentId);
-      return this.hydrateDetail(db, auth, doc, membershipId);
+      return this.hydrateDetail(db, auth, doc, membershipId, evaluate);
     });
   }
 
@@ -474,11 +466,7 @@ export class DocumentsService {
     input: UpdateDocumentInput,
   ): Promise<DocumentDetailItem> {
     return this.scope.runInTenant(principal, async (db, auth) => {
-      const membershipId = await this.access.resolveActorMembershipId(
-        db,
-        auth.tenantId,
-        auth.actorUserId,
-      );
+      const membershipId = auth.membershipId;
       const doc = await dbGetDocumentById(db, auth.tenantId, documentId);
       if (!doc) {
         throw new NotFoundException({ code: 'NOT_FOUND', message: 'Document not found.' });
@@ -589,11 +577,7 @@ export class DocumentsService {
     reason: string,
   ): Promise<DocumentDetailItem> {
     return this.scope.runInTenant(principal, async (db, auth) => {
-      const membershipId = await this.access.resolveActorMembershipId(
-        db,
-        auth.tenantId,
-        auth.actorUserId,
-      );
+      const membershipId = auth.membershipId;
       const doc = await dbGetDocumentById(db, auth.tenantId, documentId);
       if (!doc) {
         throw new NotFoundException({ code: 'NOT_FOUND', message: 'Document not found.' });
@@ -627,11 +611,7 @@ export class DocumentsService {
     documentId: string,
   ): Promise<DocumentVersionItem[]> {
     return this.scope.runInTenant(principal, async (db, auth) => {
-      const membershipId = await this.access.resolveActorMembershipId(
-        db,
-        auth.tenantId,
-        auth.actorUserId,
-      );
+      const membershipId = auth.membershipId;
       const doc = await dbGetDocumentById(db, auth.tenantId, documentId);
       if (!doc) {
         throw new NotFoundException({ code: 'NOT_FOUND', message: 'Document not found.' });
@@ -647,11 +627,7 @@ export class DocumentsService {
     input: CreateDocumentVersionInput,
   ): Promise<DocumentVersionItem> {
     return this.scope.runInTenant(principal, async (db, auth) => {
-      const membershipId = await this.access.resolveActorMembershipId(
-        db,
-        auth.tenantId,
-        auth.actorUserId,
-      );
+      const membershipId = auth.membershipId;
       const doc = await dbGetDocumentById(db, auth.tenantId, documentId);
       if (!doc) {
         throw new NotFoundException({ code: 'NOT_FOUND', message: 'Document not found.' });
@@ -719,11 +695,7 @@ export class DocumentsService {
 
   async listActivity(principal: AuthenticatedPrincipal, documentId: string) {
     return this.scope.runInTenant(principal, async (db, auth) => {
-      const membershipId = await this.access.resolveActorMembershipId(
-        db,
-        auth.tenantId,
-        auth.actorUserId,
-      );
+      const membershipId = auth.membershipId;
       const doc = await dbGetDocumentById(db, auth.tenantId, documentId);
       if (!doc) {
         throw new NotFoundException({ code: 'NOT_FOUND', message: 'Document not found.' });
@@ -777,16 +749,15 @@ export class DocumentsService {
 
   private async hydrateDetail(
     db: Parameters<typeof dbListDocumentVersions>[0],
-    auth: Parameters<DocumentAccessService['evaluateDocumentAccess']>[1],
+    auth: Parameters<DocumentAccessService['forDocument']>[1],
     doc: DbDocumentRow,
     membershipId: string,
+    evaluate = this.access.forDocument(db, auth, doc, membershipId),
   ): Promise<DocumentDetailItem> {
     const summary = mapDocumentRow(doc);
     const versions = await this.loadVersionsWithFiles(db, auth.tenantId, doc.id);
-    const evalCap = async (
-      action: Parameters<DocumentAccessService['evaluateDocumentAccess']>[3],
-    ) => (await this.access.evaluateDocumentAccess(db, auth, doc, action, membershipId)).allowed;
-
+    const evalCap = async (action: Parameters<typeof evaluate>[0]) =>
+      (await evaluate(action)).allowed;
     return {
       ...summary,
       isLegacyReference: doc.is_legacy_reference,

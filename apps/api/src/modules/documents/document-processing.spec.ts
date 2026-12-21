@@ -330,18 +330,22 @@ describe('DocumentProcessingService (PROMPT-007 fail-closed quarantine)', () => 
 
   it('does not disclose classification labels in DocumentAccessService denial messages', async () => {
     const access = new DocumentAccessService();
+    let reads = 0;
     const mockDb = {
-      execute: async () => ({ rows: [{ max_rank: 2 }] }),
-    } as unknown as Parameters<DocumentAccessService['evaluateDocumentAccess']>[0];
+      execute: async () => {
+        reads++;
+        return { rows: [{ max_rank: 2 }] };
+      },
+    } as unknown as Parameters<DocumentAccessService['forDocument']>[0];
     const mockAuth = {
       tenantId: '00000000-0000-4000-8000-000000000001',
       actorUserId: '00000000-0000-4000-8000-000000000099',
       scoped: {
-        tenantPermissions: ['document:read'],
+        tenantPermissions: ['document:read', 'document:preview'],
         companyPermissions: {},
         departmentPermissions: {},
       },
-    } as unknown as Parameters<DocumentAccessService['evaluateDocumentAccess']>[1];
+    } as unknown as Parameters<DocumentAccessService['forDocument']>[1];
     const restrictedDoc = {
       id: '00000000-0000-4000-8000-000000000002',
       ownership_scope: 'tenant',
@@ -351,15 +355,15 @@ describe('DocumentProcessingService (PROMPT-007 fail-closed quarantine)', () => 
       classification_label: 'Highly Restricted',
       classification_code: 'highly_restricted',
       lifecycle_status: 'draft',
-    } as unknown as Parameters<DocumentAccessService['evaluateDocumentAccess']>[2];
+    } as unknown as Parameters<DocumentAccessService['forDocument']>[2];
 
-    const decision = await access.evaluateDocumentAccess(
-      mockDb,
-      mockAuth,
-      restrictedDoc,
-      'read',
-      '00000000-0000-4000-8000-000000000050',
-    );
+    const membershipId = '00000000-0000-4000-8000-000000000050';
+    const evaluate = access.forDocument(mockDb, mockAuth, restrictedDoc, membershipId);
+    const [decision, preview] = await Promise.all([evaluate('read'), evaluate('preview')]);
+    expect(preview.code).toBe('CLEARANCE_INSUFFICIENT');
+    expect(reads).toBe(1);
+    await access.forDocument(mockDb, mockAuth, restrictedDoc, membershipId)('read');
+    expect(reads).toBe(2);
     expect(decision.allowed).toBe(false);
     expect(decision.code).toBe('CLEARANCE_INSUFFICIENT');
     expect(decision.reason).not.toMatch(/Highly Restricted/i);

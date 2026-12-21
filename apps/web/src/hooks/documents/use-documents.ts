@@ -1,8 +1,13 @@
 'use client';
 
 import { apiFetch } from '@/lib/api-client';
+import { refreshDocumentViews } from './refresh-document-views';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { DocumentListQuery, RegisterDocumentInput } from '@v1-docstor/contracts';
+import type {
+  DocumentListQuery,
+  RegisterDocumentInput,
+  DocumentDetailItem,
+} from '@v1-docstor/contracts';
 import { useTenantApi } from '@/hooks/tenant/use-tenant-api';
 import {
   completeDocumentUpload,
@@ -29,7 +34,7 @@ export function useDocuments(query: Partial<DocumentListQuery>, enabled = true) 
 }
 
 export function useRegisterDocumentWithUpload() {
-  const { tenantId, getAccessToken } = useTenantApi();
+  const { tenantId, userProfileId, getAccessToken } = useTenantApi();
   const qc = useQueryClient();
 
   return useMutation({
@@ -60,26 +65,48 @@ export function useRegisterDocumentWithUpload() {
       const uploadStatus = await completeDocumentUpload(token, tenantId!, init.uploadSessionId);
       return { doc, uploadStatus };
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['documents', tenantId] }),
+    onSuccess: () => refreshDocumentViews(qc, tenantId, userProfileId, { kind: 'registered' }),
   });
 }
 
 export function useFavourite(id: string) {
-  const { tenantId, getAccessToken, handleApiError } = useTenantApi();
+  const { tenantId, userProfileId, getAccessToken, handleApiError } = useTenantApi();
   const cache = useQueryClient();
   return useMutation({
     mutationFn: async (favourite: boolean) =>
-      apiFetch('/documents/' + id + '/favourite', await getAccessToken(), {
+      apiFetch<{ favourite: boolean }>('/documents/' + id + '/favourite', await getAccessToken(), {
         method: 'PATCH',
         tenantId: tenantId!,
         body: { favourite },
       }),
     onError: (e) => handleApiError(e),
-    onSuccess: () =>
-      Promise.all(
-        ['tenant', 'documents'].map((key) =>
-          cache.invalidateQueries({ queryKey: [key, tenantId] }),
-        ),
-      ),
+    onSuccess: ({ favourite }) => {
+      // Only patch documents the server already returned for this user.
+      const prefix = ['documents', tenantId, userProfileId];
+      cache.setQueriesData<DocumentDetailItem>(
+        { queryKey: [...prefix, 'detail', id] },
+        (old) => old && { ...old, favourite },
+      );
+      const lists = { queryKey: [...prefix, 'list'] };
+      for (const [key, page] of cache.getQueriesData<Awaited<ReturnType<typeof fetchDocuments>>>(
+        lists,
+      )) {
+        const favourites = (key[4] as Partial<DocumentListQuery>).personal === 'favourites';
+        if (page?.items.some((item) => item.id === id)) {
+          const remove = favourites && !favourite;
+          cache.setQueryData(key, {
+            ...page,
+            total: remove ? Math.max(0, page.total - 1) : page.total,
+            items: remove
+              ? page.items.filter((item) => item.id !== id)
+              : page.items.map((item) => (item.id === id ? { ...item, favourite } : item)),
+          });
+        }
+      }
+      void cache.invalidateQueries(lists);
+      void cache.invalidateQueries({
+        queryKey: ['tenant', tenantId, userProfileId, 'dashboard-overview'],
+      });
+    },
   });
 }

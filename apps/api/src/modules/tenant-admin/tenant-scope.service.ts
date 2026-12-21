@@ -9,7 +9,8 @@ import {
 } from '@nestjs/common';
 import {
   dbRecordTenantAuditEvent,
-  evaluateScopedPermissions,
+  readTenantAccess,
+  groupPermissions,
   type DatabaseClient,
   type ScopedPermissionMap,
 } from '@v1-docstor/database';
@@ -17,6 +18,7 @@ import type { AuthenticatedPrincipal } from '../auth/auth.types.js';
 import { DatabaseService } from '../database/database.service.js';
 
 export interface TenantScopedAuthority {
+  membershipId: string;
   tenantId: string;
   actorUserId: string;
   correlationId: string;
@@ -137,11 +139,19 @@ export class TenantScopeService {
     return this.databaseService.withTenantContext(
       tenantId,
       async (db) => {
-        const scoped = await evaluateScopedPermissions(db, {
+        // Revalidate at the business transaction boundary, including subsequent
+        // phases of uploads. Never cache authority between transactions.
+        const access = await readTenantAccess(db, {
           tenantId,
           userProfileId: actorUserId,
         });
 
+        if (!access)
+          throw new ForbiddenException({
+            code: 'WORKSPACE_FORBIDDEN',
+            message: 'Active workspace membership required.',
+          });
+        const scoped = groupPermissions(access.grants);
         const hasTenantPerm = (...codes: string[]) =>
           codes.some((c) => scoped.tenantPermissions.includes(c));
 
@@ -174,6 +184,7 @@ export class TenantScopeService {
           : Object.keys(scoped.departmentPermissions);
 
         return fn(db, {
+          membershipId: access.membershipId,
           tenantId,
           actorUserId,
           correlationId,

@@ -705,7 +705,12 @@ describe('V1-DocStor Migration 0009 Document Management & Private Storage (Live 
           await dbListAuthorisedDocuments(tx, { ...base, personal, tenantClearanceRank: 5 }),
         ).toHaveLength(2);
       }
-      expect((await dbGetDocumentDashboardStats(tx, base)).metrics.favourites).toBe(1);
+      const dashboard = await dbGetDocumentDashboardStats(tx, base);
+      expect(dashboard.metrics.favourites).toBe(1);
+      expect(dashboard.recentDocuments.map((doc) => doc.id)).toEqual([internalDocId]);
+      expect(
+        (await dbGetDocumentDashboardStats(tx, { ...base, report: true })).recentDocuments,
+      ).toEqual([]);
       expect(await dbTouchPersonalDocument(tx, tenantAId, memAId, internalDocId, false)).toBe(
         false,
       );

@@ -205,6 +205,7 @@ export interface TenantDashboardOverview {
   totalLibraries: number;
   filesAwaitingProcessing: number;
   quarantinedOrFailedFiles: number;
+  recentDocuments: Array<{ id: string; reference: string; title: string }>;
   documentsByCompany: Array<{
     companyId: string | null;
     companyName: string;

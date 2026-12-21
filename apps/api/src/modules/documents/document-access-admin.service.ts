@@ -42,11 +42,7 @@ export class DocumentAccessAdminService {
     documentId: string,
   ): Promise<DocumentAccessGrantItem[]> {
     return this.scope.runInTenant(principal, async (db, auth) => {
-      const membershipId = await this.access.resolveActorMembershipId(
-        db,
-        auth.tenantId,
-        auth.actorUserId,
-      );
+      const membershipId = auth.membershipId;
       const doc = await dbGetDocumentById(db, auth.tenantId, documentId);
       if (!doc) {
         throw new NotFoundException({ code: 'NOT_FOUND', message: 'Document not found.' });
@@ -63,11 +59,7 @@ export class DocumentAccessAdminService {
     input: CreateDocumentAccessGrantInput,
   ): Promise<DocumentAccessGrantItem> {
     return this.scope.runInTenant(principal, async (db, auth) => {
-      const membershipId = await this.access.resolveActorMembershipId(
-        db,
-        auth.tenantId,
-        auth.actorUserId,
-      );
+      const membershipId = auth.membershipId;
       const doc = await dbGetDocumentById(db, auth.tenantId, documentId);
       if (!doc) {
         throw new NotFoundException({ code: 'NOT_FOUND', message: 'Document not found.' });
@@ -145,11 +137,7 @@ export class DocumentAccessAdminService {
     reason: string,
   ): Promise<DocumentAccessGrantItem> {
     return this.scope.runInTenant(principal, async (db, auth) => {
-      const membershipId = await this.access.resolveActorMembershipId(
-        db,
-        auth.tenantId,
-        auth.actorUserId,
-      );
+      const membershipId = auth.membershipId;
       const doc = await dbGetDocumentById(db, auth.tenantId, documentId);
       if (!doc) {
         throw new NotFoundException({ code: 'NOT_FOUND', message: 'Document not found.' });
@@ -226,11 +214,7 @@ export class DocumentAccessAdminService {
     input: CreateMembershipClearanceInput,
   ): Promise<MembershipClearanceItem> {
     return this.scope.runInTenant(principal, async (db, auth) => {
-      const actorMembershipId = await this.access.resolveActorMembershipId(
-        db,
-        auth.tenantId,
-        auth.actorUserId,
-      );
+      const actorMembershipId = auth.membershipId;
 
       if (input.scopeType === 'tenant') {
         await this.scope.assertTenantPermission(

@@ -1,5 +1,5 @@
 'use client';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { App } from 'antd';
 import type { FolderItem, DocumentListQuery } from '@v1-docstor/contracts';
 import {
@@ -33,11 +33,28 @@ export function useLibraryBrowser(initialSearch: string, personal: DocumentListQ
   const foldersQ = useLibraryFolders(libraryId);
   const categoriesQ = useDocumentCategories(false);
   const classificationsQ = useDocumentClassifications();
+  // Wait for a pause in typing. Page, folder, date and dropdown changes stay immediate.
+  const { reference, companyName, departmentName, ownerName } = filters;
+  const text = useMemo(
+    () => ({
+      search: search.trim() || undefined,
+      reference,
+      companyName,
+      departmentName,
+      ownerName,
+    }),
+    [search, reference, companyName, departmentName, ownerName],
+  );
+  const [submittedText, setSubmittedText] = useState(text);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSubmittedText(text), 300);
+    return () => window.clearTimeout(timer);
+  }, [text]);
   const docsQ = useDocuments({
     ...filters,
+    ...submittedText,
     libraryId,
     folderId: folderId ?? undefined,
-    search: search.trim() || undefined,
     categoryId,
     classificationId,
     includeArchived,

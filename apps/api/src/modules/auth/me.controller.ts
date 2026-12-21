@@ -91,21 +91,19 @@ export class MeController {
         });
       }
       activeWorkspace = matched;
-      effectivePermissions = await this.identityResolution.evaluatePermissions({
-        tenantId: targetTenantId,
-        userProfileId: principal.identity.userProfileId,
-      });
     } else if (principal.workspaces.length === 1 && principal.workspaces[0]?.tenantId) {
       activeWorkspace = principal.workspaces[0];
-      effectivePermissions = await this.identityResolution.evaluatePermissions({
-        tenantId: principal.workspaces[0].tenantId,
-        userProfileId: principal.identity.userProfileId,
-      });
     } else if (availableWorkspaces.length === 1 && platformWorkspace) {
       activeWorkspace = platformWorkspace;
     }
 
     if (activeWorkspace?.workspaceType === 'tenant' && activeWorkspace.tenantId) {
+      effectivePermissions =
+        principal.permissionsByTenant?.get(activeWorkspace.tenantId) ??
+        (await this.identityResolution.evaluatePermissions({
+          tenantId: activeWorkspace.tenantId,
+          userProfileId: principal.identity.userProfileId,
+        }));
       if (hasPrivilegedTenantAdminPermission(effectivePermissions)) {
         const normalizedWorkspace: WorkspaceSummary = {
           ...activeWorkspace,

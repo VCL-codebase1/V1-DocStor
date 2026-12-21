@@ -20,7 +20,11 @@ import {
   dbListAuthorisedCompaniesLite,
   evaluateTenantPermissions as dbEvaluateTenantPermissions,
   getPlatformBootstrapStatus as dbGetPlatformBootstrapStatus,
-  getTenantMfaRequired as dbGetTenantMfaRequired,
+  readTenantAccess,
+  permissionsForScope,
+  groupPermissions,
+  lookupRequestIdentity,
+  type DbIdentityLookupRow,
   getTenantStorageSummary as dbGetTenantStorageSummary,
   listActiveRoleAssignments as dbListActiveRoleAssignments,
   listUserWorkspaces as dbListUserWorkspaces,
@@ -102,39 +106,87 @@ export class IdentityResolutionService {
     }
     this.ensureDbConfigured();
 
-    return this.databaseService.withTransaction(async (db) => {
-      const row = await dbLookupUserIdentity(db, authUserId);
-      if (!row) {
-        return null;
-      }
-
-      return {
-        userProfileId: row.id,
-        authUserId: row.auth_user_id,
-        displayName: row.display_name,
-        firstName: row.first_name,
-        lastName: row.last_name,
-        accountStatus: row.status as AccountStatus,
-        lastLoginAt: row.last_login_at ? new Date(row.last_login_at) : null,
-        platformAssignment:
-          row.platform_assignment_id && row.platform_role && row.platform_status
-            ? {
-                id: row.platform_assignment_id,
-                platformRole: row.platform_role as PlatformRole,
-                status: row.platform_status,
-              }
-            : null,
-      };
-    });
+    return this.toIdentity(
+      await this.databaseService.singleStatement((db) => dbLookupUserIdentity(db, authUserId)),
+    );
   }
 
-  async listWorkspacesForUser(userProfileId: string): Promise<WorkspaceSummary[]> {
+  async lookupRequest(authUserId: string) {
+    if (this.customStore) {
+      const identity = await this.customStore.findIdentityByAuthUserId(authUserId);
+      return { identity, workspaceIds: undefined };
+    }
+    this.ensureDbConfigured();
+    const row = await this.databaseService.singleStatement((db) =>
+      lookupRequestIdentity(db, authUserId),
+    );
+    return { identity: this.toIdentity(row), workspaceIds: row?.workspace_ids };
+  }
+
+  private toIdentity(row: DbIdentityLookupRow | null | undefined): ResolvedIdentityRecord | null {
+    if (!row) {
+      return null;
+    }
+
+    return {
+      userProfileId: row.id,
+      authUserId: row.auth_user_id,
+      displayName: row.display_name,
+      firstName: row.first_name,
+      lastName: row.last_name,
+      accountStatus: row.status as AccountStatus,
+      lastLoginAt: row.last_login_at ? new Date(row.last_login_at) : null,
+      platformAssignment:
+        row.platform_assignment_id && row.platform_role && row.platform_status
+          ? {
+              id: row.platform_assignment_id,
+              platformRole: row.platform_role as PlatformRole,
+              status: row.platform_status,
+            }
+          : null,
+    };
+  }
+
+  async resolveTenantRequest(
+    params: { userProfileId: string; tenantId: string; companyId?: string; departmentId?: string },
+    summaries: WorkspaceSummary[],
+  ) {
+    if (this.customStore) {
+      const workspace = summaries.find((ws) => ws.tenantId === params.tenantId);
+      if (!workspace) throw new ForbiddenException('Workspace access denied.');
+      return {
+        mfaRequired: workspace.mfaRequired,
+        effectivePermissions: await this.customStore.evaluatePermissions(params),
+      };
+    }
+    return this.databaseService.withTenantContext(
+      params.tenantId,
+      async (db) => {
+        const access = await readTenantAccess(db, params);
+        if (!access)
+          throw new ForbiddenException({
+            code: 'WORKSPACE_FORBIDDEN',
+            message: 'Active workspace membership required.',
+          });
+        const all = permissionsForScope(access.grants, {});
+        return {
+          mfaRequired: access.mfaRequired || hasPrivilegedTenantAdminPermission(all),
+          effectivePermissions: permissionsForScope(access.grants, params),
+        };
+      },
+      params.userProfileId,
+    );
+  }
+  async listWorkspacesForUser(
+    userProfileId: string,
+    permissionsByTenant?: Map<string, string[]>,
+  ): Promise<WorkspaceSummary[]> {
     if (this.customStore) {
       return this.customStore.listWorkspacesForUser(userProfileId);
     }
     this.ensureDbConfigured();
 
-    const rawWorkspaces = await this.databaseService.withTransaction((db) =>
+    const rawWorkspaces = await this.databaseService.singleStatement((db) =>
       dbListUserWorkspaces(db, userProfileId),
     );
 
@@ -148,17 +200,13 @@ export class IdentityResolutionService {
               tenantId: ws.tenant_id,
               membershipId: ws.membership_id,
             });
-            const tenantMfaRequired = await dbGetTenantMfaRequired(db, ws.tenant_id);
-            const tenantPermissions = await dbEvaluateTenantPermissions(db, {
-              tenantId: ws.tenant_id,
-              userProfileId,
-            });
-
-            const strictTenantPerms = await dbEvaluateTenantPermissions(db, {
-              tenantId: ws.tenant_id,
-              userProfileId,
-              strictTenantScope: true,
-            });
+            const access = await readTenantAccess(db, { tenantId: ws.tenant_id, userProfileId });
+            if (!access || access.membershipId !== ws.membership_id)
+              throw new ForbiddenException('Workspace membership changed.');
+            const tenantMfaRequired = access.mfaRequired;
+            const { allPermissions: tenantPermissions, tenantPermissions: strictTenantPerms } =
+              groupPermissions(access.grants);
+            permissionsByTenant?.set(ws.tenant_id, tenantPermissions);
             const canReadAllCompanies = strictTenantPerms.some((p) =>
               ['organisation:read', 'organisation:manage', 'tenant:configure'].includes(p),
             );
@@ -397,7 +445,7 @@ export class IdentityResolutionService {
     if (!this.databaseService.isConfigured()) {
       return;
     }
-    await this.databaseService.withTransaction((db) => dbRecordUserLogin(db, userProfileId));
+    await this.databaseService.singleStatement((db) => dbRecordUserLogin(db, userProfileId));
   }
 
   async getPlatformOverviewStats(): Promise<{
@@ -409,6 +457,6 @@ export class IdentityResolutionService {
     }
     this.ensureDbConfigured();
 
-    return this.databaseService.withTransaction((db) => dbGetPlatformBootstrapStatus(db));
+    return this.databaseService.singleStatement((db) => dbGetPlatformBootstrapStatus(db));
   }
 }

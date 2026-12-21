@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import type { DatabaseConnectionStatus } from '@v1-docstor/contracts';
 import {
   createDatabasePool,
+  createDrizzleClient,
   withTenantContext as runWithTenantContext,
   withTransaction as runWithTransaction,
   type DatabaseClient,
@@ -66,6 +67,12 @@ export class DatabaseService implements OnModuleDestroy {
     } finally {
       client?.release();
     }
+  }
+
+  /** One atomic database function call, only for operations without tenant context. */
+  async singleStatement<T>(statement: (db: DatabaseClient) => Promise<T>): Promise<T> {
+    if (!this.pool) throw new Error('Database runtime pool is not configured.');
+    return statement(createDrizzleClient(this.pool));
   }
 
   async withTransaction<T>(callback: (db: DatabaseClient) => Promise<T>): Promise<T> {
