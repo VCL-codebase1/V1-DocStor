@@ -2,12 +2,8 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { useTenantApi } from '@/hooks/tenant/use-tenant-api';
-import {
-  fetchBranches,
-  fetchCompanies,
-  fetchDepartments,
-  fetchMemberships,
-} from '@/lib/tenant-api-client';
+import { fetchDocumentMemberOptions } from '@/lib/document-api-client';
+import { fetchBranches, fetchCompanies, fetchDepartments } from '@/lib/tenant-api-client';
 
 export function useDocLookupCompanies() {
   const { tenantId, userProfileId, getAccessToken } = useTenantApi();
@@ -36,11 +32,16 @@ export function useDocLookupBranches() {
   });
 }
 
-export function useDocLookupMembers() {
+export function useDocLookupMembers(companyId?: string) {
   const { tenantId, userProfileId, getAccessToken } = useTenantApi();
   return useQuery({
-    queryKey: ['documents', tenantId, userProfileId, 'lookup-members'],
+    queryKey: ['documents', tenantId, userProfileId, 'lookup-members', companyId ?? 'all'],
     enabled: Boolean(tenantId),
-    queryFn: async () => fetchMemberships(await getAccessToken(), tenantId!, { pageSize: 100 }),
+    queryFn: async () => {
+      const items = await fetchDocumentMemberOptions(await getAccessToken(), tenantId!, {
+        companyId,
+      });
+      return { items };
+    },
   });
 }

@@ -1,11 +1,11 @@
 'use client';
 
 import { Form, Input, Radio, Select } from 'antd';
-import type { DocumentCategoryItem, TenantMembershipSummaryItem } from '@v1-docstor/contracts';
+import type { DocumentCategoryItem, DocumentMemberOption } from '@v1-docstor/contracts';
 
 interface StepInfoProps {
   categories: DocumentCategoryItem[];
-  members: TenantMembershipSummaryItem[];
+  members: DocumentMemberOption[];
 }
 
 export function StepInfo({ categories, members }: StepInfoProps) {
@@ -52,7 +52,7 @@ export function StepInfo({ categories, members }: StepInfoProps) {
               .filter((m) => m.status === 'active')
               .map((m) => ({
                 value: m.id,
-                label: m.email ? `${m.displayName} (${m.email})` : m.displayName,
+                label: m.jobTitle ? `${m.displayName} — ${m.jobTitle}` : m.displayName,
               }))}
           />
         </Form.Item>

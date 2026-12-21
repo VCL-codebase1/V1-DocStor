@@ -24,9 +24,15 @@ import {
   registerDocumentSchema,
   updateDocumentSchema,
 } from '@v1-docstor/contracts';
+import { z } from 'zod';
 import { CurrentPrincipal, RequireStepUp } from '../auth/auth.decorators.js';
 import type { AuthenticatedPrincipal } from '../auth/auth.types.js';
 import { DocumentsService } from './documents.service.js';
+
+const memberLookupQuerySchema = z.object({
+  companyId: z.string().uuid().optional(),
+  search: z.string().trim().max(120).optional(),
+});
 
 @ApiTags('Documents & Versions')
 @ApiBearerAuth()
@@ -71,6 +77,25 @@ export class DocumentsController {
       });
     }
     return this.service.registerDocument(principal, parsed.data);
+  }
+
+  @Get('lookups/members')
+  @ApiOperation({
+    summary:
+      'List minimal active member options eligible for document ownership, access grants, or clearances',
+  })
+  listDocumentMemberOptions(
+    @CurrentPrincipal() principal: AuthenticatedPrincipal,
+    @Query() rawQuery: Record<string, unknown>,
+  ) {
+    const parsed = memberLookupQuerySchema.safeParse(rawQuery);
+    if (!parsed.success) {
+      throw new BadRequestException({
+        code: 'VALIDATION_FAILED',
+        message: parsed.error.issues[0]?.message ?? 'Invalid member lookup query.',
+      });
+    }
+    return this.service.listDocumentMemberOptions(principal, parsed.data);
   }
 
   @Get(':documentId')

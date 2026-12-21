@@ -10,6 +10,7 @@ import type {
   CreateDocumentVersionInput,
   DocumentDetailItem,
   DocumentListQuery,
+  DocumentMemberOption,
   DocumentSummaryItem,
   DocumentVersionItem,
   PaginatedResponse,
@@ -29,6 +30,7 @@ import {
   dbRecordTenantAuditEvent,
   sql,
   sqlTextArray,
+  sqlUuidArray,
   type DbAuditEventRow,
   type DbDocumentRow,
 } from '@v1-docstor/database';
@@ -55,6 +57,109 @@ export class DocumentsService {
     configService: ConfigService<ApiEnv, true>,
   ) {
     this.stepUpMaxAgeMs = configService.get('STEP_UP_MAX_AGE_MINUTES', { infer: true }) * 60 * 1000;
+  }
+
+  async listDocumentMemberOptions(
+    principal: AuthenticatedPrincipal,
+    query: { companyId?: string; search?: string } = {},
+  ): Promise<DocumentMemberOption[]> {
+    const LOOKUP_PERMS = [
+      'document:create',
+      'document:update',
+      'document:access_grant',
+      'document:access_revoke',
+      'document:clearance_manage',
+      'document:clearance_read',
+      'membership:read',
+    ];
+    return this.scope.runInTenant(principal, async (db, auth) => {
+      const hasTenantScope = this.scope.hasTenantPermission(auth, ...LOOKUP_PERMS);
+      let allowedCompanyIds: string[] | null = null;
+
+      if (!hasTenantScope) {
+        const companyIds = new Set<string>(
+          this.scope.getAuthorisedCompanyIdsFor(auth, ...LOOKUP_PERMS) ?? [],
+        );
+        const deptIds = Object.entries(auth.scoped.departmentPermissions)
+          .filter(([, perms]) => perms.some((p) => LOOKUP_PERMS.includes(p)))
+          .map(([did]) => did);
+        if (deptIds.length > 0) {
+          const deptRes = await db.execute(sql`
+            SELECT DISTINCT company_id FROM app.departments
+            WHERE tenant_id = ${auth.tenantId}::uuid
+              AND id = ANY(${sqlUuidArray(deptIds)})
+          `);
+          for (const row of deptRes.rows as unknown as Array<{ company_id: string }>) {
+            companyIds.add(row.company_id);
+          }
+        }
+        if (companyIds.size === 0) {
+          throw new ForbiddenException({
+            code: 'INSUFFICIENT_PERMISSION',
+            message: 'You do not have permission to list eligible document members.',
+          });
+        }
+        allowedCompanyIds = Array.from(companyIds);
+      }
+
+      const pattern = query.search ? `%${query.search}%` : null;
+      const scopeFilter =
+        allowedCompanyIds === null
+          ? sql`true`
+          : sql`(
+              tm.user_profile_id = ${auth.actorUserId}::uuid
+              OR EXISTS (
+                SELECT 1 FROM app.company_memberships cm
+                WHERE cm.tenant_id = tm.tenant_id
+                  AND cm.tenant_membership_id = tm.id
+                  AND cm.status = 'active'
+                  AND cm.company_id = ANY(${sqlUuidArray(allowedCompanyIds)})
+              )
+            )`;
+
+      const res = await db.execute(sql`
+        SELECT
+          tm.id,
+          up.display_name,
+          tm.job_title
+        FROM app.tenant_memberships tm
+        INNER JOIN app.user_profiles up ON up.id = tm.user_profile_id
+        WHERE tm.tenant_id = ${auth.tenantId}::uuid
+          AND tm.status = 'active'
+          AND up.status = 'active'
+          AND ${scopeFilter}
+          AND (
+            ${query.companyId ?? null}::uuid IS NULL
+            OR EXISTS (
+              SELECT 1 FROM app.company_memberships cm2
+              WHERE cm2.tenant_id = tm.tenant_id
+                AND cm2.tenant_membership_id = tm.id
+                AND cm2.company_id = ${query.companyId ?? null}::uuid
+                AND cm2.status = 'active'
+            )
+          )
+          AND (
+            ${pattern}::text IS NULL
+            OR up.display_name ILIKE ${pattern}::text
+            OR COALESCE(tm.job_title, '') ILIKE ${pattern}::text
+          )
+        ORDER BY up.display_name ASC
+        LIMIT 200
+      `);
+
+      return (
+        res.rows as unknown as Array<{
+          id: string;
+          display_name: string;
+          job_title: string | null;
+        }>
+      ).map((row) => ({
+        id: row.id,
+        displayName: row.display_name,
+        jobTitle: row.job_title,
+        status: 'active' as const,
+      }));
+    });
   }
 
   async listDocuments(

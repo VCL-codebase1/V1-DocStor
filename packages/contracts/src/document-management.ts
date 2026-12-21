@@ -614,3 +614,14 @@ export interface MembershipClearanceItem {
   revokedAt: string | null;
   revocationReason: string | null;
 }
+
+/**
+ * Minimal active member projection used by document owner / access grant / clearance pickers
+ * so non-admin roles with document permissions do not require membership:read access.
+ */
+export interface DocumentMemberOption {
+  id: string;
+  displayName: string;
+  jobTitle: string | null;
+  status: 'active';
+}

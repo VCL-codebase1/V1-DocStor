@@ -23,8 +23,11 @@ import {
   type IdentityStorePort,
 } from '../src/modules/auth/identity-resolution.service.js';
 import { SUPABASE_JWKS_RESOLVER } from '../src/modules/auth/supabase-jwt-verifier.service.js';
+import { ConfigService } from '@nestjs/config';
 import { DocumentAccessService } from '../src/modules/documents/document-access.service.js';
 import { translateDocumentDbError } from '../src/modules/documents/document-mappers.js';
+import { DocumentsService } from '../src/modules/documents/documents.service.js';
+import type { TenantScopeService } from '../src/modules/tenant-admin/tenant-scope.service.js';
 
 const AUTH_USER_ID = 'cccc3333-cccc-4ccc-8ccc-cccccccccc01';
 const PROFILE_ID = '01000000-0000-4000-8000-000000000911';
@@ -156,6 +159,7 @@ describe('Document Management API & Security Controls (e2e)', () => {
       { m: 'get', p: '/api/v1/document-classifications' },
       { m: 'get', p: '/api/v1/document-numbering' },
       { m: 'get', p: '/api/v1/documents' },
+      { m: 'get', p: '/api/v1/documents/lookups/members' },
       { m: 'post', p: '/api/v1/uploads' },
       { m: 'get', p: '/api/v1/document-clearances' },
     ] as const;
@@ -279,5 +283,54 @@ describe('Document Management API & Security Controls (e2e)', () => {
     expect(() => translateDocumentDbError({ code: '42501' }, 'fallback')).toThrow(
       ForbiddenException,
     );
+  });
+
+  it('allows document:create-only actors to list minimal member options without membership:read and denies unauthorised actors', async () => {
+    const mockDb = {
+      execute: async () => ({
+        rows: [
+          {
+            id: '03000000-0000-4000-8000-000000000001',
+            display_name: 'Alice Controller',
+            job_title: 'Document Controller',
+          },
+        ],
+      }),
+    };
+    const buildSvc = (tenantPermissions: string[]) => {
+      const mockScope = {
+        runInTenant: async (_p: unknown, fn: (db: unknown, auth: unknown) => Promise<unknown>) =>
+          fn(mockDb, {
+            tenantId: TENANT_ID,
+            actorUserId: PROFILE_ID,
+            scoped: {
+              tenantPermissions,
+              companyPermissions: {},
+              departmentPermissions: {},
+            },
+          }),
+        hasTenantPermission: (
+          auth: { scoped: { tenantPermissions: string[] } },
+          ...any: string[]
+        ) => any.some((code) => auth.scoped.tenantPermissions.includes(code)),
+        getAuthorisedCompanyIdsFor: () => [],
+      } as unknown as TenantScopeService;
+      const cfg = { get: () => 15 } as unknown as ConfigService;
+      return new DocumentsService(mockScope, new DocumentAccessService(), cfg as never);
+    };
+
+    const allowed = await buildSvc(['document:create']).listDocumentMemberOptions({} as never);
+    expect(allowed).toEqual([
+      {
+        id: '03000000-0000-4000-8000-000000000001',
+        displayName: 'Alice Controller',
+        jobTitle: 'Document Controller',
+        status: 'active',
+      },
+    ]);
+
+    await expect(
+      buildSvc(['dashboard:read']).listDocumentMemberOptions({} as never),
+    ).rejects.toThrow(ForbiddenException);
   });
 });

@@ -1,15 +1,12 @@
 'use client';
 
 import { Checkbox, DatePicker, Form, Input, Modal, Select } from 'antd';
-import type {
-  CreateDocumentAccessGrantInput,
-  TenantMembershipSummaryItem,
-} from '@v1-docstor/contracts';
+import type { CreateDocumentAccessGrantInput, DocumentMemberOption } from '@v1-docstor/contracts';
 type IsoDateLike = { toISOString(): string };
 
 interface GrantAccessModalProps {
   open: boolean;
-  members: TenantMembershipSummaryItem[];
+  members: DocumentMemberOption[];
   submitting: boolean;
   onCancel: () => void;
   onSubmit: (input: CreateDocumentAccessGrantInput) => Promise<void>;
@@ -35,7 +32,7 @@ export function GrantAccessModal({
       title="Grant explicit document access"
       okText="Grant access"
       confirmLoading={submitting}
-      maskClosable={false}
+      mask={{ closable: false }}
       keyboard={false}
       onCancel={() => {
         form.resetFields();
@@ -69,7 +66,7 @@ export function GrantAccessModal({
               .filter((m) => m.status === 'active')
               .map((m) => ({
                 value: m.id,
-                label: m.email ? `${m.displayName} (${m.email})` : m.displayName,
+                label: m.jobTitle ? `${m.displayName} — ${m.jobTitle}` : m.displayName,
               }))}
           />
         </Form.Item>

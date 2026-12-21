@@ -11,6 +11,7 @@ import type {
   DocumentDetailItem,
   DocumentLibraryItem,
   DocumentListQuery,
+  DocumentMemberOption,
   DocumentNumberingConfigItem,
   DocumentSummaryItem,
   DocumentVersionItem,
@@ -231,6 +232,20 @@ export const updateDocumentNumbering = (
     method: 'PATCH',
     body: JSON.stringify(input),
   });
+
+export const fetchDocumentMemberOptions = (
+  token: string,
+  tenantId: string,
+  params?: { companyId?: string; search?: string },
+) =>
+  docRequest<DocumentMemberOption[]>(
+    `/documents/lookups/members${toQs({
+      companyId: params?.companyId,
+      search: params?.search,
+    })}`,
+    token,
+    tenantId,
+  );
 
 export const fetchDocuments = (
   token: string,

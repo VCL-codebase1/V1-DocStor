@@ -8,13 +8,13 @@ import type {
   CreateMembershipClearanceInput,
   DepartmentSummaryItem,
   DocumentClassificationItem,
-  TenantMembershipSummaryItem,
+  DocumentMemberOption,
 } from '@v1-docstor/contracts';
 type IsoDateLike = { toISOString(): string };
 
 interface GrantClearanceModalProps {
   open: boolean;
-  members: TenantMembershipSummaryItem[];
+  members: DocumentMemberOption[];
   classifications: DocumentClassificationItem[];
   companies: CompanySummaryItem[];
   departments: DepartmentSummaryItem[];
@@ -51,7 +51,7 @@ export function GrantClearanceModal({
       title="Grant confidentiality clearance"
       okText="Grant clearance"
       confirmLoading={submitting}
-      maskClosable={false}
+      mask={{ closable: false }}
       keyboard={false}
       onCancel={() => {
         form.resetFields();
@@ -80,7 +80,7 @@ export function GrantClearanceModal({
               .filter((m) => m.status === 'active')
               .map((m) => ({
                 value: m.id,
-                label: m.email ? `${m.displayName} (${m.email})` : m.displayName,
+                label: m.jobTitle ? `${m.displayName} — ${m.jobTitle}` : m.displayName,
               }))}
           />
         </Form.Item>
