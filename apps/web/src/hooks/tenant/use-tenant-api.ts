@@ -2,12 +2,14 @@
 
 import { useCallback, useMemo, useState } from 'react';
 import { App } from 'antd';
+import { useWorkspaceScope } from '@/hooks/use-sidebar-state';
 import { useAuthSession } from '@/hooks/use-auth-session';
 import { ApiRequestError } from '@/lib/api-client';
 import { notifySessionExpired } from '@/lib/session-expiry';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 export function useTenantApi() {
+  const { selectedCompanyId } = useWorkspaceScope();
   const { userContext } = useAuthSession();
   const { message } = App.useApp();
   const [stepUpOpen, setStepUpOpen] = useState(false);
@@ -59,6 +61,8 @@ export function useTenantApi() {
   );
 
   return {
+    companyId: selectedCompanyId === 'all' ? undefined : selectedCompanyId,
+    contextKey: [userContext?.activeWorkspace, permissions, selectedCompanyId],
     tenantId,
     userProfileId,
     permissions,

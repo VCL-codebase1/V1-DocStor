@@ -1,4 +1,5 @@
 'use client';
+import { FavouriteButton } from '../shared/favourite-button';
 
 import Link from 'next/link';
 import { Card } from 'antd';
@@ -15,28 +16,31 @@ export function LiveDocumentGrid({ documents }: { documents: DocumentSummaryItem
   return (
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
       {documents.map((doc) => (
-        <Link key={doc.id} href={`/documents/${doc.id}`} className="no-underline">
-          <Card hoverable size="small" className="h-full border-[#E8E4DD]">
-            <div className="flex items-start gap-2.5">
-              <FileTextOutlined
-                style={{ fontSize: 20, color: BRAND_COLORS.brownPrimary, marginTop: 2 }}
-              />
-              <div className="min-w-0 flex-1">
-                <div className="truncate text-[13.5px] font-semibold text-[#29251F]">
-                  {doc.title}
-                </div>
-                <div className="text-[11.5px] text-[#5F5F5F]">
-                  {doc.reference} · {doc.latestVersionLabel ?? 'v0.1'}
-                </div>
-                <div className="mt-2 flex flex-wrap gap-1">
-                  <ClassificationBadge code={doc.classificationCode} />
-                  <LifecycleStatusBadge status={doc.lifecycleStatus} />
-                  <ProcessingStatusBadge status={doc.latestFileProcessingStatus} />
+        <div key={doc.id}>
+          <FavouriteButton doc={doc} />
+          <Link href={`/documents/${doc.id}`} className="no-underline">
+            <Card hoverable size="small" className=" border-[#E8E4DD]">
+              <div className="flex items-start gap-2.5">
+                <FileTextOutlined
+                  style={{ fontSize: 20, color: BRAND_COLORS.brownPrimary, marginTop: 2 }}
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-[13.5px] font-semibold text-[#29251F]">
+                    {doc.title}
+                  </div>
+                  <div className="text-[11.5px] text-[#5F5F5F]">
+                    {doc.reference} · {doc.latestVersionLabel ?? 'v0.1'}
+                  </div>
+                  <div className="mt-2 flex flex-wrap gap-1">
+                    <ClassificationBadge code={doc.classificationCode} />
+                    <LifecycleStatusBadge status={doc.lifecycleStatus} />
+                    <ProcessingStatusBadge status={doc.latestFileProcessingStatus} />
+                  </div>
                 </div>
               </div>
-            </div>
-          </Card>
-        </Link>
+            </Card>
+          </Link>
+        </div>
       ))}
     </div>
   );

@@ -1,5 +1,6 @@
 'use client';
 
+import { apiFetch } from '@/lib/api-client';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { DocumentListQuery, RegisterDocumentInput } from '@v1-docstor/contracts';
 import { useTenantApi } from '@/hooks/tenant/use-tenant-api';
@@ -10,12 +11,20 @@ import {
   registerDocument,
 } from '@/lib/document-api-client';
 
-export function useDocuments(query: Partial<DocumentListQuery>) {
-  const { tenantId, userProfileId, getAccessToken } = useTenantApi();
+export function useDocuments(query: Partial<DocumentListQuery>, enabled = true) {
+  const { tenantId, userProfileId, getAccessToken, contextKey, companyId } = useTenantApi();
   return useQuery({
-    queryKey: ['documents', tenantId, userProfileId, 'list', query],
-    enabled: Boolean(tenantId),
-    queryFn: async () => fetchDocuments(await getAccessToken(), tenantId!, query),
+    queryKey: ['documents', tenantId, userProfileId, 'list', query, contextKey],
+    enabled: enabled && Boolean(tenantId),
+    staleTime: 0,
+    gcTime: 0,
+    refetchInterval: 60000,
+    refetchOnWindowFocus: true,
+    queryFn: async () =>
+      fetchDocuments(await getAccessToken(), tenantId!, {
+        ...query,
+        companyId: query.companyId ?? companyId,
+      }),
   });
 }
 
@@ -52,5 +61,25 @@ export function useRegisterDocumentWithUpload() {
       return { doc, uploadStatus };
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ['documents', tenantId] }),
+  });
+}
+
+export function useFavourite(id: string) {
+  const { tenantId, getAccessToken, handleApiError } = useTenantApi();
+  const cache = useQueryClient();
+  return useMutation({
+    mutationFn: async (favourite: boolean) =>
+      apiFetch('/documents/' + id + '/favourite', await getAccessToken(), {
+        method: 'PATCH',
+        tenantId: tenantId!,
+        body: { favourite },
+      }),
+    onError: (e) => handleApiError(e),
+    onSuccess: () =>
+      Promise.all(
+        ['tenant', 'documents'].map((key) =>
+          cache.invalidateQueries({ queryKey: [key, tenantId] }),
+        ),
+      ),
   });
 }

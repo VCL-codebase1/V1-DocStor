@@ -15,9 +15,11 @@ import {
 } from '@/lib/document-api-client';
 
 export function useDocumentDetail(documentId: string) {
-  const { tenantId, userProfileId, getAccessToken } = useTenantApi();
+  const { tenantId, userProfileId, getAccessToken, contextKey } = useTenantApi();
   return useQuery({
-    queryKey: ['documents', tenantId, userProfileId, 'detail', documentId],
+    queryKey: ['documents', tenantId, userProfileId, 'detail', documentId, contextKey],
+    staleTime: 0,
+    gcTime: 0,
     enabled: Boolean(tenantId && documentId),
     queryFn: async () => fetchDocumentDetail(await getAccessToken(), tenantId!, documentId),
   });

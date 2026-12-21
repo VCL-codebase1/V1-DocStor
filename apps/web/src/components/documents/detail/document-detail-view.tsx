@@ -1,4 +1,5 @@
 'use client';
+import { FavouriteButton } from '../shared/favourite-button';
 
 import { useState } from 'react';
 import { App, Button, Card, Tabs } from 'antd';
@@ -53,6 +54,7 @@ export function DocumentDetailView({
         description={`${doc.reference} · ${doc.latestVersionLabel ?? 'v0.1'} · ${doc.classificationLabel}`}
         actions={
           <>
+            <FavouriteButton doc={doc} />{' '}
             {doc.capabilities.canDownload &&
             latestFile?.processingStatus === 'available' &&
             latestFile.isPromoted ? (

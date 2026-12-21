@@ -1,10 +1,11 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useLibraryBrowser } from '@/hooks/documents/use-library-browser';
 import Link from 'next/link';
-import { App, Button } from 'antd';
+import { AdvancedFilters } from './advanced-filters';
+import { Button, Pagination } from 'antd';
 import { FileAddOutlined, FolderOpenOutlined } from '@ant-design/icons';
-import type { FolderItem } from '@v1-docstor/contracts';
+import type { DocumentListQuery } from '@v1-docstor/contracts';
 import { FolderFormModal } from '@/components/documents/library/folder-form-modal';
 import { LiveDocumentFilterBar } from '@/components/documents/library/live-document-filter-bar';
 import { LiveDocumentGrid } from '@/components/documents/library/live-document-grid';
@@ -13,80 +14,34 @@ import { LiveFolderStrip } from '@/components/documents/library/live-folder-stri
 import { DocumentSubnav } from '@/components/documents/shared/document-subnav';
 import { PageHeader } from '@/components/shared/page-header';
 import { EmptyState, ErrorState, LoadingState } from '@/components/shared/state-feedback';
-import {
-  useDocumentCategories,
-  useDocumentClassifications,
-} from '@/hooks/documents/use-document-config';
-import { useDocuments } from '@/hooks/documents/use-documents';
-import {
-  useFolderMutations,
-  useLibraries,
-  useLibraryFolders,
-} from '@/hooks/documents/use-libraries-folders';
-import { useTenantApi } from '@/hooks/tenant/use-tenant-api';
-
-export function LiveDocumentLibraryView() {
-  const { message } = App.useApp();
-  const { hasPermission } = useTenantApi();
-  const [libraryId, setLibraryId] = useState<string | undefined>();
-  const [folderId, setFolderId] = useState<string | null>(null);
-  const [search, setSearch] = useState('');
-  const [categoryId, setCategoryId] = useState<string | undefined>();
-  const [classificationId, setClassificationId] = useState<string | undefined>();
-  const [includeArchived, setIncludeArchived] = useState(false);
-  const [viewMode, setViewMode] = useState<'list' | 'grid'>('list');
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(20);
-  const [folderModalOpen, setFolderModalOpen] = useState(false);
-
-  const librariesQ = useLibraries({ pageSize: 100 });
-  const foldersQ = useLibraryFolders(libraryId);
-  const categoriesQ = useDocumentCategories(false);
-  const classificationsQ = useDocumentClassifications();
-  const docsQ = useDocuments({
-    libraryId,
-    folderId: folderId ?? undefined,
-    search: search.trim() || undefined,
-    categoryId,
-    classificationId,
-    includeArchived,
-    page,
-    pageSize,
-  });
-  const folderMut = useFolderMutations(libraryId);
-
-  const allFolders = useMemo(() => foldersQ.data ?? [], [foldersQ.data]);
-  const visibleFolders = useMemo(
-    () => allFolders.filter((f) => f.parentFolderId === folderId),
-    [allFolders, folderId],
-  );
-  const breadcrumbs = useMemo(() => {
-    const trail: FolderItem[] = [];
-    let currentId = folderId;
-    const byId = new Map(allFolders.map((f) => [f.id, f]));
-    while (currentId) {
-      const f = byId.get(currentId);
-      if (!f) break;
-      trail.unshift(f);
-      currentId = f.parentFolderId;
-    }
-    return trail;
-  }, [allFolders, folderId]);
-
-  const canCreateDoc = hasPermission('document:create');
-  const canCreateFolder = hasPermission('folder:create') && Boolean(libraryId);
+export function LiveDocumentLibraryView({
+  initialSearch = '',
+  personal,
+}: {
+  initialSearch?: string;
+  personal?: DocumentListQuery['personal'];
+}) {
+  const vm = useLibraryBrowser(initialSearch, personal);
 
   return (
     <div className="space-y-2 pb-10">
       <PageHeader
-        title="Document Library"
+        title={
+          vm.filters.personal === 'favourites'
+            ? 'Favourites'
+            : vm.filters.personal === 'recent'
+              ? 'Recently accessed'
+              : vm.filters.personal === 'owned'
+                ? 'Owned by me'
+                : 'Document Library'
+        }
         description="Browse, search and manage authorised organisational documents."
         actions={
           <>
             <Link href="/documents/libraries">
               <Button icon={<FolderOpenOutlined />}>Libraries</Button>
             </Link>
-            {canCreateDoc ? (
+            {vm.canCreateDoc ? (
               <Link href="/documents/new">
                 <Button type="primary" icon={<FileAddOutlined />}>
                   Register document
@@ -100,97 +55,126 @@ export function LiveDocumentLibraryView() {
       <DocumentSubnav />
 
       <LiveDocumentFilterBar
-        libraryId={libraryId}
-        libraries={librariesQ.data?.items ?? []}
-        categories={categoriesQ.data ?? []}
-        classifications={classificationsQ.data ?? []}
-        search={search}
-        categoryId={categoryId}
-        classificationId={classificationId}
-        includeArchived={includeArchived}
-        viewMode={viewMode}
+        libraryId={vm.libraryId}
+        libraries={vm.librariesQ.data?.items ?? []}
+        categories={vm.categoriesQ.data ?? []}
+        classifications={vm.classificationsQ.data ?? []}
+        search={vm.search}
+        categoryId={vm.categoryId}
+        classificationId={vm.classificationId}
+        includeArchived={vm.includeArchived}
+        viewMode={vm.viewMode}
         onLibraryChange={(val) => {
-          setLibraryId(val);
-          setFolderId(null);
-          setPage(1);
+          vm.setLibraryId(val);
+          vm.setFolderId(null);
+          vm.setPage(1);
         }}
         onSearchChange={(val) => {
-          setSearch(val);
-          setPage(1);
+          vm.setSearch(val);
+          vm.setPage(1);
         }}
         onCategoryChange={(val) => {
-          setCategoryId(val);
-          setPage(1);
+          vm.setCategoryId(val);
+          vm.setPage(1);
         }}
         onClassificationChange={(val) => {
-          setClassificationId(val);
-          setPage(1);
+          vm.setClassificationId(val);
+          vm.setPage(1);
         }}
         onIncludeArchivedChange={(val) => {
-          setIncludeArchived(val);
-          setPage(1);
+          vm.setIncludeArchived(val);
+          vm.setPage(1);
         }}
-        onViewModeChange={setViewMode}
+        onViewModeChange={vm.setViewMode}
       />
 
-      {libraryId ? (
+      <AdvancedFilters
+        filters={vm.filters}
+        change={(patch) => {
+          vm.setFilters({ ...vm.filters, ...patch });
+          vm.setPage(1);
+        }}
+        clear={() => {
+          vm.setFilters({});
+          vm.setPage(1);
+          vm.setLibraryId(undefined);
+          vm.setFolderId(null);
+          vm.setSearch('');
+          vm.setIncludeArchived(false);
+          vm.setCategoryId(undefined);
+          vm.setClassificationId(undefined);
+        }}
+      />
+      {vm.libraryId ? (
         <LiveFolderStrip
-          folders={visibleFolders}
-          breadcrumbs={breadcrumbs}
-          canCreate={canCreateFolder}
+          folders={vm.visibleFolders}
+          breadcrumbs={vm.breadcrumbs}
+          canCreate={vm.canCreateFolder}
           onEnterFolder={(id) => {
-            setFolderId(id);
-            setPage(1);
+            vm.setFolderId(id);
+            vm.setPage(1);
           }}
-          onNewFolder={() => setFolderModalOpen(true)}
+          onNewFolder={() => vm.setFolderModalOpen(true)}
         />
       ) : null}
 
-      {docsQ.isLoading ? (
+      {vm.docsQ.isLoading ? (
         <LoadingState rows={6} />
-      ) : docsQ.isError ? (
-        <ErrorState onRetry={() => void docsQ.refetch()} />
-      ) : (docsQ.data?.items.length ?? 0) === 0 ? (
+      ) : vm.docsQ.isError ? (
+        <ErrorState onRetry={() => void vm.docsQ.refetch()} />
+      ) : (vm.docsQ.data?.items.length ?? 0) === 0 ? (
         <EmptyState
           title="No documents found"
           description="No authorised documents match your current filters. Register a document or create a library to get started."
           action={
-            canCreateDoc ? (
+            vm.canCreateDoc ? (
               <Link href="/documents/new">
                 <Button type="primary">Register Document</Button>
               </Link>
             ) : null
           }
         />
-      ) : viewMode === 'list' ? (
+      ) : vm.viewMode === 'list' ? (
         <LiveDocumentTable
-          documents={docsQ.data!.items}
-          total={docsQ.data!.total}
-          page={page}
-          pageSize={pageSize}
-          loading={docsQ.isFetching}
+          documents={vm.docsQ.data!.items}
+          total={vm.docsQ.data!.total}
+          page={vm.page}
+          pageSize={vm.pageSize}
+          loading={vm.docsQ.isFetching}
           onPageChange={(p, ps) => {
-            setPage(p);
-            setPageSize(ps);
+            vm.setPage(p);
+            vm.setPageSize(ps);
           }}
         />
       ) : (
-        <LiveDocumentGrid documents={docsQ.data!.items} />
+        <>
+          {' '}
+          <LiveDocumentGrid documents={vm.docsQ.data!.items} />
+          <Pagination
+            current={vm.page}
+            pageSize={vm.pageSize}
+            total={vm.docsQ.data!.total}
+            onChange={(n, size) => {
+              vm.setPage(n);
+              vm.setPageSize(size);
+            }}
+          />
+        </>
       )}
 
       <FolderFormModal
-        open={folderModalOpen}
+        open={vm.folderModalOpen}
         editing={null}
-        parentFolderName={breadcrumbs[breadcrumbs.length - 1]?.name ?? null}
-        submitting={folderMut.create.isPending}
-        onCancel={() => setFolderModalOpen(false)}
+        parentFolderName={vm.breadcrumbs[vm.breadcrumbs.length - 1]?.name ?? null}
+        submitting={vm.folderMut.create.isPending}
+        onCancel={() => vm.setFolderModalOpen(false)}
         onSubmit={async (values) => {
           try {
-            await folderMut.create.mutateAsync({ ...values, parentFolderId: folderId });
-            message.success('Folder created.');
-            setFolderModalOpen(false);
+            await vm.folderMut.create.mutateAsync({ ...values, parentFolderId: vm.folderId });
+            vm.message.success('Folder created.');
+            vm.setFolderModalOpen(false);
           } catch (err) {
-            message.error((err as Error).message);
+            vm.message.error((err as Error).message);
           }
         }}
       />

@@ -1,4 +1,5 @@
 'use client';
+import { FavouriteButton } from '../shared/favourite-button';
 
 import Link from 'next/link';
 import { Table } from 'antd';
@@ -34,6 +35,7 @@ export function LiveDocumentTable({
       key: 'title',
       render: (_, row) => (
         <div className="min-w-0">
+          <FavouriteButton doc={row} />{' '}
           <Link
             href={`/documents/${row.id}`}
             className="font-semibold text-[#29251F] hover:text-[#764E01]"

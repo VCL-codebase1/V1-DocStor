@@ -31,6 +31,8 @@ export function LiveDocumentFilterBar(props: LiveDocumentFilterBarProps) {
     <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E8E4DD] bg-white p-3">
       <div className="flex flex-wrap items-center gap-2">
         <Input.Search
+          maxLength={160}
+          aria-label="Search document metadata"
           allowClear
           placeholder="Search title, reference or keywords"
           value={props.search}

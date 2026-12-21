@@ -29,7 +29,7 @@ export function TenantAuditTable({
       key: 'event',
       render: (_, ev) => (
         <div>
-          <code className="text-[12px] font-semibold">{ev.eventType}</code>
+          <strong title={ev.eventType}>{ev.eventType.replace(/[._]/g, ' ')}</strong>
           <div className="text-[12px]" style={{ color: UI_COLORS.textSecondary }}>
             {ev.targetEntityType}
             {ev.targetEntityId ? ` · ${ev.targetEntityId.slice(0, 8)}…` : ''}

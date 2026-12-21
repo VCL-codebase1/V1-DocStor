@@ -1,5 +1,6 @@
 'use client';
 
+import { useWorkspaceScope } from '@/hooks/use-sidebar-state';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { TenantAuditEventItem } from '@v1-docstor/contracts';
@@ -7,7 +8,16 @@ import { useTenantApi } from '@/hooks/tenant/use-tenant-api';
 import { fetchTenantAuditEvents } from '@/lib/tenant-api-client';
 
 export function useTenantAudit() {
-  const { tenantId, userProfileId, getAccessToken } = useTenantApi();
+  const { companies } = useWorkspaceScope();
+  const { tenantId, userProfileId, getAccessToken, contextKey } = useTenantApi();
+  const [filters, setFilters] = useState<{
+    actor?: string;
+    resource?: string;
+    category?: string;
+    fromDate?: string;
+    toDate?: string;
+    companyId?: string;
+  }>({});
   const [search, setSearch] = useState('');
   const [outcome, setOutcome] = useState<'success' | 'denied' | 'failure' | undefined>(undefined);
   const [eventType, setEventType] = useState('');
@@ -15,10 +25,22 @@ export function useTenantAudit() {
   const [inspected, setInspected] = useState<TenantAuditEventItem | null>(null);
 
   const query = useQuery({
-    queryKey: ['tenant', tenantId, userProfileId, 'audit', { page, search, outcome, eventType }],
+    queryKey: [
+      'tenant',
+      tenantId,
+      userProfileId,
+      'audit',
+      contextKey,
+      { ...filters, page, search, outcome, eventType },
+    ],
+    staleTime: 0,
+    gcTime: 0,
+    refetchInterval: 60000,
+    refetchOnWindowFocus: true,
     enabled: Boolean(tenantId),
     queryFn: async () =>
       fetchTenantAuditEvents(await getAccessToken(), tenantId!, {
+        ...filters,
         page,
         pageSize: 20,
         search: search || undefined,
@@ -29,6 +51,7 @@ export function useTenantAudit() {
 
   return {
     search,
+    companies: companies.filter((c) => c.id !== 'all').map((c) => ({ label: c.name, value: c.id })),
     setSearch,
     outcome,
     setOutcome,
@@ -36,7 +59,11 @@ export function useTenantAudit() {
     setEventType,
     page,
     setPage,
-    inspected,
+    filters,
+    setFilters,
+    inspected: query.isError
+      ? null
+      : (query.data?.items.find((item) => item.id === inspected?.id) ?? null),
     setInspected,
     query,
   };

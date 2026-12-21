@@ -18,6 +18,10 @@ test.describe('V1-DocStor Document Management Route Protection (PROMPT-007)', ()
     const docRoutes = [
       '/documents',
       '/documents/new',
+      '/favourites',
+      '/governance/reports',
+      '/governance/audit',
+      '/settings',
       '/documents/libraries',
       '/administration/document-categories',
       '/administration/document-numbering',

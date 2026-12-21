@@ -60,8 +60,7 @@ export function useAuthSession() {
       }
       await supabase.auth.signOut();
     }
-    queryClient.removeQueries({ queryKey: ['auth-session-context'] });
-    queryClient.removeQueries({ queryKey: ['platform'] });
+    queryClient.clear();
     router.replace('/login');
     router.refresh();
   }, [queryClient, router]);

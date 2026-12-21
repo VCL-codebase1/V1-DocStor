@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { Card, Col, Progress, Row, Tag } from 'antd';
+import { Alert, Card, Col, Progress, Row, Tag } from 'antd';
 import { CloudOutlined, FileTextOutlined, FolderOpenOutlined } from '@ant-design/icons';
 import type { TenantDashboardOverview } from '@v1-docstor/contracts';
 import { EmptyState } from '@/components/shared/state-feedback';
@@ -9,12 +9,10 @@ import { formatBytesCompact, formatDateShort } from '@/components/tenant/shared/
 import { BRAND_COLORS } from '@/theme/brand-theme';
 
 export function LiveDocumentStatsWidgets({ live }: { live: TenantDashboardOverview }) {
-  const quotaNum = Number(live.allocatedQuotaBytes ?? 0);
-  const usedNum = Number(live.usedBytes ?? 0);
-  const reservedNum = Number(live.reservedBytes ?? 0);
-  const storagePct =
-    quotaNum > 0 ? Math.min(100, Math.round(((usedNum + reservedNum) / quotaNum) * 100)) : 0;
-
+  const quota = BigInt(live.allocatedQuotaBytes ?? 0);
+  const used = BigInt(live.usedBytes ?? 0) + BigInt(live.reservedBytes ?? 0);
+  const available = quota > used ? quota - used : BigInt(0);
+  const storagePct = quota > 0 ? Number((used * BigInt(10000)) / quota) / 100 : 0;
   return (
     <Row gutter={[16, 16]}>
       <Col xs={24} lg={10}>
@@ -37,6 +35,13 @@ export function LiveDocumentStatsWidgets({ live }: { live: TenantDashboardOvervi
                   {formatBytesCompact(live.allocatedQuotaBytes)}
                 </span>
               </div>
+              <div>Available {formatBytesCompact(String(available))}</div>
+              {(storagePct >= 80 || quota === BigInt(0)) && (
+                <Alert
+                  type={storagePct >= 95 || !quota ? 'error' : 'warning'}
+                  title={available === BigInt(0) ? 'Storage exhausted' : 'Storage nearing capacity'}
+                />
+              )}
               <Progress
                 percent={storagePct}
                 strokeColor={BRAND_COLORS.brownPrimary}
@@ -51,7 +56,7 @@ export function LiveDocumentStatsWidgets({ live }: { live: TenantDashboardOvervi
           <div className="grid grid-cols-2 gap-3">
             <div className="rounded-lg border border-[#E8E4DD] p-3">
               <div className="flex items-center gap-1.5 text-[12px] text-[#5F5F5F]">
-                <FileTextOutlined /> Authorised Documents
+                <FileTextOutlined /> Non-archived documents
               </div>
               <div className="mt-1 text-[22px] font-bold text-[#29251F]">{live.totalDocuments}</div>
             </div>
@@ -73,7 +78,7 @@ export function LiveDocumentStatsWidgets({ live }: { live: TenantDashboardOvervi
       </Col>
 
       <Col xs={24} lg={14}>
-        <Card title="Documents by Company &amp; Category" className="h-full border-[#E8E4DD]">
+        <Card title="Top 10 companies &amp; categories" className="h-full border-[#E8E4DD]">
           {live.documentsByCompany.length === 0 && live.documentsByCategory.length === 0 ? (
             <EmptyState
               title="No documents registered yet"
@@ -130,7 +135,7 @@ export function LiveDocumentStatsWidgets({ live }: { live: TenantDashboardOvervi
                     className="flex items-center justify-between py-1.5 text-[12.5px]"
                   >
                     <span className="truncate text-[#29251F]">
-                      {ev.eventType} · {ev.actorDisplayName ?? 'System'}
+                      {ev.eventType.replace(/[._]/g, ' ')}
                     </span>
                     <span className="text-[11.5px] text-[#5F5F5F]">
                       {formatDateShort(ev.occurredAt)}

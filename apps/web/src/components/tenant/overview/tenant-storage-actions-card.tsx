@@ -13,8 +13,8 @@ import { formatBytesCompact } from '@/components/tenant/shared/tenant-badges';
 import { BRAND_COLORS, UI_COLORS } from '@/theme/brand-theme';
 
 interface TenantStorageActionsCardProps {
-  usedBytes: string;
-  allocatedQuotaBytes: string;
+  usedBytes: string | null;
+  allocatedQuotaBytes: string | null;
   canManageOrg: boolean;
   canManageUsers: boolean;
   canManageRoles: boolean;
@@ -38,37 +38,39 @@ export function TenantStorageActionsCard({
   canManageInvitations,
   canReadAudit,
 }: TenantStorageActionsCardProps) {
-  const quotaPercent = computeQuotaPercent(usedBytes, allocatedQuotaBytes);
+  const quotaPercent = computeQuotaPercent(usedBytes ?? '0', allocatedQuotaBytes ?? '0');
 
   return (
     <div className="space-y-4">
-      <Card
-        title="Storage allocation (platform-controlled)"
-        style={{ borderColor: UI_COLORS.border }}
-      >
-        <div className="flex items-baseline justify-between gap-2">
-          <Typography.Text strong style={{ fontSize: 16 }}>
-            {formatBytesCompact(usedBytes)} used
-          </Typography.Text>
-          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            of {formatBytesCompact(allocatedQuotaBytes)} allocated
-          </Typography.Text>
-        </div>
-        <Progress
-          percent={quotaPercent}
-          strokeColor={BRAND_COLORS.brownPrimary}
-          railColor={UI_COLORS.trackBg}
-          showInfo={false}
-          className="mt-2"
-        />
-        <Typography.Paragraph
-          type="secondary"
-          style={{ fontSize: 12, marginTop: 8, marginBottom: 0 }}
+      {allocatedQuotaBytes !== null && usedBytes !== null && (
+        <Card
+          title="Storage allocation (platform-controlled)"
+          style={{ borderColor: UI_COLORS.border }}
         >
-          Storage quota is managed by Platform Administration. Document upload metering activates in
-          the next module.
-        </Typography.Paragraph>
-      </Card>
+          <div className="flex items-baseline justify-between gap-2">
+            <Typography.Text strong style={{ fontSize: 16 }}>
+              {formatBytesCompact(usedBytes)} used
+            </Typography.Text>
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              of {formatBytesCompact(allocatedQuotaBytes)} allocated
+            </Typography.Text>
+          </div>
+          <Progress
+            percent={quotaPercent}
+            strokeColor={BRAND_COLORS.brownPrimary}
+            railColor={UI_COLORS.trackBg}
+            showInfo={false}
+            className="mt-2"
+          />
+          <Typography.Paragraph
+            type="secondary"
+            style={{ fontSize: 12, marginTop: 8, marginBottom: 0 }}
+          >
+            Storage quota is managed by Platform Administration. See Overview for reservations and
+            remaining capacity.
+          </Typography.Paragraph>
+        </Card>
+      )}
 
       <Card title="Quick actions" style={{ borderColor: UI_COLORS.border }}>
         <div className="flex flex-wrap gap-2">

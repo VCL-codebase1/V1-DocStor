@@ -13,11 +13,23 @@ import { PageHeader } from '@/components/shared/page-header';
 import { EmptyState, ErrorState, LoadingState } from '@/components/shared/state-feedback';
 import { useDocumentLibrary } from '@/hooks/use-document-library';
 
-export function DocumentLibraryView() {
+export function DocumentLibraryView({
+  search,
+  personal,
+}: {
+  search?: string;
+  personal?: 'recent' | 'owned' | 'favourites';
+}) {
   const lib = useDocumentLibrary();
 
   if (!lib.isDemo) {
-    return <LiveDocumentLibraryView />;
+    return (
+      <LiveDocumentLibraryView
+        key={JSON.stringify([search, personal])}
+        initialSearch={search}
+        personal={personal}
+      />
+    );
   }
 
   return (
