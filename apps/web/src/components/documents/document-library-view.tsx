@@ -6,6 +6,7 @@ import { DocumentFilterBar } from '@/components/documents/document-filter-bar';
 import { DocumentGrid } from '@/components/documents/document-grid';
 import { DocumentTable } from '@/components/documents/document-table';
 import { FolderStrip } from '@/components/documents/folder-strip';
+import { LiveDocumentLibraryView } from '@/components/documents/library/live-document-library-view';
 import { BulkActionBar } from '@/components/shared/bulk-action-bar';
 import { DemoBanner } from '@/components/shared/demo-banner';
 import { PageHeader } from '@/components/shared/page-header';
@@ -14,6 +15,10 @@ import { useDocumentLibrary } from '@/hooks/use-document-library';
 
 export function DocumentLibraryView() {
   const lib = useDocumentLibrary();
+
+  if (!lib.isDemo) {
+    return <LiveDocumentLibraryView />;
+  }
 
   return (
     <div className="pb-14">

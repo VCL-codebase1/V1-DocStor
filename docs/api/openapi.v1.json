@@ -2309,6 +2309,1206 @@
         "summary": "Revoke a pending tenant invitation immediately",
         "tags": ["Tenant Invitations"]
       }
+    },
+    "/api/v1/libraries": {
+      "get": {
+        "operationId": "LibrariesFoldersController_listLibraries",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, scope, or MFA."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List authorised tenant and company document libraries",
+        "tags": ["Document Libraries & Folders"]
+      },
+      "post": {
+        "operationId": "LibrariesFoldersController_createLibrary",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, scope, or MFA."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a tenant-owned or company-owned document library",
+        "tags": ["Document Libraries & Folders"]
+      }
+    },
+    "/api/v1/libraries/{libraryId}": {
+      "get": {
+        "operationId": "LibrariesFoldersController_getLibrary",
+        "parameters": [
+          {
+            "name": "libraryId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, scope, or MFA."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get authorised document library details",
+        "tags": ["Document Libraries & Folders"]
+      },
+      "patch": {
+        "operationId": "LibrariesFoldersController_updateLibrary",
+        "parameters": [
+          {
+            "name": "libraryId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, scope, or MFA."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update document library metadata",
+        "tags": ["Document Libraries & Folders"]
+      }
+    },
+    "/api/v1/libraries/{libraryId}/archive": {
+      "post": {
+        "operationId": "LibrariesFoldersController_archiveLibrary",
+        "parameters": [
+          {
+            "name": "libraryId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, scope, or MFA."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Archive a document library without deleting records or files",
+        "tags": ["Document Libraries & Folders"]
+      }
+    },
+    "/api/v1/libraries/{libraryId}/folders": {
+      "get": {
+        "operationId": "LibrariesFoldersController_listFolders",
+        "parameters": [
+          {
+            "name": "libraryId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, scope, or MFA."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List folders inside an authorised document library",
+        "tags": ["Document Libraries & Folders"]
+      },
+      "post": {
+        "operationId": "LibrariesFoldersController_createFolder",
+        "parameters": [
+          {
+            "name": "libraryId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, scope, or MFA."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a folder or subfolder within a document library",
+        "tags": ["Document Libraries & Folders"]
+      }
+    },
+    "/api/v1/folders/{folderId}": {
+      "patch": {
+        "operationId": "LibrariesFoldersController_updateFolder",
+        "parameters": [
+          {
+            "name": "folderId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, scope, or MFA."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Rename or update folder metadata",
+        "tags": ["Document Libraries & Folders"]
+      }
+    },
+    "/api/v1/folders/{folderId}/move": {
+      "post": {
+        "operationId": "LibrariesFoldersController_moveFolder",
+        "parameters": [
+          {
+            "name": "folderId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, scope, or MFA."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Move a folder within the same library (cycle-protected)",
+        "tags": ["Document Libraries & Folders"]
+      }
+    },
+    "/api/v1/folders/{folderId}/archive": {
+      "post": {
+        "operationId": "LibrariesFoldersController_archiveFolder",
+        "parameters": [
+          {
+            "name": "folderId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, scope, or MFA."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Archive a folder without cascade-deleting contained documents",
+        "tags": ["Document Libraries & Folders"]
+      }
+    },
+    "/api/v1/document-categories": {
+      "get": {
+        "operationId": "DocumentConfigController_listCategories",
+        "parameters": [
+          {
+            "name": "includeArchived",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission or MFA."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List tenant-configured document categories",
+        "tags": ["Document Configuration"]
+      },
+      "post": {
+        "operationId": "DocumentConfigController_createCategory",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission or MFA."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a configurable document category",
+        "tags": ["Document Configuration"]
+      }
+    },
+    "/api/v1/document-categories/{categoryId}": {
+      "patch": {
+        "operationId": "DocumentConfigController_updateCategory",
+        "parameters": [
+          {
+            "name": "categoryId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission or MFA."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update a configurable document category",
+        "tags": ["Document Configuration"]
+      }
+    },
+    "/api/v1/document-categories/{categoryId}/archive": {
+      "post": {
+        "operationId": "DocumentConfigController_archiveCategory",
+        "parameters": [
+          {
+            "name": "categoryId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission or MFA."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Archive a document category without modifying existing references",
+        "tags": ["Document Configuration"]
+      }
+    },
+    "/api/v1/document-classifications": {
+      "get": {
+        "operationId": "DocumentConfigController_listClassifications",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission or MFA."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List the 5 ordered confidentiality classifications",
+        "tags": ["Document Configuration"]
+      }
+    },
+    "/api/v1/document-numbering": {
+      "get": {
+        "operationId": "DocumentConfigController_getNumbering",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission or MFA."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get tenant document reference numbering configuration",
+        "tags": ["Document Configuration"]
+      },
+      "patch": {
+        "operationId": "DocumentConfigController_updateNumbering",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission or MFA."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update document numbering pattern (never renumbers existing docs)",
+        "tags": ["Document Configuration"]
+      }
+    },
+    "/api/v1/documents": {
+      "get": {
+        "operationId": "DocumentsController_listDocuments",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, scope, clearance, or MFA."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Search and list documents filtered strictly by authorised scope and clearance",
+        "tags": ["Documents & Versions"]
+      },
+      "post": {
+        "operationId": "DocumentsController_registerDocument",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, scope, clearance, or MFA."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Register a new document and allocate an atomic reference number",
+        "tags": ["Documents & Versions"]
+      }
+    },
+    "/api/v1/documents/lookups/members": {
+      "get": {
+        "operationId": "DocumentsController_listDocumentMemberOptions",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, scope, clearance, or MFA."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List minimal active member options eligible for document ownership, access grants, or clearances",
+        "tags": ["Documents & Versions"]
+      }
+    },
+    "/api/v1/documents/{documentId}": {
+      "get": {
+        "operationId": "DocumentsController_getDocument",
+        "parameters": [
+          {
+            "name": "documentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, scope, clearance, or MFA."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get authorised document detail, versions, files and capabilities",
+        "tags": ["Documents & Versions"]
+      },
+      "patch": {
+        "operationId": "DocumentsController_updateDocument",
+        "parameters": [
+          {
+            "name": "documentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, scope, clearance, or MFA."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update authorised document metadata or folder location (classification downgrade requires fresh MFA)",
+        "tags": ["Documents & Versions"]
+      }
+    },
+    "/api/v1/documents/{documentId}/archive": {
+      "post": {
+        "operationId": "DocumentsController_archiveDocument",
+        "parameters": [
+          {
+            "name": "documentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, scope, clearance, or MFA."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Archive a document while preserving versions, files and audit trail",
+        "tags": ["Documents & Versions"]
+      }
+    },
+    "/api/v1/documents/{documentId}/versions": {
+      "get": {
+        "operationId": "DocumentsController_listVersions",
+        "parameters": [
+          {
+            "name": "documentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, scope, clearance, or MFA."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List immutable version history for an authorised document",
+        "tags": ["Documents & Versions"]
+      },
+      "post": {
+        "operationId": "DocumentsController_createVersion",
+        "parameters": [
+          {
+            "name": "documentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, scope, clearance, or MFA."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a new draft revision without overwriting previous versions",
+        "tags": ["Documents & Versions"]
+      }
+    },
+    "/api/v1/documents/{documentId}/activity": {
+      "get": {
+        "operationId": "DocumentsController_listActivity",
+        "parameters": [
+          {
+            "name": "documentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, scope, clearance, or MFA."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List authorised immutable audit activity for a document",
+        "tags": ["Documents & Versions"]
+      }
+    },
+    "/api/v1/uploads": {
+      "post": {
+        "operationId": "UploadsFilesController_initiateUpload",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, scope, clearance, or quarantined file."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Reserve storage quota atomically and issue a bounded signed upload URL to private quarantine",
+        "tags": ["Document Uploads & Secure Retrieval"]
+      }
+    },
+    "/api/v1/uploads/{uploadId}": {
+      "get": {
+        "operationId": "UploadsFilesController_getUploadStatus",
+        "parameters": [
+          {
+            "name": "uploadId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, scope, clearance, or quarantined file."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get upload session and file processing/quarantine status",
+        "tags": ["Document Uploads & Secure Retrieval"]
+      }
+    },
+    "/api/v1/uploads/{uploadId}/complete": {
+      "post": {
+        "operationId": "UploadsFilesController_completeUpload",
+        "parameters": [
+          {
+            "name": "uploadId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, scope, clearance, or quarantined file."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Idempotently trigger validation, malware scanning and promotion for an upload",
+        "tags": ["Document Uploads & Secure Retrieval"]
+      }
+    },
+    "/api/v1/uploads/{uploadId}/cancel": {
+      "post": {
+        "operationId": "UploadsFilesController_cancelUpload",
+        "parameters": [
+          {
+            "name": "uploadId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, scope, clearance, or quarantined file."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Cancel an initiated upload session and release reserved quota",
+        "tags": ["Document Uploads & Secure Retrieval"]
+      }
+    },
+    "/api/v1/documents/{documentId}/files/{fileId}/preview": {
+      "get": {
+        "operationId": "UploadsFilesController_previewFile",
+        "parameters": [
+          {
+            "name": "documentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fileId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, scope, clearance, or quarantined file."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Stream an authorised available file with safe inline preview headers",
+        "tags": ["Document Uploads & Secure Retrieval"]
+      }
+    },
+    "/api/v1/documents/{documentId}/files/{fileId}/stream-download": {
+      "get": {
+        "operationId": "UploadsFilesController_streamDownloadFile",
+        "parameters": [
+          {
+            "name": "documentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fileId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, scope, clearance, or quarantined file."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Stream an authorised available file as attachment (used for immediate revocation on Highly Restricted docs)",
+        "tags": ["Document Uploads & Secure Retrieval"]
+      }
+    },
+    "/api/v1/documents/{documentId}/files/{fileId}/download": {
+      "post": {
+        "operationId": "UploadsFilesController_authorizeDownload",
+        "parameters": [
+          {
+            "name": "documentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fileId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, scope, clearance, or quarantined file."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Authorise download and issue short-lived signed URL (or stream_required for Highly Restricted)",
+        "tags": ["Document Uploads & Secure Retrieval"]
+      }
+    },
+    "/api/v1/documents/{documentId}/access-grants": {
+      "get": {
+        "operationId": "DocumentAccessController_listGrants",
+        "parameters": [
+          {
+            "name": "documentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, delegation ceiling, or MFA."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List explicit individual access grants for a document",
+        "tags": ["Document Access Grants & Confidentiality Clearance"]
+      },
+      "post": {
+        "operationId": "DocumentAccessController_createGrant",
+        "parameters": [
+          {
+            "name": "documentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, delegation ceiling, or MFA."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create an explicit per-document access grant (no self-grant)",
+        "tags": ["Document Access Grants & Confidentiality Clearance"]
+      }
+    },
+    "/api/v1/documents/{documentId}/access-grants/{grantId}/revoke": {
+      "post": {
+        "operationId": "DocumentAccessController_revokeGrant",
+        "parameters": [
+          {
+            "name": "documentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "grantId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, delegation ceiling, or MFA."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Revoke an explicit per-document access grant",
+        "tags": ["Document Access Grants & Confidentiality Clearance"]
+      }
+    },
+    "/api/v1/document-clearances": {
+      "get": {
+        "operationId": "DocumentAccessController_listClearances",
+        "parameters": [
+          {
+            "name": "membershipId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, delegation ceiling, or MFA."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List scoped membership confidentiality clearances",
+        "tags": ["Document Access Grants & Confidentiality Clearance"]
+      },
+      "post": {
+        "operationId": "DocumentAccessController_grantClearance",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, delegation ceiling, or MFA."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Grant scoped confidentiality clearance to an eligible membership (no self-elevation)",
+        "tags": ["Document Access Grants & Confidentiality Clearance"]
+      }
+    },
+    "/api/v1/document-clearances/{clearanceId}/revoke": {
+      "post": {
+        "operationId": "DocumentAccessController_revokeClearance",
+        "parameters": [
+          {
+            "name": "clearanceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing, invalid, or expired bearer session."
+          },
+          "403": {
+            "description": "Insufficient permission, delegation ceiling, or MFA."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Revoke an active confidentiality clearance",
+        "tags": ["Document Access Grants & Confidentiality Clearance"]
+      }
     }
   },
   "info": {

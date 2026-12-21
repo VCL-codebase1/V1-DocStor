@@ -8,6 +8,7 @@ import { AuthModule } from './modules/auth/auth.module.js';
 import { JwtAuthGuard } from './modules/auth/auth.guards.js';
 import { RateLimitGuard } from './modules/auth/rate-limit.guard.js';
 import { DatabaseModule } from './modules/database/database.module.js';
+import { DocumentsModule } from './modules/documents/documents.module.js';
 import { EmailModule } from './modules/email/email.module.js';
 import { HealthModule } from './modules/health/health.module.js';
 import { PlatformModule } from './modules/platform/platform.module.js';
@@ -54,6 +55,7 @@ import { TenantAdminModule } from './modules/tenant-admin/tenant-admin.module.js
     HealthModule,
     PlatformModule,
     TenantAdminModule,
+    DocumentsModule,
   ],
   providers: [
     {

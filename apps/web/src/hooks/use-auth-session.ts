@@ -5,7 +5,12 @@ import { useRouter } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { App } from 'antd';
 import type { AuthenticatedUserContext } from '@v1-docstor/contracts';
-import { fetchCurrentUserContext, recordLogoutAuditRequest } from '@/lib/api-client';
+import {
+  ApiRequestError,
+  fetchCurrentUserContext,
+  recordLogoutAuditRequest,
+} from '@/lib/api-client';
+import { isSessionExpiryError, notifySessionExpired } from '@/lib/session-expiry';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 export function useAuthSession() {
@@ -32,7 +37,13 @@ export function useAuthSession() {
 
       try {
         return await fetchCurrentUserContext(session.access_token);
-      } catch {
+      } catch (err) {
+        if (err instanceof ApiRequestError && isSessionExpiryError(err.status, err.code)) {
+          notifySessionExpired({
+            reason: err.code === 'SESSION_IDLE_EXPIRED' ? 'session_idle' : 'session_expired',
+            message: err.message,
+          });
+        }
         return null;
       }
     },
