@@ -56,7 +56,7 @@ export function buildDocumentVisibilityContextFromScoped(params: {
   };
 }
 
-function buildAuthorisedDocumentPredicate(
+export function buildAuthorisedDocumentPredicate(
   vis: DocumentVisibilityContext,
   docAlias: 'd' | 'ad' = 'd',
   clsAlias: 'cls' | 'acls' = 'cls',
@@ -739,6 +739,7 @@ export async function dbListAuthorisedDocuments(
     departmentClearanceRanks: Record<string, number>;
     libraryId?: string;
     folderId?: string;
+    rootOnly?: boolean;
     companyId?: string;
     categoryId?: string;
     classificationId?: string;
@@ -878,6 +879,7 @@ export async function dbListAuthorisedDocuments(
  AND ${visPred} AND ${reportFilter(params.reportScope)}
       AND (${Boolean(params.includeArchived)}::boolean OR ${params.lifecycleStatus ?? null}::text = 'archived' OR d.lifecycle_status <> 'archived')
       AND (${params.libraryId ?? null}::uuid IS NULL OR d.library_id = ${params.libraryId ?? null}::uuid)
+      AND (NOT ${params.rootOnly ?? false}::boolean OR d.folder_id IS NULL)
       AND (${params.folderId ?? null}::uuid IS NULL OR d.folder_id = ${params.folderId ?? null}::uuid)
       AND (${params.companyId ?? null}::uuid IS NULL OR d.company_id = ${params.companyId ?? null}::uuid)
       AND (${params.categoryId ?? null}::uuid IS NULL OR d.category_id = ${params.categoryId ?? null}::uuid)
@@ -1358,7 +1360,9 @@ export async function dbListTenantDocumentAuditEvents(
       ae.target_entity_id,
       ae.outcome,
       ae.correlation_id,
-'{}'::jsonb metadata,NULL before_state,NULL after_state,
+CASE WHEN ae.event_type='document.moved' AND ae.target_entity_type='document' AND ae.outcome='success'
+THEN jsonb_build_object('fromLibrary',ae.metadata->>'fromLibrary','fromFolder',ae.metadata->>'fromFolder','toLibrary',ae.metadata->>'toLibrary','toFolder',ae.metadata->>'toFolder')
+ELSE '{}'::jsonb END metadata,NULL before_state,NULL after_state,
       ae.occurred_at
     FROM audit.events ae
     LEFT JOIN app.user_profiles up ON up.id = ae.actor_user_id
@@ -1448,7 +1452,7 @@ export async function dbListAuthorisedDocumentAuditEvents(
     await db.execute(sql`SELECT e.id,e.tenant_id,e.event_type,e.target_entity_type,e.outcome,e.occurred_at,e.actor_type,
  NULL AS actor_user_id,NULL AS actor_display_name,NULL AS correlation_id,NULL AS target_entity_id
  FROM audit.events e WHERE e.tenant_id=${params.tenantId}::uuid AND e.outcome='success' AND
- ((e.event_type IN ('document.registered','document.metadata.updated','document.version.created','document.archived','document.file.available','document.file.promoted','document.upload.completed') AND ${visibleAuditDocument(params.visibility, params.companyId)})
+ ((e.event_type IN ('document.registered','document.moved','document.metadata.updated','document.version.created','document.archived','document.file.available','document.file.promoted','document.upload.completed') AND ${visibleAuditDocument(params.visibility, params.companyId)})
  OR (${params.includeLibraryEvents ?? false} AND (e.event_type LIKE 'library.%' OR e.event_type LIKE 'folder.%')))
  ORDER BY e.occurred_at DESC,e.id DESC LIMIT ${Math.min(50, params.limit ?? 6)}`);
   return res.rows;

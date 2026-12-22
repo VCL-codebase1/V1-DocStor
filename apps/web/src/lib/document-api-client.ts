@@ -22,6 +22,7 @@ import type {
   LibraryListQuery,
   MembershipClearanceItem,
   MoveFolderInput,
+  MoveDocumentsInput,
   PaginatedResponse,
   RegisterDocumentInput,
   TenantAuditEventItem,
@@ -84,6 +85,12 @@ function toQs(params: Record<string, string | number | boolean | undefined | nul
   const s = sp.toString();
   return s ? `?${s}` : '';
 }
+
+export const moveDocuments = (token: string, tenantId: string, input: MoveDocumentsInput) =>
+  docRequest<{ movedCount: number }>('/documents/move', token, tenantId, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
 
 export const fetchLibraries = (token: string, tenantId: string, query: Partial<LibraryListQuery>) =>
   docRequest<PaginatedResponse<DocumentLibraryItem>>(

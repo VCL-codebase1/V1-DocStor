@@ -14,9 +14,9 @@ export function DocumentActivityPanel({
   documentId: string;
   canView: boolean;
 }) {
-  const { tenantId, userProfileId, getAccessToken } = useTenantApi();
+  const { tenantId, userProfileId, getAccessToken, contextKey } = useTenantApi();
   const q = useQuery({
-    queryKey: ['documents', tenantId, userProfileId, 'activity', documentId],
+    queryKey: ['documents', tenantId, userProfileId, 'activity', documentId, contextKey],
     enabled: Boolean(tenantId && documentId && canView),
     queryFn: async () => fetchDocumentActivity(await getAccessToken(), tenantId!, documentId),
   });
@@ -40,7 +40,21 @@ export function DocumentActivityPanel({
       dataSource={q.data ?? []}
       pagination={{ pageSize: 10 }}
       columns={[
-        { title: 'Event', dataIndex: 'eventType' },
+        {
+          title: 'Event',
+          render: (_, row) => {
+            if (row.eventType !== 'document.moved') return row.eventType;
+            const m = row.metadata;
+            return m?.fromLibrary && m.toLibrary ? (
+              <>
+                Moved from {String(m.fromLibrary)} / {String(m.fromFolder ?? 'Root')} to{' '}
+                {String(m.toLibrary)} / {String(m.toFolder ?? 'Root')}
+              </>
+            ) : (
+              'Document moved'
+            );
+          },
+        },
         { title: 'Actor', render: (_, r) => r.actorDisplayName ?? 'System' },
         {
           title: 'Outcome',

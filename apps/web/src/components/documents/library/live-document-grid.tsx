@@ -1,6 +1,8 @@
 'use client';
 import { FavouriteButton } from '../shared/favourite-button';
 
+import type { DocumentMoves } from '@/hooks/documents/use-document-moves';
+import { MoveMenu } from '../move/move-actions';
 import Link from 'next/link';
 import { Card } from 'antd';
 import { FileTextOutlined } from '@ant-design/icons';
@@ -12,13 +14,26 @@ import {
 } from '@/components/documents/shared/document-badges';
 import { BRAND_COLORS } from '@/theme/brand-theme';
 
-export function LiveDocumentGrid({ documents }: { documents: DocumentSummaryItem[] }) {
+export function LiveDocumentGrid({
+  moves,
+  returnTo,
+  documents,
+}: {
+  moves: DocumentMoves;
+  returnTo: string;
+  documents: DocumentSummaryItem[];
+}) {
   return (
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
       {documents.map((doc) => (
-        <div key={doc.id}>
+        <div key={doc.id} {...moves.dragProps(doc)}>
+          <MoveMenu moves={moves} doc={doc} grid />
           <FavouriteButton doc={doc} />
-          <Link href={`/documents/${doc.id}`} className="no-underline">
+          <Link
+            draggable={!doc.canMove}
+            href={{ pathname: `/documents/${doc.id}`, query: { returnTo } }}
+            className="no-underline"
+          >
             <Card hoverable size="small" className=" border-[#E8E4DD]">
               <div className="flex items-start gap-2.5">
                 <FileTextOutlined

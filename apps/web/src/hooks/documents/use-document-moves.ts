@@ -1,0 +1,78 @@
+'use client';
+import { useRef, useState, type DragEvent } from 'react';
+import type { DocumentSummaryItem } from '@v1-docstor/contracts';
+import { useTenantApi } from '@/hooks/tenant/use-tenant-api';
+import type { MoveRequest } from './use-move-destination';
+
+export function useDocumentMoves(items: DocumentSummaryItem[], libraryId?: string) {
+  const { tenantId, userProfileId, contextKey } = useTenantApi();
+  const scope = JSON.stringify([tenantId, userProfileId, contextKey, items.map((d) => d.id)]);
+  const [selection, setSelection] = useState<{ scope: string; ids: string[] }>();
+  const [pending, setPending] = useState<{ scope: string; request: MoveRequest }>();
+  const drag = useRef<{ scope: string; documents: DocumentSummaryItem[] } | null>(null);
+  const [hover, setHover] = useState<string | null>();
+  const available = items.filter((d) => d.canMove);
+  const selected = available.filter(
+    (d) => selection?.scope === scope && selection.ids.includes(d.id),
+  );
+  const first = selected[0];
+  const compatible = (d: DocumentSummaryItem) =>
+    !!d.canMove &&
+    (!first || (first.companyId === d.companyId && first.ownershipScope === d.ownershipScope));
+  const select = (ids: string[]) => setSelection({ scope, ids: ids.slice(0, 100) });
+  const open = (documents: DocumentSummaryItem[], target?: MoveRequest['target']) =>
+    setPending({ scope, request: { documents, target } });
+  function resetDrag() {
+    drag.current = null;
+    setHover(undefined);
+  }
+  function dragProps(doc: DocumentSummaryItem) {
+    if (!doc.canMove || !libraryId) return {};
+    return {
+      draggable: true,
+      onDragStart: (event: DragEvent) => {
+        drag.current = { scope, documents: selected.includes(doc) ? selected : [doc] };
+        event.dataTransfer.effectAllowed = 'move';
+        event.dataTransfer.setData('application/x-docstor-move', 'move');
+      },
+      onDragEnd: resetDrag,
+    };
+  }
+  function dropProps(folderId: string | null) {
+    return {
+      style:
+        hover === folderId
+          ? { outline: '2px solid var(--ant-color-primary, currentColor)' }
+          : undefined,
+      onDragOver: (event: DragEvent) => {
+        if (drag.current?.scope !== scope) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = 'move';
+        setHover(folderId);
+      },
+      onDragLeave: () => setHover(undefined),
+      onDrop: (event: DragEvent) => {
+        if (!libraryId || drag.current?.scope !== scope) return;
+        event.preventDefault();
+        open(drag.current.documents, { libraryId, folderId });
+        resetDrag();
+      },
+    };
+  }
+  return {
+    available,
+    selected,
+    compatible,
+    select,
+    open,
+    dragProps,
+    dropProps,
+    request: pending?.scope === scope ? pending.request : undefined,
+    close: () => setPending(undefined),
+    done: () => {
+      setPending(undefined);
+      setSelection(undefined);
+    },
+  };
+}
+export type DocumentMoves = ReturnType<typeof useDocumentMoves>;

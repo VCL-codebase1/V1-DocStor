@@ -34,6 +34,8 @@ const rules: Record<string, string> = {
   assignRoleSchema: scopeRule,
   createMembershipClearanceSchema: scopeRule,
   createTenantInvitationSchema: 'Supply at least one role assignment. ' + scopeRule,
+  moveDocumentsSchema:
+    'Move 1 to 100 distinct documents together. Send their current libraryId and folderId. Use null for a library root. Requires document:update and library:read. Destination must be active and have the same ownership scope and company. A stale location cancels the whole move.',
   updateDocumentSchema:
     'Changing classification needs document:classification_manage. Downgrading also needs classificationReason and fresh MFA.',
   createDocumentAccessGrantSchema:
@@ -85,6 +87,7 @@ const descriptions: Record<string, string> = {
   report: 'Use reporting scope. Requires report:read.',
   personal: 'Filter by your relationship to each document.',
   sort: 'Sort order for matching documents.',
+  rootOnly: 'Show only documents directly in the library root.',
   includeArchived: 'Include archived records in the result.',
   reason: 'Audit reason for revoking the assignment.',
   tenantId: 'Tenant UUID from GET /api/v1/me/workspaces.',
@@ -108,16 +111,11 @@ export function queryParameters(op: Endpoint): ParameterObject[] {
       let field = property;
       // Swagger sends query flags as text. Zod accepts the same flags as native booleans.
       if (
-        op.query === 'documentListQuerySchema' &&
-        (name === 'report' || name === 'includeArchived')
+        (op.query === 'documentListQuerySchema' || op.query === 'folderListQuerySchema') &&
+        (name === 'rootOnly' || name === 'report' || name === 'includeArchived')
       )
         field = { type: 'boolean', default: false };
       const param = parameter(name, field, schema.required?.includes(name));
-      if (op.query === 'folderListQuerySchema' && name === 'includeArchived') {
-        param.schema = { type: 'string', enum: ['true'] };
-        param.description =
-          'Send true to include archived folders. Omit the parameter for active folders only.';
-      }
       return param;
     });
   }

@@ -6,6 +6,7 @@ import { App, Button, Card, Modal, Select, Table, Tag } from 'antd';
 import { FolderAddOutlined, FileAddOutlined } from '@ant-design/icons';
 import type { FolderItem } from '@v1-docstor/contracts';
 import { FolderFormModal } from '@/components/documents/library/folder-form-modal';
+import { PageBack } from '@/components/shared/page-back';
 import { PageHeader } from '@/components/shared/page-header';
 import { ErrorState, LoadingState } from '@/components/shared/state-feedback';
 import { LifecycleReasonModal } from '@/components/tenant/shared/lifecycle-reason-modal';
@@ -30,7 +31,13 @@ export function LibraryDetailView({ libraryId }: { libraryId: string }) {
   const [archiveTarget, setArchiveTarget] = useState<FolderItem | null>(null);
 
   if (libQ.isLoading) return <LoadingState rows={5} />;
-  if (libQ.isError || !libQ.data) return <ErrorState onRetry={() => void libQ.refetch()} />;
+  if (libQ.isError || !libQ.data)
+    return (
+      <>
+        <PageBack />
+        <ErrorState onRetry={() => void libQ.refetch()} />
+      </>
+    );
 
   const lib = libQ.data;
   const folders = foldersQ.data ?? [];
@@ -46,6 +53,9 @@ export function LibraryDetailView({ libraryId }: { libraryId: string }) {
         description={`${lib.ownershipScope === 'tenant' ? 'Tenant-owned library' : (lib.companyName ?? 'Company-owned library')} · ${lib.documentCount} documents`}
         actions={
           <>
+            <Link href={`/documents?libraryId=${lib.id}&fromLibrary=true`}>
+              <Button>Browse library</Button>
+            </Link>
             {canCreate ? (
               <Button
                 icon={<FolderAddOutlined />}
@@ -74,7 +84,17 @@ export function LibraryDetailView({ libraryId }: { libraryId: string }) {
           dataSource={folders}
           pagination={{ pageSize: 20 }}
           columns={[
-            { title: 'Folder', dataIndex: 'name' },
+            {
+              title: 'Folder',
+              render: (_, r) =>
+                r.status === 'active' ? (
+                  <Link href={`/documents?libraryId=${lib.id}&folderId=${r.id}&fromLibrary=true`}>
+                    {r.name}
+                  </Link>
+                ) : (
+                  r.name
+                ),
+            },
             {
               title: 'Parent Folder',
               render: (_, r) =>

@@ -67,6 +67,17 @@ export const examples: Record<string, Record<string, unknown>> = {
     ownerMembershipId: membershipId,
     title: 'Quality inspection procedure',
   },
+  moveDocumentsSchema: {
+    documents: [
+      {
+        documentId: '55555555-5555-4555-8555-555555555555',
+        libraryId: '66666666-6666-4666-8666-666666666666',
+        folderId: null,
+      },
+    ],
+    targetLibraryId: '77777777-7777-4777-8777-777777777777',
+    targetFolderId: '88888888-8888-4888-8888-888888888888',
+  },
   updateDocumentSchema: { title: 'Updated quality inspection procedure' },
   favouriteSchema: { favourite: true },
   createDocumentVersionSchema: { revisionReason: 'Revise inspection steps', majorIncrement: false },

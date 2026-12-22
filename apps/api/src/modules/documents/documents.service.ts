@@ -10,6 +10,7 @@ import type {
   CreateDocumentVersionInput,
   DocumentDetailItem,
   DocumentListQuery,
+  MoveDocumentsInput,
   DocumentMemberOption,
   DocumentSummaryItem,
   DocumentVersionItem,
@@ -45,6 +46,7 @@ import {
   translateDocumentDbError,
 } from './document-mappers.js';
 
+import { canBrowseLocation, canMoveDocument, moveInTransaction } from './document-moves.js';
 @Injectable()
 export class DocumentsService {
   private readonly stepUpMaxAgeMs: number;
@@ -163,6 +165,11 @@ export class DocumentsService {
     });
   }
 
+  async moveDocuments(principal: AuthenticatedPrincipal, input: MoveDocumentsInput) {
+    return this.scope.runInTenant(principal, (db, auth) =>
+      moveInTransaction(db, auth, this.access, input),
+    );
+  }
   async listDocuments(
     principal: AuthenticatedPrincipal,
     query: DocumentListQuery,
@@ -185,6 +192,7 @@ export class DocumentsService {
         departmentClearanceRanks: visibility.departmentClearanceRanks,
         libraryId: query.libraryId,
         folderId: query.folderId,
+        rootOnly: query.rootOnly,
         companyId: query.companyId,
         categoryId: query.categoryId,
         classificationId: query.classificationId,
@@ -198,7 +206,10 @@ export class DocumentsService {
 
       const total = Number(rows[0]?.total_count ?? 0);
       return {
-        items: rows.map(mapDocumentRow),
+        items: rows.map((row) => ({
+          ...mapDocumentRow(row),
+          canMove: canMoveDocument(this.access, auth, row),
+        })),
         total,
         page: query.page,
         pageSize: query.pageSize,
@@ -473,6 +484,17 @@ export class DocumentsService {
       }
       await this.access.assertDocumentAccess(db, auth, doc, 'update', membershipId);
 
+      if (input.folderId !== undefined && input.folderId !== doc.folder_id) {
+        await moveInTransaction(db, auth, this.access, {
+          documents: [{ documentId: doc.id, libraryId: doc.library_id, folderId: doc.folder_id }],
+          targetLibraryId: doc.library_id,
+          targetFolderId: input.folderId?.toLowerCase() ?? null,
+        });
+      }
+      if (input.folderId !== undefined && Object.keys(input).length === 1) {
+        const updated = await dbGetDocumentById(db, auth.tenantId, documentId);
+        return this.hydrateDetail(db, auth, updated ?? doc, membershipId);
+      }
       if (input.classificationId && input.classificationId !== doc.classification_id) {
         await this.access.assertDocumentAccess(
           db,
@@ -541,7 +563,7 @@ export class DocumentsService {
           UPDATE app.documents
           SET title = COALESCE(${input.title ?? null}::text, title),
               description = CASE WHEN ${input.description !== undefined}::boolean THEN ${input.description ?? null}::text ELSE description END,
-              folder_id = CASE WHEN ${input.folderId !== undefined}::boolean THEN ${input.folderId ?? null}::uuid ELSE folder_id END,
+
               category_id = COALESCE(${input.categoryId ?? null}::uuid, category_id),
               classification_id = COALESCE(${input.classificationId ?? null}::uuid, classification_id),
               owner_membership_id = COALESCE(${input.ownerMembershipId ?? null}::uuid, owner_membership_id),
@@ -718,7 +740,10 @@ export class DocumentsService {
         targetEntityId: row.target_entity_id,
         outcome: row.outcome,
         correlationId: row.correlation_id,
-        metadata: {},
+        metadata:
+          row.event_type === 'document.moved' && canBrowseLocation(this.access, auth, doc)
+            ? (row.metadata ?? {})
+            : {},
         beforeState: null,
         afterState: null,
         occurredAt: new Date(row.occurred_at).toISOString(),
@@ -760,6 +785,7 @@ export class DocumentsService {
       (await evaluate(action)).allowed;
     return {
       ...summary,
+      canMove: canMoveDocument(this.access, auth, doc),
       isLegacyReference: doc.is_legacy_reference,
       createdByDisplayName: doc.created_by_display_name,
       versions,

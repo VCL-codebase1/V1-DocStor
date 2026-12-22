@@ -23,6 +23,7 @@ import {
   documentListQuerySchema,
   registerDocumentSchema,
   updateDocumentSchema,
+  moveDocumentsSchema,
 } from '@v1-docstor/contracts';
 import { memberLookupQuerySchema, favouriteSchema } from '../../common/request-schemas.js';
 import { CurrentPrincipal, RequireStepUp } from '../auth/auth.decorators.js';
@@ -56,6 +57,18 @@ export class DocumentsController {
       });
     }
     return this.service.listDocuments(principal, parsed.data);
+  }
+
+  @Post('move')
+  @ApiOperation({ summary: 'Move documents between folders or compatible libraries' })
+  moveDocuments(@CurrentPrincipal() principal: AuthenticatedPrincipal, @Body() rawBody: unknown) {
+    const parsed = moveDocumentsSchema.safeParse(rawBody);
+    if (!parsed.success)
+      throw new BadRequestException({
+        code: 'VALIDATION_FAILED',
+        message: parsed.error.issues[0]?.message ?? 'Invalid move.',
+      });
+    return this.service.moveDocuments(principal, parsed.data);
   }
 
   @Patch(':documentId/favourite')

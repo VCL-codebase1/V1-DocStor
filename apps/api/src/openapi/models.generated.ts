@@ -94,6 +94,10 @@ export const endpoints: Record<string, Endpoint> = {
     query: 'documentListQuerySchema',
     response: { $ref: '#/components/schemas/DocumentSummaryItemPage' },
   },
+  DocumentsController_moveDocuments: {
+    body: 'moveDocumentsSchema',
+    response: { $ref: '#/components/schemas/Documents_moveDocumentsResponse' },
+  },
   DocumentsController_setFavourite: {
     body: 'favouriteSchema',
     response: { $ref: '#/components/schemas/Documents_setFavouriteResponse' },
@@ -905,6 +909,7 @@ export const responseModels: Record<string, Schema> = {
       createdByDisplayName: { type: 'string' },
       versions: { type: 'array', items: { $ref: '#/components/schemas/DocumentVersionItem' } },
       capabilities: { $ref: '#/components/schemas/DocumentCapabilities' },
+      canMove: { type: 'boolean' },
       favourite: { type: 'boolean' },
       id: { type: 'string', format: 'uuid' },
       reference: { type: 'string' },
@@ -1177,6 +1182,7 @@ export const responseModels: Record<string, Schema> = {
   DocumentSummaryItem: {
     type: 'object',
     properties: {
+      canMove: { type: 'boolean' },
       favourite: { type: 'boolean' },
       id: { type: 'string', format: 'uuid' },
       reference: { type: 'string' },
@@ -1372,7 +1378,7 @@ export const responseModels: Record<string, Schema> = {
         targetEntityId: { type: 'string', nullable: true },
         outcome: { type: 'string', enum: ['denied', 'failure', 'success'] },
         correlationId: { type: 'string', nullable: true },
-        metadata: { type: 'object', properties: {} },
+        metadata: { type: 'object', additionalProperties: {} },
         beforeState: { type: 'string', nullable: true, enum: [null] },
         afterState: { type: 'string', nullable: true, enum: [null] },
         occurredAt: { type: 'string', format: 'date-time' },
@@ -1402,6 +1408,11 @@ export const responseModels: Record<string, Schema> = {
   Documents_listVersionsResponse: {
     type: 'array',
     items: { $ref: '#/components/schemas/DocumentVersionItem' },
+  },
+  Documents_moveDocumentsResponse: {
+    type: 'object',
+    properties: { movedCount: { type: 'number' } },
+    required: ['movedCount'],
   },
   Documents_setFavouriteResponse: {
     type: 'object',

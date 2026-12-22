@@ -25,27 +25,35 @@ import {
 } from '@/lib/document-api-client';
 
 export function useLibraries(query: Partial<LibraryListQuery> = {}) {
-  const { tenantId, userProfileId, getAccessToken } = useTenantApi();
+  const { tenantId, userProfileId, getAccessToken, contextKey } = useTenantApi();
   return useQuery({
-    queryKey: ['documents', tenantId, userProfileId, 'libraries', query],
+    queryKey: ['documents', tenantId, userProfileId, 'libraries', query, contextKey],
     enabled: Boolean(tenantId),
     queryFn: async () => fetchLibraries(await getAccessToken(), tenantId!, query),
   });
 }
 
 export function useLibraryDetail(libraryId: string) {
-  const { tenantId, userProfileId, getAccessToken } = useTenantApi();
+  const { tenantId, userProfileId, getAccessToken, contextKey } = useTenantApi();
   return useQuery({
-    queryKey: ['documents', tenantId, userProfileId, 'library', libraryId],
+    queryKey: ['documents', tenantId, userProfileId, 'library', libraryId, contextKey],
     enabled: Boolean(tenantId && libraryId),
     queryFn: async () => fetchLibraryById(await getAccessToken(), tenantId!, libraryId),
   });
 }
 
 export function useLibraryFolders(libraryId: string | undefined, includeArchived = false) {
-  const { tenantId, userProfileId, getAccessToken } = useTenantApi();
+  const { tenantId, userProfileId, getAccessToken, contextKey } = useTenantApi();
   return useQuery({
-    queryKey: ['documents', tenantId, userProfileId, 'folders', libraryId, includeArchived],
+    queryKey: [
+      'documents',
+      tenantId,
+      userProfileId,
+      'folders',
+      libraryId,
+      includeArchived,
+      contextKey,
+    ],
     enabled: Boolean(tenantId && libraryId),
     queryFn: async () =>
       fetchFolders(await getAccessToken(), tenantId!, libraryId!, { includeArchived }),

@@ -6,6 +6,10 @@ import * as schema from '../src/schema/index.js';
 import {
   createDatabasePool,
   dbAllocateDocumentNumber,
+  dbLockMoveSources,
+  dbLockMoveTarget,
+  dbApplyDocumentMove,
+  dbListTenantDocumentAuditEvents,
   dbClaimNextDocumentProcessingJob,
   dbEnqueueDocumentJob,
   dbGetDocumentById,
@@ -527,6 +531,79 @@ describe('V1-DocStor Migration 0009 Document Management & Private Storage (Live 
       expect(r.rows[0]?.status).toBe('failed');
     });
   });
+
+  it('moves a batch across libraries, into a child and back to root with scoped history', async () => {
+    const other = randomUUID(),
+      ids = [randomUUID(), randomUUID()];
+    await withTenantContext(appPool, { tenantId: tenantAId, userId: userAId }, async (tx) => {
+      await tx.execute(sql`SAVEPOINT move_fixture`);
+      await tx.execute(sql`INSERT INTO app.document_libraries(id,tenant_id,ownership_scope,name,created_by_user_id)
+ VALUES(${other}::uuid,${tenantAId}::uuid,'tenant','Move source',${userAId}::uuid)`);
+      const visibility = {
+        membershipId: memAId,
+        hasTenantRead: true,
+        allowedCompanyIds: [],
+        allowedDepartmentIds: [],
+        canUseExplicitGrants: false,
+        tenantClearanceRank: 2,
+        companyClearanceRanks: {},
+        departmentClearanceRanks: {},
+      };
+      for (const id of ids) {
+        await tx.execute(sql`INSERT INTO app.documents(id,tenant_id,ownership_scope,library_id,category_id,classification_id,owner_membership_id,reference,title,created_by_user_id,updated_by_user_id)
+ SELECT ${id}::uuid,c.tenant_id,'tenant',${other}::uuid,c.id,dc.id,${memAId}::uuid,${id}::text,'Move fixture',${userAId}::uuid,${userAId}::uuid
+ FROM app.document_categories c JOIN app.document_classifications dc ON dc.tenant_id=c.tenant_id
+ WHERE c.tenant_id=${tenantAId}::uuid AND c.code='SOP' AND dc.code='internal'`);
+      }
+      expect(
+        await dbLockMoveSources(tx, tenantAId, { ...visibility, hasTenantRead: false }, ids),
+      ).toEqual([]);
+      expect(await dbLockMoveTarget(tx, tenantAId, other, folderChildId)).toBeUndefined();
+      expect(await dbLockMoveTarget(tx, tenantAId, libBId, null)).toBeUndefined();
+      for (const folderId of [folderRootId, folderChildId, null]) {
+        expect(await dbLockMoveSources(tx, tenantAId, visibility, ids)).toHaveLength(2);
+        const target = await dbLockMoveTarget(tx, tenantAId, libAId, folderId);
+        if (!target) throw new Error('Expected an active destination');
+        expect(
+          await dbApplyDocumentMove(tx, {
+            tenantId: tenantAId,
+            actorUserId: userAId,
+            ids,
+            libraryId: libAId,
+            folderId,
+            target,
+          }),
+        ).toBe(2);
+        for (const id of ids) {
+          expect(await dbGetDocumentById(tx, tenantAId, id)).toMatchObject({
+            library_id: libAId,
+            folder_id: folderId,
+            reference: id,
+            owner_membership_id: memAId,
+            classification_code: 'internal',
+          });
+        }
+      }
+      for (const id of ids) {
+        const events = await dbListTenantDocumentAuditEvents(tx, tenantAId, id);
+        expect(events).toHaveLength(3);
+        expect(events).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({
+              event_type: 'document.moved',
+              metadata: {
+                fromLibrary: 'Move source',
+                fromFolder: null,
+                toLibrary: 'Library A',
+                toFolder: 'Root',
+              },
+            }),
+          ]),
+        );
+      }
+      await tx.execute(sql`ROLLBACK TO SAVEPOINT move_fixture`);
+    });
+  }, 60000);
 
   it('prevents confidentiality leakage via library, folder, category, search, and dashboard counts', async () => {
     const confLibId = randomUUID();

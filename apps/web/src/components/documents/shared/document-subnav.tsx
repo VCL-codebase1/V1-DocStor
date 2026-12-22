@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Tabs } from 'antd';
 
-export function DocumentSubnav() {
+export function DocumentSubnav({ returnTo }: { returnTo?: string }) {
   const pathname = usePathname();
   const activeKey = pathname.startsWith('/documents/libraries')
     ? '/documents/libraries'
@@ -20,11 +20,17 @@ export function DocumentSubnav() {
         { key: '/documents', label: <Link href="/documents">All Documents</Link> },
         {
           key: '/documents/libraries',
-          label: <Link href="/documents/libraries">Libraries</Link>,
+          label: (
+            <Link href={{ pathname: '/documents/libraries', query: { returnTo } }}>Libraries</Link>
+          ),
         },
         {
           key: '/documents/new',
-          label: <Link href="/documents/new">Register Document</Link>,
+          label: (
+            <Link href={{ pathname: '/documents/new', query: { returnTo } }}>
+              Register Document
+            </Link>
+          ),
         },
       ]}
     />

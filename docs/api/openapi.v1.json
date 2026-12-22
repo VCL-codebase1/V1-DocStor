@@ -8554,10 +8554,10 @@
             "name": "includeArchived",
             "required": false,
             "schema": {
-              "type": "string",
-              "enum": ["true"]
+              "type": "boolean",
+              "default": false
             },
-            "description": "Send true to include archived folders. Omit the parameter for active folders only."
+            "description": "Include archived records in the result."
           }
         ],
         "responses": {
@@ -9900,6 +9900,16 @@
           },
           {
             "in": "query",
+            "name": "rootOnly",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false
+            },
+            "description": "Show only documents directly in the library root."
+          },
+          {
+            "in": "query",
             "name": "companyId",
             "required": false,
             "schema": {
@@ -10125,6 +10135,109 @@
           }
         },
         "description": "Relevant scoped permissions include `document:create`. Document access is subject to clearance. Workspace policy and privileged permissions may require MFA."
+      }
+    },
+    "/api/v1/documents/move": {
+      "post": {
+        "operationId": "DocumentsController_moveDocuments",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Workspace tenantId from GET /api/v1/me/workspaces. Required when more than one tenant is available. Omit only when you have exactly one."
+          },
+          {
+            "name": "X-Workspace-Scope",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["tenant"]
+            },
+            "description": "Optional workspace context for this operation."
+          },
+          {
+            "in": "header",
+            "name": "X-Correlation-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional request tracking UUID. Leave blank to use a server-generated ID."
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Operation completed successfully.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Documents_moveDocumentsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Move documents between folders or compatible libraries",
+        "tags": ["Documents & Versions"],
+        "requestBody": {
+          "required": true,
+          "description": "Move 1 to 100 distinct documents together. Send their current libraryId and folderId. Use null for a library root. Requires document:update and library:read. Destination must be active and have the same ownership scope and company. A stale location cancels the whole move.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoveDocumentsRequest"
+              },
+              "example": {
+                "documents": [
+                  {
+                    "documentId": "55555555-5555-4555-8555-555555555555",
+                    "libraryId": "66666666-6666-4666-8666-666666666666",
+                    "folderId": null
+                  }
+                ],
+                "targetLibraryId": "77777777-7777-4777-8777-777777777777",
+                "targetFolderId": "88888888-8888-4888-8888-888888888888"
+              }
+            }
+          }
+        },
+        "description": "Relevant scoped permissions include `document:update`. Document access is subject to clearance. Workspace policy and privileged permissions may require MFA."
       }
     },
     "/api/v1/documents/{documentId}/favourite": {
@@ -12978,6 +13091,9 @@
           "capabilities": {
             "$ref": "#/components/schemas/DocumentCapabilities"
           },
+          "canMove": {
+            "type": "boolean"
+          },
           "favourite": {
             "type": "boolean"
           },
@@ -13473,6 +13589,9 @@
       "DocumentSummaryItem": {
         "type": "object",
         "properties": {
+          "canMove": {
+            "type": "boolean"
+          },
           "favourite": {
             "type": "boolean"
           },
@@ -13836,7 +13955,7 @@
             },
             "metadata": {
               "type": "object",
-              "properties": {}
+              "additionalProperties": {}
             },
             "beforeState": {
               "type": "string",
@@ -13882,6 +14001,15 @@
         "items": {
           "$ref": "#/components/schemas/DocumentVersionItem"
         }
+      },
+      "Documents_moveDocumentsResponse": {
+        "type": "object",
+        "properties": {
+          "movedCount": {
+            "type": "number"
+          }
+        },
+        "required": ["movedCount"]
       },
       "Documents_setFavouriteResponse": {
         "type": "object",
@@ -18576,6 +18704,53 @@
         ],
         "additionalProperties": false,
         "description": "Supply companyId for company ownership and omit it for tenant ownership. Select an existing library, category, classification and authorised owner. Register the metadata before starting a file upload."
+      },
+      "MoveDocumentsRequest": {
+        "type": "object",
+        "properties": {
+          "documents": {
+            "minItems": 1,
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "documentId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "libraryId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "folderId": {
+                  "nullable": true,
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                }
+              },
+              "required": ["documentId", "libraryId", "folderId"],
+              "additionalProperties": false
+            }
+          },
+          "targetLibraryId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "targetFolderId": {
+            "nullable": true,
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          }
+        },
+        "required": ["documents", "targetLibraryId", "targetFolderId"],
+        "additionalProperties": false,
+        "description": "Move 1 to 100 distinct documents together. Send their current libraryId and folderId. Use null for a library root. Requires document:update and library:read. Destination must be active and have the same ownership scope and company. A stale location cancels the whole move."
       },
       "FavouriteRequest": {
         "type": "object",

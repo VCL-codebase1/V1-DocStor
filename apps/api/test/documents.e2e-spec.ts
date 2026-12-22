@@ -8,6 +8,8 @@ import { Test } from '@nestjs/testing';
 import {
   createDocumentAccessGrantSchema,
   documentListQuerySchema,
+  moveDocumentsSchema,
+  folderListQuerySchema,
   tenantAuditQuerySchema,
   createLibrarySchema,
   createMembershipClearanceSchema,
@@ -165,6 +167,7 @@ describe('Document Management API & Security Controls (e2e)', () => {
       { m: 'get', p: '/api/v1/document-numbering' },
       { m: 'get', p: '/api/v1/documents' },
       { m: 'get', p: '/api/v1/documents/lookups/members' },
+      { m: 'post', p: '/api/v1/documents/move' },
       { m: 'post', p: '/api/v1/uploads' },
       { m: 'get', p: '/api/v1/document-clearances' },
     ] as const;
@@ -249,6 +252,29 @@ describe('Document Management API & Security Controls (e2e)', () => {
     ).toBe(false);
   });
 
+  it('validates current locations and explicit library roots before executing moves', async () => {
+    expect(folderListQuerySchema.parse({ includeArchived: 'false' }).includeArchived).toBe(false);
+    expect(documentListQuerySchema.parse({ rootOnly: 'false' }).rootOnly).toBe(false);
+    const doc = { documentId: AUTH_USER_ID, libraryId: PROFILE_ID, folderId: null };
+    const payload = { documents: [doc], targetLibraryId: TENANT_ID, targetFolderId: null };
+    expect(moveDocumentsSchema.parse(payload)).toEqual(payload);
+    for (const documents of [
+      [],
+      [doc, { ...doc, documentId: AUTH_USER_ID.toUpperCase() }],
+      [{ ...doc, folderId: undefined }],
+      [{ ...doc, companyId: TENANT_ID }],
+      Array.from({ length: 101 }, () => doc),
+    ]) {
+      expect(moveDocumentsSchema.safeParse({ ...payload, documents }).success).toBe(false);
+    }
+    const token = await signToken('aal2');
+    await request(app.getHttpServer())
+      .post('/api/v1/documents/move')
+      .set('Authorization', `Bearer ${token}`)
+      .set('x-tenant-id', TENANT_ID)
+      .send({ ...payload, documents: [] })
+      .expect(400);
+  });
   it('rejects malformed UUID path parameters on document endpoints', async () => {
     const token = await signToken('aal2');
     const res = await request(app.getHttpServer())

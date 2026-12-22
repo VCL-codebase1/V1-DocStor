@@ -1,7 +1,14 @@
 'use client';
+import { usePathname, useSearchParams } from 'next/navigation';
+import { readLibraryLocation, libraryReturnTo } from './library-location';
+import { useDocumentMoves } from './use-document-moves';
 import { useEffect, useMemo, useState } from 'react';
 import { App } from 'antd';
-import type { FolderItem, DocumentListQuery } from '@v1-docstor/contracts';
+import {
+  documentListQuerySchema,
+  type FolderItem,
+  type DocumentListQuery,
+} from '@v1-docstor/contracts';
 import {
   useDocumentCategories,
   useDocumentClassifications,
@@ -15,18 +22,25 @@ import {
 import { useTenantApi } from '@/hooks/tenant/use-tenant-api';
 
 export function useLibraryBrowser(initialSearch: string, personal: DocumentListQuery['personal']) {
-  const [filters, setFilters] = useState<Partial<DocumentListQuery>>({ personal });
+  const params = useSearchParams();
+  const path = usePathname();
+  const [initial] = useState(() =>
+    readLibraryLocation(new URLSearchParams(params.toString()), documentListQuerySchema, personal),
+  );
+  const [filters, setFilters] = useState<Partial<DocumentListQuery>>(initial.filters);
   const { message } = App.useApp();
   const { hasPermission } = useTenantApi();
-  const [libraryId, setLibraryId] = useState<string | undefined>();
-  const [folderId, setFolderId] = useState<string | null>(null);
-  const [search, setSearch] = useState(initialSearch);
-  const [categoryId, setCategoryId] = useState<string | undefined>();
-  const [classificationId, setClassificationId] = useState<string | undefined>();
-  const [includeArchived, setIncludeArchived] = useState(false);
-  const [viewMode, setViewMode] = useState<'list' | 'grid'>('list');
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(20);
+  const [libraryId, setLibraryId] = useState<string | undefined>(initial.libraryId);
+  const [folderId, setFolderId] = useState<string | null>(initial.folderId);
+  const [search, setSearch] = useState(initial.search ?? initialSearch);
+  const [categoryId, setCategoryId] = useState<string | undefined>(initial.categoryId);
+  const [classificationId, setClassificationId] = useState<string | undefined>(
+    initial.classificationId,
+  );
+  const [includeArchived, setIncludeArchived] = useState(initial.includeArchived);
+  const [viewMode, setViewMode] = useState<'list' | 'grid'>(initial.viewMode);
+  const [page, setPage] = useState(initial.page);
+  const [pageSize, setPageSize] = useState(initial.pageSize);
   const [folderModalOpen, setFolderModalOpen] = useState(false);
 
   const librariesQ = useLibraries({ pageSize: 100 });
@@ -50,7 +64,7 @@ export function useLibraryBrowser(initialSearch: string, personal: DocumentListQ
     const timer = window.setTimeout(() => setSubmittedText(text), 300);
     return () => window.clearTimeout(timer);
   }, [text]);
-  const docsQ = useDocuments({
+  const query = {
     ...filters,
     ...submittedText,
     libraryId,
@@ -60,7 +74,15 @@ export function useLibraryBrowser(initialSearch: string, personal: DocumentListQ
     includeArchived,
     page,
     pageSize,
-  });
+    rootOnly:
+      libraryId && !folderId && !submittedText.search && !submittedText.reference
+        ? true
+        : undefined,
+  };
+  const docsQ = useDocuments(query);
+  const moves = useDocumentMoves(docsQ.data?.items ?? [], libraryId);
+  const fromLibrary = initial.fromLibrary && initial.libraryId === libraryId;
+  const returnTo = libraryReturnTo(path, query, viewMode === 'grid', fromLibrary);
   const folderMut = useFolderMutations(libraryId);
 
   const allFolders = useMemo(() => foldersQ.data ?? [], [foldersQ.data]);
@@ -87,6 +109,9 @@ export function useLibraryBrowser(initialSearch: string, personal: DocumentListQ
   return {
     filters,
     setFilters,
+    moves,
+    returnTo,
+    fromLibrary,
     message,
     libraryId,
     setLibraryId,

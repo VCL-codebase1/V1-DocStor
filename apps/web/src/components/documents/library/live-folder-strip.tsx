@@ -1,11 +1,13 @@
 'use client';
 
+import type { DocumentMoves } from '@/hooks/documents/use-document-moves';
 import { Breadcrumb, Button, Card } from 'antd';
 import { FolderAddOutlined, FolderOutlined, HomeOutlined } from '@ant-design/icons';
 import type { FolderItem } from '@v1-docstor/contracts';
 import { BRAND_COLORS } from '@/theme/brand-theme';
 
 interface LiveFolderStripProps {
+  dropProps: DocumentMoves['dropProps'];
   folders: FolderItem[];
   breadcrumbs: FolderItem[];
   canCreate: boolean;
@@ -14,6 +16,7 @@ interface LiveFolderStripProps {
 }
 
 export function LiveFolderStrip({
+  dropProps,
   folders,
   breadcrumbs,
   canCreate,
@@ -29,6 +32,7 @@ export function LiveFolderStrip({
               title: (
                 <button
                   type="button"
+                  {...dropProps(null)}
                   onClick={() => onEnterFolder(null)}
                   className="inline-flex cursor-pointer items-center gap-1 border-0 bg-transparent p-0 text-[13px] text-[#5F5F5F] hover:text-[#764E01]"
                 >
@@ -40,6 +44,7 @@ export function LiveFolderStrip({
               title: (
                 <button
                   type="button"
+                  {...dropProps(crumb.id)}
                   onClick={() => onEnterFolder(crumb.id)}
                   className="cursor-pointer border-0 bg-transparent p-0 text-[13px] text-[#29251F] hover:text-[#764E01]"
                 >
@@ -61,6 +66,7 @@ export function LiveFolderStrip({
           {folders.map((folder) => (
             <Card
               key={folder.id}
+              {...dropProps(folder.id)}
               hoverable
               size="small"
               onClick={() => onEnterFolder(folder.id)}

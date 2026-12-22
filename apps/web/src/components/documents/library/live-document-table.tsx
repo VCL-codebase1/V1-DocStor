@@ -1,6 +1,8 @@
 'use client';
 import { FavouriteButton } from '../shared/favourite-button';
 
+import type { DocumentMoves } from '@/hooks/documents/use-document-moves';
+import { MoveMenu } from '../move/move-actions';
 import Link from 'next/link';
 import { Table } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
@@ -13,6 +15,8 @@ import {
 import { formatDateShort } from '@/components/tenant/shared/tenant-badges';
 
 interface LiveDocumentTableProps {
+  moves?: DocumentMoves;
+  returnTo?: string;
   documents: DocumentSummaryItem[];
   total: number;
   page: number;
@@ -22,6 +26,8 @@ interface LiveDocumentTableProps {
 }
 
 export function LiveDocumentTable({
+  moves,
+  returnTo = '/governance/reports',
   documents,
   total,
   page,
@@ -35,9 +41,11 @@ export function LiveDocumentTable({
       key: 'title',
       render: (_, row) => (
         <div className="min-w-0">
+          {moves && <MoveMenu moves={moves} doc={row} />}
           <FavouriteButton doc={row} />{' '}
           <Link
-            href={`/documents/${row.id}`}
+            draggable={!moves || !row.canMove}
+            href={{ pathname: `/documents/${row.id}`, query: { returnTo } }}
             className="font-semibold text-[#29251F] hover:text-[#764E01]"
           >
             {row.title}
@@ -94,6 +102,24 @@ export function LiveDocumentTable({
   return (
     <Table<DocumentSummaryItem>
       rowKey="id"
+      onRow={moves ? (row) => moves.dragProps(row) : undefined}
+      rowSelection={
+        moves?.available.length
+          ? {
+              selectedRowKeys: moves.selected.map((d) => d.id),
+              hideSelectAll: !moves.available.every(
+                (d) =>
+                  d.companyId === moves.available[0]?.companyId &&
+                  d.ownershipScope === moves.available[0]?.ownershipScope,
+              ),
+              getCheckboxProps: (row) => ({
+                disabled: !moves.compatible(row),
+                'aria-label': 'Select ' + row.title,
+              }),
+              onChange: (keys) => moves.select(keys.map(String)),
+            }
+          : undefined
+      }
       size="small"
       loading={loading}
       columns={columns}

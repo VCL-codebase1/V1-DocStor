@@ -184,10 +184,11 @@ export interface DocumentLibraryItem {
   updatedAt: string;
 }
 
+const queryFlag = z.union([z.boolean(), z.enum(['true', 'false']).transform((v) => v === 'true')]);
 export const folderListQuerySchema = z.object({
   parentFolderId: z.string().uuid().nullable().optional(),
   search: z.string().trim().max(120).optional(),
-  includeArchived: z.coerce.boolean().default(false),
+  includeArchived: queryFlag.default(false),
 });
 export type FolderListQuery = z.infer<typeof folderListQuerySchema>;
 
@@ -317,7 +318,6 @@ export interface DocumentNumberingConfigItem {
 // Documents & Versions
 // =============================================================================
 
-const queryFlag = z.union([z.boolean(), z.enum(['true', 'false']).transform((v) => v === 'true')]);
 export const documentListQuerySchema = docPaginationSchema.extend({
   reference: z.string().trim().max(120).optional(),
   departmentId: z.string().uuid().optional(),
@@ -335,6 +335,7 @@ export const documentListQuerySchema = docPaginationSchema.extend({
   report: queryFlag.optional(),
   libraryId: z.string().uuid().optional(),
   folderId: z.string().uuid().optional(),
+  rootOnly: queryFlag.optional(),
   companyId: z.string().uuid().optional(),
   categoryId: z.string().uuid().optional(),
   classificationId: z.string().uuid().optional(),
@@ -372,6 +373,31 @@ export const registerDocumentSchema = z
     { message: 'Company-owned documents require companyId; tenant-owned must omit it.' },
   );
 export type RegisterDocumentInput = z.infer<typeof registerDocumentSchema>;
+
+const locationId = z.string().uuid().toLowerCase();
+export const moveDocumentsSchema = z
+  .object({
+    documents: z
+      .array(
+        z
+          .object({
+            documentId: locationId,
+            libraryId: locationId,
+            folderId: locationId.nullable(),
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(100)
+      .refine(
+        (items) => new Set(items.map((item) => item.documentId)).size === items.length,
+        'Select each document only once.',
+      ),
+    targetLibraryId: locationId,
+    targetFolderId: locationId.nullable(),
+  })
+  .strict();
+export type MoveDocumentsInput = z.infer<typeof moveDocumentsSchema>;
 
 export const updateDocumentSchema = z
   .object({
@@ -433,6 +459,7 @@ export interface DocumentVersionItem {
 }
 
 export interface DocumentSummaryItem {
+  canMove?: boolean;
   favourite?: boolean;
   id: string;
   reference: string;

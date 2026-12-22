@@ -18,6 +18,14 @@
 
 All request examples use synthetic values. Replace IDs with real identifiers from the selected development workspace. Writes can change records or send invitations. Use a test workspace and an authorised test mailbox. A 401 usually means the access token is missing or expired. For a 403, check the response code, selected tenant, permissions and MFA freshness.
 
+### Moving documents
+
+In **Documents & Versions**, use `GET /api/v1/documents` to find records with `canMove` enabled. Copy each record's `id` into `documentId` and include its current `libraryId` and `folderId`. Use `GET /api/v1/libraries` and `GET /api/v1/libraries/{libraryId}/folders` to find an active destination.
+
+Use `POST /api/v1/documents/move` for 1 to 100 distinct documents. Set `targetLibraryId` and `targetFolderId`. A null folder means the library root. The caller needs read access and clearance for every document, scoped `document:update` and `library:read`. Keep the same workspace, ownership scope and company. Moving a document keeps its reference, files, versions, owner, classification and grants.
+
+The request returns `movedCount` and skips items already at the destination. If any source location has changed, the API returns 409 and moves nothing. Refresh the list and confirm the new locations before retrying. Each changed document gets a `document.moved` audit event.
+
 ### Sharing and regeneration
 
 Import [openapi.v1.json](./openapi.v1.json) into Postman or another OpenAPI client. Set the base URL to the API origin, for example `http://localhost:3001` when running locally. Paths already include `/api/v1`. Each developer needs their own account and token.

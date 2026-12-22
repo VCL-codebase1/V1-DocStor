@@ -4,6 +4,8 @@ import { FavouriteButton } from '../shared/favourite-button';
 import { useState } from 'react';
 import { App, Button, Card, Tabs } from 'antd';
 import { DownloadOutlined, EditOutlined, InboxOutlined } from '@ant-design/icons';
+import { DocumentMoveButton } from '../move/move-actions';
+import { PageBack } from '@/components/shared/page-back';
 import { PageHeader } from '@/components/shared/page-header';
 import { ErrorState, LoadingState } from '@/components/shared/state-feedback';
 import { LifecycleReasonModal } from '@/components/tenant/shared/lifecycle-reason-modal';
@@ -41,7 +43,12 @@ export function DocumentDetailView({
 
   if (detailQ.isLoading) return <LoadingState rows={8} />;
   if (detailQ.isError || !detailQ.data) {
-    return <ErrorState onRetry={() => void detailQ.refetch()} />;
+    return (
+      <>
+        <PageBack />
+        <ErrorState onRetry={() => void detailQ.refetch()} />
+      </>
+    );
   }
 
   const doc = detailQ.data;
@@ -54,6 +61,7 @@ export function DocumentDetailView({
         description={`${doc.reference} · ${doc.latestVersionLabel ?? 'v0.1'} · ${doc.classificationLabel}`}
         actions={
           <>
+            <DocumentMoveButton doc={doc} />
             <FavouriteButton doc={doc} />{' '}
             {doc.capabilities.canDownload &&
             latestFile?.processingStatus === 'available' &&

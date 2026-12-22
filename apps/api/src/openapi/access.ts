@@ -100,7 +100,7 @@ permissions(
   'document:create document:update document:access_grant document:access_revoke document:clearance_manage document:clearance_read membership:read',
 );
 permissions('registerDocument', 'document:create');
-permissions('updateDocument', 'document:update');
+permissions('updateDocument moveDocuments', 'document:update');
 permissions('archiveDocument', 'document:archive');
 permissions('createVersion', 'document:version_create');
 permissions('listActivity', 'document:audit_read audit:read');

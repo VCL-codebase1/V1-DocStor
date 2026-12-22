@@ -1,10 +1,13 @@
 'use client';
 
+import { Suspense } from 'react';
+import { LibraryBrowserHeader } from './library-browser-header';
+import { MoveSelection } from '../move/move-actions';
 import { useLibraryBrowser } from '@/hooks/documents/use-library-browser';
 import Link from 'next/link';
 import { AdvancedFilters } from './advanced-filters';
 import { Button, Pagination } from 'antd';
-import { FileAddOutlined, FolderOpenOutlined } from '@ant-design/icons';
+
 import type { DocumentListQuery } from '@v1-docstor/contracts';
 import { FolderFormModal } from '@/components/documents/library/folder-form-modal';
 import { LiveDocumentFilterBar } from '@/components/documents/library/live-document-filter-bar';
@@ -12,9 +15,16 @@ import { LiveDocumentGrid } from '@/components/documents/library/live-document-g
 import { LiveDocumentTable } from '@/components/documents/library/live-document-table';
 import { LiveFolderStrip } from '@/components/documents/library/live-folder-strip';
 import { DocumentSubnav } from '@/components/documents/shared/document-subnav';
-import { PageHeader } from '@/components/shared/page-header';
+
 import { EmptyState, ErrorState, LoadingState } from '@/components/shared/state-feedback';
-export function LiveDocumentLibraryView({
+export function LiveDocumentLibraryView(props: Parameters<typeof LibraryBrowser>[0]) {
+  return (
+    <Suspense fallback={<LoadingState rows={6} />}>
+      <LibraryBrowser {...props} />
+    </Suspense>
+  );
+}
+function LibraryBrowser({
   initialSearch = '',
   personal,
 }: {
@@ -25,34 +35,8 @@ export function LiveDocumentLibraryView({
 
   return (
     <div className="space-y-2 pb-10">
-      <PageHeader
-        title={
-          vm.filters.personal === 'favourites'
-            ? 'Favourites'
-            : vm.filters.personal === 'recent'
-              ? 'Recently accessed'
-              : vm.filters.personal === 'owned'
-                ? 'Owned by me'
-                : 'Document Library'
-        }
-        description="Browse, search and manage authorised organisational documents."
-        actions={
-          <>
-            <Link href="/documents/libraries">
-              <Button icon={<FolderOpenOutlined />}>Libraries</Button>
-            </Link>
-            {vm.canCreateDoc ? (
-              <Link href="/documents/new">
-                <Button type="primary" icon={<FileAddOutlined />}>
-                  Register document
-                </Button>
-              </Link>
-            ) : null}
-          </>
-        }
-      />
-
-      <DocumentSubnav />
+      <LibraryBrowserHeader vm={vm} />
+      <DocumentSubnav returnTo={vm.returnTo} />
 
       <LiveDocumentFilterBar
         libraryId={vm.libraryId}
@@ -95,7 +79,7 @@ export function LiveDocumentLibraryView({
           vm.setPage(1);
         }}
         clear={() => {
-          vm.setFilters({});
+          vm.setFilters({ personal });
           vm.setPage(1);
           vm.setLibraryId(undefined);
           vm.setFolderId(null);
@@ -107,6 +91,7 @@ export function LiveDocumentLibraryView({
       />
       {vm.libraryId ? (
         <LiveFolderStrip
+          dropProps={vm.moves.dropProps}
           folders={vm.visibleFolders}
           breadcrumbs={vm.breadcrumbs}
           canCreate={vm.canCreateFolder}
@@ -118,6 +103,7 @@ export function LiveDocumentLibraryView({
         />
       ) : null}
 
+      <MoveSelection moves={vm.moves} canDrag={!!vm.libraryId} />
       {vm.docsQ.isLoading ? (
         <LoadingState rows={6} />
       ) : vm.docsQ.isError ? (
@@ -127,8 +113,10 @@ export function LiveDocumentLibraryView({
           title="No documents found"
           description="No authorised documents match your current filters. Register a document or create a library to get started."
           action={
-            vm.canCreateDoc ? (
-              <Link href="/documents/new">
+            vm.page > 1 ? (
+              <Button onClick={() => vm.setPage(vm.page - 1)}>Previous page</Button>
+            ) : vm.canCreateDoc ? (
+              <Link href={{ pathname: '/documents/new', query: { returnTo: vm.returnTo } }}>
                 <Button type="primary">Register Document</Button>
               </Link>
             ) : null
@@ -136,6 +124,8 @@ export function LiveDocumentLibraryView({
         />
       ) : vm.viewMode === 'list' ? (
         <LiveDocumentTable
+          moves={vm.moves}
+          returnTo={vm.returnTo}
           documents={vm.docsQ.data!.items}
           total={vm.docsQ.data!.total}
           page={vm.page}
@@ -148,8 +138,11 @@ export function LiveDocumentLibraryView({
         />
       ) : (
         <>
-          {' '}
-          <LiveDocumentGrid documents={vm.docsQ.data!.items} />
+          <LiveDocumentGrid
+            moves={vm.moves}
+            returnTo={vm.returnTo}
+            documents={vm.docsQ.data!.items}
+          />
           <Pagination
             current={vm.page}
             pageSize={vm.pageSize}

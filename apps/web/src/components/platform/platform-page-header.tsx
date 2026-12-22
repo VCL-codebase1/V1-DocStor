@@ -1,5 +1,6 @@
 'use client';
 
+import { usePathname } from 'next/navigation';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { ArrowLeftOutlined } from '@ant-design/icons';
@@ -21,15 +22,17 @@ export function PlatformPageHeader({
   badges,
   actions,
 }: PlatformPageHeaderProps) {
+  const path = usePathname();
+  const parent = backHref ?? (path !== '/platform' ? '/platform' : undefined);
   return (
     <div className="flex flex-wrap items-start justify-between gap-4">
       <div>
-        {backHref ? (
+        {parent ? (
           <Link
-            href={backHref}
+            href={parent}
             className="mb-2 inline-flex items-center gap-1.5 text-[13px] font-medium text-[#764E01]"
           >
-            <ArrowLeftOutlined /> {backLabel ?? 'Back'}
+            <ArrowLeftOutlined /> {backLabel ?? 'Back to platform'}
           </Link>
         ) : null}
         <div className="flex flex-wrap items-center gap-3">
