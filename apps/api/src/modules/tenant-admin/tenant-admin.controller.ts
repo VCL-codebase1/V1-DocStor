@@ -4,7 +4,6 @@ import {
   ApiForbiddenResponse,
   ApiOkResponse,
   ApiOperation,
-  ApiQuery,
   ApiTags,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
@@ -70,8 +69,6 @@ export class TenantAdminController {
   @ApiOperation({
     summary: 'Get scope-filtered live Master Tenant Dashboard summary (zero synthetic fallback)',
   })
-  @ApiQuery({ name: 'companyId', required: false, type: String })
-  @ApiQuery({ name: 'report', required: false, type: Boolean })
   getDashboardOverview(
     @CurrentPrincipal() principal: AuthenticatedPrincipal,
     @Query('report') report?: string,
@@ -85,18 +82,7 @@ export class TenantAdminController {
   }
 
   @Get('audit/events')
-  @ApiQuery({ name: 'actor', required: false, type: String })
-  @ApiQuery({ name: 'category', required: false, type: String })
-  @ApiQuery({ name: 'resource', required: false, type: String })
-  @ApiQuery({ name: 'companyId', required: false, type: String })
-  @ApiQuery({ name: 'fromDate', required: false, type: String })
-  @ApiQuery({ name: 'toDate', required: false, type: String })
   @ApiOperation({ summary: 'Query immutable tenant administrative audit events within scope' })
-  @ApiQuery({ name: 'page', required: false, type: Number })
-  @ApiQuery({ name: 'pageSize', required: false, type: Number })
-  @ApiQuery({ name: 'eventType', required: false, type: String })
-  @ApiQuery({ name: 'outcome', required: false, enum: ['success', 'denied', 'failure'] })
-  @ApiQuery({ name: 'search', required: false, type: String })
   listAuditEvents(
     @CurrentPrincipal() principal: AuthenticatedPrincipal,
     @Query() rawQuery: Record<string, unknown>,

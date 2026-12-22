@@ -1,4 +1,5 @@
 import { Controller, Get, type INestApplication, Module, NotFoundException } from '@nestjs/common';
+import { ApiExcludeController } from '@nestjs/swagger';
 import { Test } from '@nestjs/testing';
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose';
 import request from 'supertest';
@@ -20,6 +21,8 @@ import {
   type SupabaseAdminPort,
 } from '../src/modules/platform/supabase-admin.service.js';
 
+// This permission probe belongs only to the guard tests.
+@ApiExcludeController()
 @Controller('test-protected')
 class TestProtectedController {
   @Get('approve-document')

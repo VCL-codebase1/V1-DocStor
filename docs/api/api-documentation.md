@@ -7,18 +7,36 @@
 - **Live OpenAPI JSON Endpoint:** `http://localhost:3001/api/docs-json`
 - **Version-Controlled OpenAPI Snapshot:** [openapi.v1.json](./openapi.v1.json)
 
-Regenerate the exported OpenAPI file after API contract or controller changes:
+### Try a request
+
+1. Run `pnpm dev` from the repository root. Open [Swagger UI](http://localhost:3001/api/docs), expand **Health**, select `GET /api/v1/health`, then click **Try it out** and **Execute**.
+2. Sign in with your own development account and complete MFA if required. In the browser's Network tab, open the Docstor `/api/v1/me` request. Copy only the access token following `Bearer ` in the Authorization request header.
+3. Click **Authorize** in your own local Swagger UI and paste the token without the prefix. Keep it private. Use **Logout** in the authorisation dialog when finished and keep tokens out of screenshots, issue reports and shared collections.
+4. Run `GET /api/v1/me/workspaces`. Copy an authorised `tenantId` into **X-Tenant-Id** for tenant operations. You can omit it if you have exactly one tenant. A platform assignment alone grants no tenant access.
+5. For `GET /api/v1/companies`, enter `1` for **page**, `10` for **pageSize** and `active` for **status**. Swagger builds the query string. Inspect the paginated JSON under **Server response**.
+6. For `POST /api/v1/companies`, switch between **Example Value** and **Schema** to see editable JSON, required fields and constraints. This operation needs fresh MFA and either `company:create` or `organisation:manage`. Use a unique code. Execute only if you intend to create a company.
+
+All request examples use synthetic values. Replace IDs with real identifiers from the selected development workspace. Writes can change records or send invitations. Use a test workspace and an authorised test mailbox. A 401 usually means the access token is missing or expired. For a 403, check the response code, selected tenant, permissions and MFA freshness.
+
+### Sharing and regeneration
+
+Import [openapi.v1.json](./openapi.v1.json) into Postman or another OpenAPI client. Set the base URL to the API origin, for example `http://localhost:3001` when running locally. Paths already include `/api/v1`. Each developer needs their own account and token.
+
+Run these commands from the repository root after changing controllers or contracts.
 
 ```powershell
-pnpm --filter @v1-docstor/api build
+pnpm --filter @v1-docstor/contracts --filter @v1-docstor/database build
 pnpm --filter @v1-docstor/api openapi:export
+pnpm --filter @v1-docstor/api openapi:check
 ```
+
+The generator reads controller validators, security decorators and TypeScript return types. It writes `apps/api/src/openapi/models.generated.ts`. The API converts the same Zod inputs used by the handlers to OpenAPI schemas and validates the examples. Update `examples.ts` for new bodies and `access.ts` for tenant service permissions. Document non-JSON results, named filters and cross-field constraints explicitly. Commit the generated models and snapshot with the source changes.
 
 ---
 
 ## 2. Authentication & Security Headers
 
-All routes except `/api/v1/health` and `/api/v1/health/ready` enforce global default-deny `JwtAuthGuard` and `RateLimitGuard`:
+Health, readiness and `POST /api/v1/auth/forgot-password` are public. Other routes require a verified bearer token. Rate limits apply.
 
 | Header                                  | Purpose                                                                                            |
 | --------------------------------------- | -------------------------------------------------------------------------------------------------- |
@@ -90,26 +108,26 @@ All tenant endpoints require:
 3. Explicit intra-tenant permission & scope verification (`tenant`, `company`, or `department`).
 4. Endpoints marked **Step-Up** require fresh TOTP verification within `STEP_UP_MAX_AGE_MINUTES` (`403 STEP_UP_MFA_REQUIRED`).
 
-| Method                    | Path                                                               | Purpose                                                      | Step-Up             |
-| ------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------ | ------------------- |
-| `GET`                     | `/api/v1/tenant/overview`                                          | Live tenant admin KPIs, quota, onboarding & activity         | No                  |
-| `GET` / `PATCH`           | `/api/v1/tenant/settings`                                          | Read or update tenant settings (`settings_reviewed_at`)      | **Yes** (`PATCH`)   |
-| `GET`                     | `/api/v1/tenant/onboarding`                                        | 9-milestone live onboarding checklist                        | No                  |
-| `GET`                     | `/api/v1/dashboard/overview`                                       | Live tenant dashboard metrics (zero demo fallback)           | No                  |
-| `GET`                     | `/api/v1/audit/events`                                             | Scope-filtered immutable tenant audit log                    | No                  |
-| `GET` / `POST` / `PATCH`  | `/api/v1/companies`, `/api/v1/companies/:id`                       | Company CRUD & parent hierarchy validation                   | No                  |
-| `POST`                    | `/api/v1/companies/:id/{suspend\|reactivate\|archive}`             | Company lifecycle transitions                                | **Yes**             |
-| `GET` / `POST` / `PATCH`  | `/api/v1/departments`, `/api/v1/departments/:id`                   | Hierarchical department CRUD                                 | No                  |
-| `POST`                    | `/api/v1/departments/:id/{suspend\|reactivate\|archive}`           | Department lifecycle transitions                             | **Yes**             |
-| `GET` / `POST` / `PATCH`  | `/api/v1/branches`, `/api/v1/branches/:id`                         | Branch CRUD                                                  | No                  |
-| `POST`                    | `/api/v1/branches/:id/{suspend\|reactivate\|archive}`              | Branch lifecycle transitions                                 | **Yes**             |
-| `GET` / `PATCH`           | `/api/v1/memberships`, `/api/v1/memberships/:id`                   | Member directory, detail & metadata update                   | No                  |
-| `POST`                    | `/api/v1/memberships/:id/{suspend\|reactivate\|revoke}`            | Member lifecycle (protected by last-admin guard)             | **Yes**             |
-| `POST` / `DELETE`         | `/api/v1/memberships/:id/companies` (`/:companyMembershipId`)      | Company placement assignments                                | No                  |
-| `POST` / `DELETE`         | `/api/v1/memberships/:id/departments` (`/:departmentMembershipId`) | Department placement assignments                             | No                  |
-| `GET`                     | `/api/v1/permissions`                                              | Dynamic 37-permission catalogue annotated with `canDelegate` | No                  |
-| `GET` / `POST` / `PATCH`  | `/api/v1/roles`, `/api/v1/roles/:id`                               | Roles listing, creation & permission matrix update           | **Yes** (mutations) |
-| `POST`                    | `/api/v1/roles/:id/duplicate`, `/api/v1/roles/:id/archive`         | Duplicate system/custom role or archive custom role          | **Yes**             |
-| `GET` / `POST` / `DELETE` | `/api/v1/memberships/:id/role-assignments` (`/:assignmentId`)      | Scoped role assignments & revocation                         | **Yes** (mutations) |
-| `GET` / `POST`            | `/api/v1/invitations`                                              | List or create employee invitations via Resend               | **Yes** (`POST`)    |
-| `POST`                    | `/api/v1/invitations/:id/{resend\|revoke}`                         | Resend or revoke pending tenant invitation                   | **Yes**             |
+| Method                    | Path                                                               | Purpose                                                   | Step-Up                |
+| ------------------------- | ------------------------------------------------------------------ | --------------------------------------------------------- | ---------------------- |
+| `GET`                     | `/api/v1/tenant/overview`                                          | Live tenant admin KPIs, quota, onboarding & activity      | No                     |
+| `GET` / `PATCH`           | `/api/v1/tenant/settings`                                          | Read or update tenant settings (`settings_reviewed_at`)   | **Yes** (`PATCH`)      |
+| `GET`                     | `/api/v1/tenant/onboarding`                                        | 9-milestone live onboarding checklist                     | No                     |
+| `GET`                     | `/api/v1/dashboard/overview`                                       | Live tenant dashboard metrics (zero demo fallback)        | No                     |
+| `GET`                     | `/api/v1/audit/events`                                             | Scope-filtered immutable tenant audit log                 | No                     |
+| `GET` / `POST` / `PATCH`  | `/api/v1/companies`, `/api/v1/companies/:id`                       | Company CRUD & parent hierarchy validation                | **Yes** (mutations)    |
+| `POST`                    | `/api/v1/companies/:id/{suspend\|reactivate\|archive}`             | Company lifecycle transitions                             | **Yes**                |
+| `GET` / `POST` / `PATCH`  | `/api/v1/departments`, `/api/v1/departments/:id`                   | Hierarchical department CRUD                              | No                     |
+| `POST`                    | `/api/v1/departments/:id/{suspend\|reactivate\|archive}`           | Department lifecycle transitions                          | **Yes**                |
+| `GET` / `POST` / `PATCH`  | `/api/v1/branches`, `/api/v1/branches/:id`                         | Branch CRUD                                               | No                     |
+| `POST`                    | `/api/v1/branches/:id/{suspend\|reactivate\|archive}`              | Branch lifecycle transitions                              | **Yes**                |
+| `GET` / `PATCH`           | `/api/v1/memberships`, `/api/v1/memberships/:id`                   | Member directory, detail & metadata update                | **Yes** (mutations)    |
+| `POST`                    | `/api/v1/memberships/:id/{suspend\|reactivate\|revoke}`            | Member lifecycle (protected by last-admin guard)          | **Yes**                |
+| `POST` / `DELETE`         | `/api/v1/memberships/:id/companies` (`/:companyMembershipId`)      | Company placement assignments                             | **Yes** (mutations)    |
+| `POST` / `DELETE`         | `/api/v1/memberships/:id/departments` (`/:departmentMembershipId`) | Department placement assignments                          | **Yes** (mutations)    |
+| `GET`                     | `/api/v1/permissions`                                              | Dynamic permission catalogue annotated with `canDelegate` | No                     |
+| `GET` / `POST` / `PATCH`  | `/api/v1/roles`, `/api/v1/roles/:id`                               | Roles listing, creation & permission matrix update        | **Yes** (mutations)    |
+| `POST`                    | `/api/v1/roles/:id/duplicate`, `/api/v1/roles/:id/archive`         | Duplicate system/custom role or archive custom role       | **Yes**                |
+| `GET` / `POST` / `DELETE` | `/api/v1/memberships/:id/role-assignments` (`/:assignmentId`)      | Scoped role assignments & revocation                      | **Yes** (mutations)    |
+| `GET` / `POST`            | `/api/v1/invitations`                                              | List or create employee invitations via Resend            | Privileged invitations |
+| `POST`                    | `/api/v1/invitations/:id/{resend\|revoke}`                         | Resend or revoke pending tenant invitation                | **Yes**                |
