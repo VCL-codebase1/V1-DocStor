@@ -460,6 +460,9 @@ export interface DocumentVersionItem {
 
 export interface DocumentSummaryItem {
   canMove?: boolean;
+  canShare?: boolean;
+  canArchive?: boolean;
+  canDownload?: boolean;
   favourite?: boolean;
   id: string;
   reference: string;
@@ -596,6 +599,18 @@ export const createDocumentAccessGrantSchema = z
     message: 'Grant at least one access action (read metadata, preview or download).',
   });
 export type CreateDocumentAccessGrantInput = z.infer<typeof createDocumentAccessGrantSchema>;
+
+const selectedDocumentIds = z
+  .array(z.string().uuid().toLowerCase())
+  .min(1)
+  .max(100)
+  .refine((ids) => new Set(ids).size === ids.length, 'Select each document only once.');
+export const archiveDocumentsSchema = docReasonSchema.extend({ documentIds: selectedDocumentIds });
+export const shareDocumentsSchema = z
+  .object({ documentIds: selectedDocumentIds, grant: createDocumentAccessGrantSchema })
+  .strict();
+export type ArchiveDocumentsInput = z.infer<typeof archiveDocumentsSchema>;
+export type ShareDocumentsInput = z.infer<typeof shareDocumentsSchema>;
 
 export interface DocumentAccessGrantItem {
   id: string;

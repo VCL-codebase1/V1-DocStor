@@ -10137,6 +10137,203 @@
         "description": "Relevant scoped permissions include `document:create`. Document access is subject to clearance. Workspace policy and privileged permissions may require MFA."
       }
     },
+    "/api/v1/documents/share": {
+      "post": {
+        "operationId": "DocumentsController_shareDocuments",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Workspace tenantId from GET /api/v1/me/workspaces. Required when more than one tenant is available. Omit only when you have exactly one."
+          },
+          {
+            "name": "X-Workspace-Scope",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["tenant"]
+            },
+            "description": "Optional workspace context for this operation."
+          },
+          {
+            "in": "header",
+            "name": "X-Correlation-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional request tracking UUID. Leave blank to use a server-generated ID."
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Operation completed successfully.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Documents_shareDocumentsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Grant a workspace member access to selected documents together",
+        "tags": ["Documents & Versions"],
+        "requestBody": {
+          "required": true,
+          "description": "Share 1 to 100 distinct active documents with another active member. Their role and clearance still apply. The whole selection must be authorised.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShareDocumentsRequest"
+              },
+              "example": {
+                "documentIds": ["55555555-5555-4555-8555-555555555555"],
+                "grant": {
+                  "granteeMembershipId": "33333333-3333-4333-8333-333333333333",
+                  "canReadMetadata": true,
+                  "canPreview": false,
+                  "canDownload": false
+                }
+              }
+            }
+          }
+        },
+        "description": "Relevant scoped permissions include `document:access_grant`. Document access is subject to clearance. Fresh MFA verification (AAL2) is required."
+      }
+    },
+    "/api/v1/documents/archive": {
+      "post": {
+        "operationId": "DocumentsController_archiveDocuments",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Workspace tenantId from GET /api/v1/me/workspaces. Required when more than one tenant is available. Omit only when you have exactly one."
+          },
+          {
+            "name": "X-Workspace-Scope",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["tenant"]
+            },
+            "description": "Optional workspace context for this operation."
+          },
+          {
+            "in": "header",
+            "name": "X-Correlation-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional request tracking UUID. Leave blank to use a server-generated ID."
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Operation completed successfully.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Documents_archiveDocumentsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Archive selected documents together with a reason",
+        "tags": ["Documents & Versions"],
+        "requestBody": {
+          "required": true,
+          "description": "Archive 1 to 100 distinct documents in one transaction. A reason and permission for every document are required.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArchiveDocumentsRequest"
+              },
+              "example": {
+                "documentIds": ["55555555-5555-4555-8555-555555555555"],
+                "reason": "Replaced by the approved policy."
+              }
+            }
+          }
+        },
+        "description": "Relevant scoped permissions include `document:archive`. Document access is subject to clearance. Fresh MFA verification (AAL2) is required."
+      }
+    },
     "/api/v1/documents/move": {
       "post": {
         "operationId": "DocumentsController_moveDocuments",
@@ -13094,6 +13291,15 @@
           "canMove": {
             "type": "boolean"
           },
+          "canShare": {
+            "type": "boolean"
+          },
+          "canArchive": {
+            "type": "boolean"
+          },
+          "canDownload": {
+            "type": "boolean"
+          },
           "favourite": {
             "type": "boolean"
           },
@@ -13592,6 +13798,15 @@
           "canMove": {
             "type": "boolean"
           },
+          "canShare": {
+            "type": "boolean"
+          },
+          "canArchive": {
+            "type": "boolean"
+          },
+          "canDownload": {
+            "type": "boolean"
+          },
           "favourite": {
             "type": "boolean"
           },
@@ -13908,6 +14123,15 @@
           "files"
         ]
       },
+      "Documents_archiveDocumentsResponse": {
+        "type": "object",
+        "properties": {
+          "affectedCount": {
+            "type": "number"
+          }
+        },
+        "required": ["affectedCount"]
+      },
       "Documents_listActivityResponse": {
         "type": "array",
         "items": {
@@ -14019,6 +14243,15 @@
           }
         },
         "required": ["favourite"]
+      },
+      "Documents_shareDocumentsResponse": {
+        "type": "object",
+        "properties": {
+          "affectedCount": {
+            "type": "number"
+          }
+        },
+        "required": ["affectedCount"]
       },
       "FileDownloadCapabilityResponse": {
         "type": "object",
@@ -18704,6 +18937,82 @@
         ],
         "additionalProperties": false,
         "description": "Supply companyId for company ownership and omit it for tenant ownership. Select an existing library, category, classification and authorised owner. Register the metadata before starting a file upload."
+      },
+      "ShareDocumentsRequest": {
+        "type": "object",
+        "properties": {
+          "documentIds": {
+            "minItems": 1,
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          "grant": {
+            "type": "object",
+            "properties": {
+              "granteeMembershipId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "canReadMetadata": {
+                "default": true,
+                "type": "boolean"
+              },
+              "canPreview": {
+                "default": false,
+                "type": "boolean"
+              },
+              "canDownload": {
+                "default": false,
+                "type": "boolean"
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 400
+              },
+              "expiresAt": {
+                "nullable": true,
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              }
+            },
+            "required": ["granteeMembershipId"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["documentIds", "grant"],
+        "additionalProperties": false,
+        "description": "Share 1 to 100 distinct active documents with another active member. Their role and clearance still apply. The whole selection must be authorised."
+      },
+      "ArchiveDocumentsRequest": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 500
+          },
+          "documentIds": {
+            "minItems": 1,
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        },
+        "required": ["reason", "documentIds"],
+        "additionalProperties": false,
+        "description": "Archive 1 to 100 distinct documents in one transaction. A reason and permission for every document are required."
       },
       "MoveDocumentsRequest": {
         "type": "object",

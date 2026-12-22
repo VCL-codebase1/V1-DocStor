@@ -208,6 +208,8 @@ export interface DbDocumentRow {
   latest_major_version: number | null;
   latest_minor_version: number | null;
   latest_file_id: string | null;
+  latest_file_promoted?: boolean;
+  has_download_grant?: boolean;
   latest_file_extension: string | null;
   latest_file_processing_status: string | null;
   latest_file_scan_status: string | null;
@@ -843,7 +845,11 @@ export async function dbListAuthorisedDocuments(
       lv.id AS latest_version_id,
       lv.major_version AS latest_major_version,
       lv.minor_version AS latest_minor_version,
-      lf.id AS latest_file_id,
+      lf.id AS latest_file_id,lf.is_promoted AS latest_file_promoted,
+      EXISTS(SELECT 1 FROM app.document_access_grants dag
+        WHERE dag.tenant_id=d.tenant_id AND dag.document_id=d.id
+        AND dag.grantee_membership_id=${params.membershipId}::uuid AND dag.status='active'
+        AND dag.can_download AND (dag.expires_at IS NULL OR dag.expires_at>now())) AS has_download_grant,
       lf.file_extension AS latest_file_extension,
       lf.processing_status AS latest_file_processing_status,
       lf.scan_status AS latest_file_scan_status,
@@ -869,7 +875,7 @@ export async function dbListAuthorisedDocuments(
       LIMIT 1
     ) lv ON true
     LEFT JOIN LATERAL (
-      SELECT df.id, df.file_extension, df.processing_status, df.scan_status
+      SELECT df.id, df.file_extension, df.processing_status, df.scan_status,df.is_promoted
       FROM app.document_files df
       WHERE df.tenant_id = d.tenant_id AND df.version_id = lv.id
       ORDER BY df.created_at DESC

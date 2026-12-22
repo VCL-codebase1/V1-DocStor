@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, type CSSProperties, type ReactNode } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { LogoutOutlined, SafetyCertificateOutlined, SwapOutlined } from '@ant-design/icons';
 import { Button, Drawer, Layout, Result, Spin } from 'antd';
@@ -145,7 +145,14 @@ export function AppShell({ children }: AppShellProps) {
             onToggleSidebar={toggleSidebar}
             activeItem={activeItem}
           />
-          <Content className="p-4 sm:p-6">
+          <Content
+            className="p-4 sm:p-6"
+            style={
+              {
+                '--workspace-inset': isDesktop ? (collapsed ? '76px' : '248px') : '0px',
+              } as CSSProperties
+            }
+          >
             <div className="mx-auto max-w-360">{children}</div>
           </Content>
         </Layout>

@@ -33,9 +33,16 @@ export function useDocLookupBranches() {
 }
 
 export function useDocLookupMembers(companyId?: string) {
-  const { tenantId, userProfileId, getAccessToken } = useTenantApi();
+  const { tenantId, userProfileId, getAccessToken, contextKey } = useTenantApi();
   return useQuery({
-    queryKey: ['documents', tenantId, userProfileId, 'lookup-members', companyId ?? 'all'],
+    queryKey: [
+      'documents',
+      tenantId,
+      userProfileId,
+      'lookup-members',
+      companyId ?? 'all',
+      contextKey,
+    ],
     enabled: Boolean(tenantId),
     queryFn: async () => {
       const items = await fetchDocumentMemberOptions(await getAccessToken(), tenantId!, {

@@ -1,10 +1,14 @@
 'use client';
 
+import type { ReactNode } from 'react';
 import { Checkbox, DatePicker, Form, Input, Modal, Select } from 'antd';
 import type { CreateDocumentAccessGrantInput, DocumentMemberOption } from '@v1-docstor/contracts';
 type IsoDateLike = { toISOString(): string };
 
 interface GrantAccessModalProps {
+  title?: string;
+  description?: ReactNode;
+  loadingMembers?: boolean;
   open: boolean;
   members: DocumentMemberOption[];
   submitting: boolean;
@@ -14,6 +18,9 @@ interface GrantAccessModalProps {
 
 export function GrantAccessModal({
   open,
+  title,
+  description,
+  loadingMembers,
   members,
   submitting,
   onCancel,
@@ -29,10 +36,14 @@ export function GrantAccessModal({
   return (
     <Modal
       open={open}
-      title="Grant explicit document access"
+      title={title ?? 'Grant explicit document access'}
+      closable={!submitting}
+      cancelButtonProps={{ disabled: submitting }}
+      okButtonProps={{ disabled: !members.length }}
       okText="Grant access"
       confirmLoading={submitting}
-      mask={{ closable: false }}
+      maskClosable={false}
+      afterClose={() => form.resetFields()}
       keyboard={false}
       onCancel={() => {
         form.resetFields();
@@ -49,9 +60,9 @@ export function GrantAccessModal({
           reason: vals.reason?.trim() || undefined,
           expiresAt: vals.expiresAt ? vals.expiresAt.toISOString() : null,
         });
-        form.resetFields();
       }}
     >
+      {description}
       <Form form={form} layout="vertical" initialValues={{ actions: ['read'] }} className="mt-3">
         <Form.Item
           name="granteeMembershipId"
@@ -59,6 +70,7 @@ export function GrantAccessModal({
           rules={[{ required: true, message: 'Select a member.' }]}
         >
           <Select
+            loading={loadingMembers}
             showSearch
             optionFilterProp="label"
             placeholder="Select active member"
@@ -86,7 +98,17 @@ export function GrantAccessModal({
         <Form.Item name="expiresAt" label="Expiry date (optional)">
           <DatePicker className="w-full" showTime />
         </Form.Item>
-        <Form.Item name="reason" label="Business reason (optional)">
+        <Form.Item
+          name="reason"
+          label="Business reason (optional)"
+          rules={[
+            {
+              min: 3,
+              whitespace: true,
+              message: 'Enter at least three characters or leave this blank.',
+            },
+          ]}
+        >
           <Input.TextArea rows={2} maxLength={400} />
         </Form.Item>
       </Form>

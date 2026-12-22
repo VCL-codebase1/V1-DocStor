@@ -107,13 +107,8 @@ export function LiveDocumentTable({
         moves?.available.length
           ? {
               selectedRowKeys: moves.selected.map((d) => d.id),
-              hideSelectAll: !moves.available.every(
-                (d) =>
-                  d.companyId === moves.available[0]?.companyId &&
-                  d.ownershipScope === moves.available[0]?.ownershipScope,
-              ),
               getCheckboxProps: (row) => ({
-                disabled: !moves.compatible(row),
+                disabled: !moves.selectable(row),
                 'aria-label': 'Select ' + row.title,
               }),
               onChange: (keys) => moves.select(keys.map(String)),

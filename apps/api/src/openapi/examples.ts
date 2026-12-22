@@ -67,6 +67,19 @@ export const examples: Record<string, Record<string, unknown>> = {
     ownerMembershipId: membershipId,
     title: 'Quality inspection procedure',
   },
+  shareDocumentsSchema: {
+    documentIds: ['55555555-5555-4555-8555-555555555555'],
+    grant: {
+      granteeMembershipId: membershipId,
+      canReadMetadata: true,
+      canPreview: false,
+      canDownload: false,
+    },
+  },
+  archiveDocumentsSchema: {
+    documentIds: ['55555555-5555-4555-8555-555555555555'],
+    reason: 'Replaced by the approved policy.',
+  },
   moveDocumentsSchema: {
     documents: [
       {

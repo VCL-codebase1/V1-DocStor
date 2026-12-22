@@ -24,6 +24,8 @@ import {
   registerDocumentSchema,
   updateDocumentSchema,
   moveDocumentsSchema,
+  shareDocumentsSchema,
+  archiveDocumentsSchema,
 } from '@v1-docstor/contracts';
 import { memberLookupQuerySchema, favouriteSchema } from '../../common/request-schemas.js';
 import { CurrentPrincipal, RequireStepUp } from '../auth/auth.decorators.js';
@@ -57,6 +59,35 @@ export class DocumentsController {
       });
     }
     return this.service.listDocuments(principal, parsed.data);
+  }
+
+  @Post('share')
+  @RequireStepUp()
+  @ApiOperation({ summary: 'Grant a workspace member access to selected documents together' })
+  shareDocuments(@CurrentPrincipal() principal: AuthenticatedPrincipal, @Body() rawBody: unknown) {
+    const parsed = shareDocumentsSchema.safeParse(rawBody);
+    if (!parsed.success)
+      throw new BadRequestException({
+        code: 'VALIDATION_FAILED',
+        message: parsed.error.issues[0]?.message ?? 'Invalid selection.',
+      });
+    return this.service.shareDocuments(principal, parsed.data);
+  }
+
+  @Post('archive')
+  @RequireStepUp()
+  @ApiOperation({ summary: 'Archive selected documents together with a reason' })
+  archiveDocuments(
+    @CurrentPrincipal() principal: AuthenticatedPrincipal,
+    @Body() rawBody: unknown,
+  ) {
+    const parsed = archiveDocumentsSchema.safeParse(rawBody);
+    if (!parsed.success)
+      throw new BadRequestException({
+        code: 'VALIDATION_FAILED',
+        message: parsed.error.issues[0]?.message ?? 'Invalid selection.',
+      });
+    return this.service.archiveDocuments(principal, parsed.data);
   }
 
   @Post('move')

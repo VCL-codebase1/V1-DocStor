@@ -94,6 +94,16 @@ export const endpoints: Record<string, Endpoint> = {
     query: 'documentListQuerySchema',
     response: { $ref: '#/components/schemas/DocumentSummaryItemPage' },
   },
+  DocumentsController_shareDocuments: {
+    body: 'shareDocumentsSchema',
+    stepUp: true,
+    response: { $ref: '#/components/schemas/Documents_shareDocumentsResponse' },
+  },
+  DocumentsController_archiveDocuments: {
+    body: 'archiveDocumentsSchema',
+    stepUp: true,
+    response: { $ref: '#/components/schemas/Documents_archiveDocumentsResponse' },
+  },
   DocumentsController_moveDocuments: {
     body: 'moveDocumentsSchema',
     response: { $ref: '#/components/schemas/Documents_moveDocumentsResponse' },
@@ -910,6 +920,9 @@ export const responseModels: Record<string, Schema> = {
       versions: { type: 'array', items: { $ref: '#/components/schemas/DocumentVersionItem' } },
       capabilities: { $ref: '#/components/schemas/DocumentCapabilities' },
       canMove: { type: 'boolean' },
+      canShare: { type: 'boolean' },
+      canArchive: { type: 'boolean' },
+      canDownload: { type: 'boolean' },
       favourite: { type: 'boolean' },
       id: { type: 'string', format: 'uuid' },
       reference: { type: 'string' },
@@ -1183,6 +1196,9 @@ export const responseModels: Record<string, Schema> = {
     type: 'object',
     properties: {
       canMove: { type: 'boolean' },
+      canShare: { type: 'boolean' },
+      canArchive: { type: 'boolean' },
+      canDownload: { type: 'boolean' },
       favourite: { type: 'boolean' },
       id: { type: 'string', format: 'uuid' },
       reference: { type: 'string' },
@@ -1363,6 +1379,11 @@ export const responseModels: Record<string, Schema> = {
       'files',
     ],
   },
+  Documents_archiveDocumentsResponse: {
+    type: 'object',
+    properties: { affectedCount: { type: 'number' } },
+    required: ['affectedCount'],
+  },
   Documents_listActivityResponse: {
     type: 'array',
     items: {
@@ -1418,6 +1439,11 @@ export const responseModels: Record<string, Schema> = {
     type: 'object',
     properties: { favourite: { type: 'boolean' } },
     required: ['favourite'],
+  },
+  Documents_shareDocumentsResponse: {
+    type: 'object',
+    properties: { affectedCount: { type: 'number' } },
+    required: ['affectedCount'],
   },
   FileDownloadCapabilityResponse: {
     type: 'object',

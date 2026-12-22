@@ -141,11 +141,7 @@ export function DocumentLibraryView({
         </>
       )}
 
-      <BulkActionBar
-        selectedCount={lib.selectedIds.length}
-        canModify={lib.capabilities.canBulkModify}
-        onClear={lib.clearSelection}
-      />
+      <BulkActionBar selectedCount={lib.selectedIds.length} onClear={lib.clearSelection} />
     </div>
   );
 }

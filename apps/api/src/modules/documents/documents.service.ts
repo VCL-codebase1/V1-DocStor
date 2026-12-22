@@ -11,6 +11,8 @@ import type {
   DocumentDetailItem,
   DocumentListQuery,
   MoveDocumentsInput,
+  ArchiveDocumentsInput,
+  ShareDocumentsInput,
   DocumentMemberOption,
   DocumentSummaryItem,
   DocumentVersionItem,
@@ -46,6 +48,7 @@ import {
   translateDocumentDbError,
 } from './document-mappers.js';
 
+import { documentActions, applyBatch } from './document-batches.js';
 import { canBrowseLocation, canMoveDocument, moveInTransaction } from './document-moves.js';
 @Injectable()
 export class DocumentsService {
@@ -165,6 +168,16 @@ export class DocumentsService {
     });
   }
 
+  async shareDocuments(principal: AuthenticatedPrincipal, input: ShareDocumentsInput) {
+    return this.scope.runInTenant(principal, (db, auth) =>
+      applyBatch(db, auth, this.access, input),
+    );
+  }
+  async archiveDocuments(principal: AuthenticatedPrincipal, input: ArchiveDocumentsInput) {
+    return this.scope.runInTenant(principal, (db, auth) =>
+      applyBatch(db, auth, this.access, input),
+    );
+  }
   async moveDocuments(principal: AuthenticatedPrincipal, input: MoveDocumentsInput) {
     return this.scope.runInTenant(principal, (db, auth) =>
       moveInTransaction(db, auth, this.access, input),
@@ -209,6 +222,7 @@ export class DocumentsService {
         items: rows.map((row) => ({
           ...mapDocumentRow(row),
           canMove: canMoveDocument(this.access, auth, row),
+          ...documentActions(this.access, auth, row),
         })),
         total,
         page: query.page,

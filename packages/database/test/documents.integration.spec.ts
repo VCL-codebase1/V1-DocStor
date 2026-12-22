@@ -6,7 +6,10 @@ import * as schema from '../src/schema/index.js';
 import {
   createDatabasePool,
   dbAllocateDocumentNumber,
-  dbLockMoveSources,
+  dbLockDocumentSelection,
+  dbShareSelection,
+  dbArchiveSelection,
+  dbGetActiveDocumentGrant,
   dbLockMoveTarget,
   dbApplyDocumentMove,
   dbListTenantDocumentAuditEvents,
@@ -51,6 +54,8 @@ describe('V1-DocStor Migration 0009 Document Management & Private Storage (Live 
   const tenantBId = randomUUID();
   const userAId = randomUUID();
   const userAAuthId = randomUUID();
+  const recipientId = randomUUID();
+  const recipientMembership = randomUUID();
   const memAId = randomUUID();
   const libAId = randomUUID();
   const libBId = randomUUID();
@@ -80,11 +85,11 @@ describe('V1-DocStor Migration 0009 Document Management & Private Storage (Live 
     `);
     await adminDb.execute(sql`
       INSERT INTO app.user_profiles (id, auth_user_id, display_name, status)
-      VALUES (${userAId}::uuid, ${userAAuthId}::uuid, 'Doc IT User A', 'active')
+      VALUES (${userAId}::uuid, ${userAAuthId}::uuid, 'Doc IT User A', 'active'),(${recipientId}::uuid,${randomUUID()}::uuid,'Doc IT Recipient','active')
     `);
     await adminDb.execute(sql`
       INSERT INTO app.tenant_memberships (id, tenant_id, user_profile_id, membership_type, status)
-      VALUES (${memAId}::uuid, ${tenantAId}::uuid, ${userAId}::uuid, 'employee', 'active')
+      VALUES (${memAId}::uuid, ${tenantAId}::uuid, ${userAId}::uuid, 'employee', 'active'),(${recipientMembership}::uuid,${tenantAId}::uuid,${recipientId}::uuid,'employee','active')
     `);
     await dbSeedTenantDocumentDefaults(adminDb, tenantAId);
     await dbSeedTenantDocumentDefaults(adminDb, tenantBId);
@@ -163,7 +168,9 @@ describe('V1-DocStor Migration 0009 Document Management & Private Storage (Live 
       await adminDb.execute(
         sql`DELETE FROM app.tenant_memberships WHERE tenant_id IN (${tenantAId}::uuid, ${tenantBId}::uuid)`,
       );
-      await adminDb.execute(sql`DELETE FROM app.user_profiles WHERE id = ${userAId}::uuid`);
+      await adminDb.execute(
+        sql`DELETE FROM app.user_profiles WHERE id IN (${userAId}::uuid,${recipientId}::uuid)`,
+      );
       await adminDb.execute(
         sql`DELETE FROM app.tenants WHERE id IN (${tenantAId}::uuid, ${tenantBId}::uuid)`,
       );
@@ -556,12 +563,12 @@ describe('V1-DocStor Migration 0009 Document Management & Private Storage (Live 
  WHERE c.tenant_id=${tenantAId}::uuid AND c.code='SOP' AND dc.code='internal'`);
       }
       expect(
-        await dbLockMoveSources(tx, tenantAId, { ...visibility, hasTenantRead: false }, ids),
+        await dbLockDocumentSelection(tx, tenantAId, { ...visibility, hasTenantRead: false }, ids),
       ).toEqual([]);
       expect(await dbLockMoveTarget(tx, tenantAId, other, folderChildId)).toBeUndefined();
       expect(await dbLockMoveTarget(tx, tenantAId, libBId, null)).toBeUndefined();
       for (const folderId of [folderRootId, folderChildId, null]) {
-        expect(await dbLockMoveSources(tx, tenantAId, visibility, ids)).toHaveLength(2);
+        expect(await dbLockDocumentSelection(tx, tenantAId, visibility, ids)).toHaveLength(2);
         const target = await dbLockMoveTarget(tx, tenantAId, libAId, folderId);
         if (!target) throw new Error('Expected an active destination');
         expect(
@@ -598,6 +605,37 @@ describe('V1-DocStor Migration 0009 Document Management & Private Storage (Live 
                 toFolder: 'Root',
               },
             }),
+          ]),
+        );
+      }
+      const batch = {
+        tenantId: tenantAId,
+        actorUserId: userAId,
+        documentIds: ids,
+        correlationId: randomUUID(),
+      };
+      const grant = {
+        granteeMembershipId: recipientMembership,
+        canReadMetadata: true,
+        canPreview: false,
+        canDownload: true,
+      };
+      expect(
+        await dbShareSelection(tx, { ...batch, grant: { ...grant, granteeMembershipId: memAId } }),
+      ).toBe(0);
+      expect(await dbShareSelection(tx, { ...batch, grant })).toBe(2);
+      expect(await dbArchiveSelection(tx, { ...batch, reason: 'Superseded test records' })).toBe(2);
+      for (const id of ids) {
+        expect(
+          await dbGetActiveDocumentGrant(tx, tenantAId, id, recipientMembership),
+        ).toMatchObject({ canReadMetadata: true, canPreview: false, canDownload: true });
+        expect(await dbGetDocumentById(tx, tenantAId, id)).toMatchObject({
+          lifecycle_status: 'archived',
+        });
+        expect(await dbListTenantDocumentAuditEvents(tx, tenantAId, id)).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({ event_type: 'document.archived' }),
+            expect.objectContaining({ event_type: 'document.access_grant.created' }),
           ]),
         );
       }

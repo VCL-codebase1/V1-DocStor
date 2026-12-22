@@ -23,6 +23,8 @@ import type {
   MembershipClearanceItem,
   MoveFolderInput,
   MoveDocumentsInput,
+  ArchiveDocumentsInput,
+  ShareDocumentsInput,
   PaginatedResponse,
   RegisterDocumentInput,
   TenantAuditEventItem,
@@ -85,6 +87,17 @@ function toQs(params: Record<string, string | number | boolean | undefined | nul
   const s = sp.toString();
   return s ? `?${s}` : '';
 }
+
+export const shareDocuments = (token: string, tenantId: string, input: ShareDocumentsInput) =>
+  docRequest<{ affectedCount: number }>('/documents/share', token, tenantId, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+export const archiveDocuments = (token: string, tenantId: string, input: ArchiveDocumentsInput) =>
+  docRequest<{ affectedCount: number }>('/documents/archive', token, tenantId, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
 
 export const moveDocuments = (token: string, tenantId: string, input: MoveDocumentsInput) =>
   docRequest<{ movedCount: number }>('/documents/move', token, tenantId, {

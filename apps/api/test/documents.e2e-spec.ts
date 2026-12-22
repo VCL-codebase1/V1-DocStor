@@ -9,6 +9,8 @@ import {
   createDocumentAccessGrantSchema,
   documentListQuerySchema,
   moveDocumentsSchema,
+  archiveDocumentsSchema,
+  shareDocumentsSchema,
   folderListQuerySchema,
   tenantAuditQuerySchema,
   createLibrarySchema,
@@ -42,7 +44,7 @@ describe('Document Management API & Security Controls (e2e)', () => {
   let signingKey: Awaited<ReturnType<typeof generateKeyPair>>['privateKey'];
   const originalEnv = { ...process.env };
 
-  async function signToken(aal: 'aal1' | 'aal2' = 'aal2'): Promise<string> {
+  async function signToken(aal: 'aal1' | 'aal2' = 'aal2', mfaAge = 10): Promise<string> {
     const nowSec = Math.floor(Date.now() / 1000);
     return new SignJWT({
       email: 'docuser@v1-docstor.test',
@@ -52,7 +54,7 @@ describe('Document Management API & Security Controls (e2e)', () => {
         aal === 'aal2'
           ? [
               { method: 'password', timestamp: nowSec - 60 },
-              { method: 'totp', timestamp: nowSec - 10 },
+              { method: 'totp', timestamp: nowSec - mfaAge },
             ]
           : [{ method: 'password', timestamp: nowSec - 60 }],
     })
@@ -168,6 +170,8 @@ describe('Document Management API & Security Controls (e2e)', () => {
       { m: 'get', p: '/api/v1/documents' },
       { m: 'get', p: '/api/v1/documents/lookups/members' },
       { m: 'post', p: '/api/v1/documents/move' },
+      { m: 'post', p: '/api/v1/documents/archive' },
+      { m: 'post', p: '/api/v1/documents/share' },
       { m: 'post', p: '/api/v1/uploads' },
       { m: 'get', p: '/api/v1/document-clearances' },
     ] as const;
@@ -252,6 +256,46 @@ describe('Document Management API & Security Controls (e2e)', () => {
     ).toBe(false);
   });
 
+  it('requires distinct IDs, a reason for archives, and explicit grant choices for shares', () => {
+    const grant = { granteeMembershipId: PROFILE_ID, canReadMetadata: false, canDownload: true };
+    const ids = [AUTH_USER_ID, PROFILE_ID];
+    expect(shareDocumentsSchema.parse({ documentIds: ids, grant }).grant.canDownload).toBe(true);
+    for (const documentIds of [
+      [],
+      [AUTH_USER_ID, AUTH_USER_ID.toUpperCase()],
+      Array.from({ length: 101 }, () => PROFILE_ID),
+    ]) {
+      expect(shareDocumentsSchema.safeParse({ documentIds, grant }).success).toBe(false);
+      expect(archiveDocumentsSchema.safeParse({ documentIds, reason: 'obsolete' }).success).toBe(
+        false,
+      );
+    }
+    expect(archiveDocumentsSchema.safeParse({ documentIds: ids, reason: ' ' }).success).toBe(false);
+    expect(
+      shareDocumentsSchema.safeParse({ documentIds: ids, grant: { ...grant, canDownload: false } })
+        .success,
+    ).toBe(false);
+  });
+  it('requires fresh MFA before sharing or archiving a selection', async () => {
+    const unverified = await signToken('aal1');
+    const token = await signToken('aal2', 86400);
+    for (const action of ['share', 'archive']) {
+      const initial = await request(app.getHttpServer())
+        .post('/api/v1/documents/' + action)
+        .set('Authorization', `Bearer ${unverified}`)
+        .set('x-tenant-id', TENANT_ID)
+        .send({});
+      expect(initial.status).toBe(403);
+      expect(initial.body.code).toBe('MFA_VERIFICATION_REQUIRED');
+      const res = await request(app.getHttpServer())
+        .post('/api/v1/documents/' + action)
+        .set('Authorization', `Bearer ${token}`)
+        .set('x-tenant-id', TENANT_ID)
+        .send({});
+      expect(res.status).toBe(403);
+      expect(res.body.code).toBe('STEP_UP_MFA_REQUIRED');
+    }
+  });
   it('validates current locations and explicit library roots before executing moves', async () => {
     expect(folderListQuerySchema.parse({ includeArchived: 'false' }).includeArchived).toBe(false);
     expect(documentListQuerySchema.parse({ rootOnly: 'false' }).rootOnly).toBe(false);

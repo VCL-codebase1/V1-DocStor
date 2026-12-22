@@ -2,7 +2,7 @@
 
 import { Suspense } from 'react';
 import { LibraryBrowserHeader } from './library-browser-header';
-import { MoveSelection } from '../move/move-actions';
+import { DocumentBulkActions } from '../bulk/document-bulk-actions';
 import { useLibraryBrowser } from '@/hooks/documents/use-library-browser';
 import Link from 'next/link';
 import { AdvancedFilters } from './advanced-filters';
@@ -34,7 +34,7 @@ function LibraryBrowser({
   const vm = useLibraryBrowser(initialSearch, personal);
 
   return (
-    <div className="space-y-2 pb-10">
+    <div className={vm.moves.selected.length ? 'space-y-2 pb-40 sm:pb-24' : 'space-y-2 pb-10'}>
       <LibraryBrowserHeader vm={vm} />
       <DocumentSubnav returnTo={vm.returnTo} />
 
@@ -103,7 +103,7 @@ function LibraryBrowser({
         />
       ) : null}
 
-      <MoveSelection moves={vm.moves} canDrag={!!vm.libraryId} />
+      <DocumentBulkActions key={vm.moves.scope} moves={vm.moves} />
       {vm.docsQ.isLoading ? (
         <LoadingState rows={6} />
       ) : vm.docsQ.isError ? (

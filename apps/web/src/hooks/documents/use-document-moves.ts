@@ -11,14 +11,19 @@ export function useDocumentMoves(items: DocumentSummaryItem[], libraryId?: strin
   const [pending, setPending] = useState<{ scope: string; request: MoveRequest }>();
   const drag = useRef<{ scope: string; documents: DocumentSummaryItem[] } | null>(null);
   const [hover, setHover] = useState<string | null>();
-  const available = items.filter((d) => d.canMove);
+  const selectable = (d: DocumentSummaryItem) =>
+    Boolean(d.canMove || d.canDownload || d.canArchive || d.canShare);
+  const available = items.filter(selectable);
   const selected = available.filter(
     (d) => selection?.scope === scope && selection.ids.includes(d.id),
   );
   const first = selected[0];
-  const compatible = (d: DocumentSummaryItem) =>
-    !!d.canMove &&
-    (!first || (first.companyId === d.companyId && first.ownershipScope === d.ownershipScope));
+  const canMoveAll =
+    !!first &&
+    selected.every(
+      (d) =>
+        d.canMove && first.companyId === d.companyId && first.ownershipScope === d.ownershipScope,
+    );
   const select = (ids: string[]) => setSelection({ scope, ids: ids.slice(0, 100) });
   const open = (documents: DocumentSummaryItem[], target?: MoveRequest['target']) =>
     setPending({ scope, request: { documents, target } });
@@ -27,7 +32,7 @@ export function useDocumentMoves(items: DocumentSummaryItem[], libraryId?: strin
     setHover(undefined);
   }
   function dragProps(doc: DocumentSummaryItem) {
-    if (!doc.canMove || !libraryId) return {};
+    if (!doc.canMove || !libraryId || (selected.includes(doc) && !canMoveAll)) return {};
     return {
       draggable: true,
       onDragStart: (event: DragEvent) => {
@@ -62,7 +67,9 @@ export function useDocumentMoves(items: DocumentSummaryItem[], libraryId?: strin
   return {
     available,
     selected,
-    compatible,
+    selectable,
+    canMoveAll,
+    scope,
     select,
     open,
     dragProps,

@@ -8,7 +8,7 @@ export function refreshDocumentViews(
   userProfileId: string,
   change:
     | { kind: 'registered' }
-    | { kind: 'move'; ids: string[] }
+    | { kind: 'move' | 'archive' | 'share'; ids: string[] }
     | { kind: 'document'; id: string }
     | { kind: 'library' }
     | { kind: 'folder'; libraryId: string | undefined },
@@ -17,7 +17,7 @@ export function refreshDocumentViews(
     queryKey: ['documents', tenantId, userProfileId],
     predicate: ({ queryKey }) => {
       const [, , , view, id] = queryKey;
-      if ((view === 'detail' || view === 'activity') && change.kind === 'move')
+      if ((view === 'detail' || view === 'activity' || view === 'grants') && 'ids' in change)
         return change.ids.includes(String(id));
       if (view === 'activity' && change.kind === 'document') return id === change.id;
       if (view === 'folders') return change.kind !== 'folder' || id === change.libraryId;
@@ -26,7 +26,7 @@ export function refreshDocumentViews(
       return view === 'libraries' || view === 'library' || view === 'list';
     },
   });
-  if (change.kind === 'move')
+  if ('ids' in change)
     void client.invalidateQueries({ queryKey: ['tenant', tenantId, userProfileId, 'audit'] });
   if (change.kind !== 'folder') {
     void client.invalidateQueries({

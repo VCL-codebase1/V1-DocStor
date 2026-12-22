@@ -34,6 +34,10 @@ const rules: Record<string, string> = {
   assignRoleSchema: scopeRule,
   createMembershipClearanceSchema: scopeRule,
   createTenantInvitationSchema: 'Supply at least one role assignment. ' + scopeRule,
+  shareDocumentsSchema:
+    'Share 1 to 100 distinct active documents with another active member. Their role and clearance still apply. The whole selection must be authorised.',
+  archiveDocumentsSchema:
+    'Archive 1 to 100 distinct documents in one transaction. A reason and permission for every document are required.',
   moveDocumentsSchema:
     'Move 1 to 100 distinct documents together. Send their current libraryId and folderId. Use null for a library root. Requires document:update and library:read. Destination must be active and have the same ownership scope and company. A stale location cancels the whole move.',
   updateDocumentSchema:

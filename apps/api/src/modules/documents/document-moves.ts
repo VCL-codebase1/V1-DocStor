@@ -7,7 +7,7 @@ import {
 import type { MoveDocumentsInput } from '@v1-docstor/contracts';
 import {
   dbApplyDocumentMove,
-  dbLockMoveSources,
+  dbLockDocumentSelection,
   dbLockMoveTarget,
   type DbDocumentRow,
 } from '@v1-docstor/database';
@@ -44,7 +44,7 @@ export function canMoveDocument(
 }
 
 export async function moveInTransaction(
-  db: Parameters<typeof dbLockMoveSources>[0],
+  db: Parameters<typeof dbLockDocumentSelection>[0],
   auth: TenantScopedAuthority,
   access: DocumentAccessService,
   input: MoveDocumentsInput,
@@ -52,7 +52,7 @@ export async function moveInTransaction(
   const { targetLibraryId: libraryId, targetFolderId: folderId, documents } = input;
   const { visibility } = await access.buildVisibilityContext(db, auth);
   const expected = new Map(documents.map((doc) => [doc.documentId, doc]));
-  const rows = await dbLockMoveSources(db, auth.tenantId, visibility, [...expected.keys()]);
+  const rows = await dbLockDocumentSelection(db, auth.tenantId, visibility, [...expected.keys()]);
   if (rows.length !== documents.length || rows.some((row) => !canMoveDocument(access, auth, row))) {
     throw new ForbiddenException({
       code: 'INSUFFICIENT_PERMISSION',

@@ -16,7 +16,7 @@ type Source = Ownership & {
 };
 type Destination = Ownership & { library_name: string; folder_name: string | null };
 
-export async function dbLockMoveSources(
+export async function dbLockDocumentSelection(
   db: DatabaseClient,
   tenantId: string,
   visibility: DocumentVisibilityContext,

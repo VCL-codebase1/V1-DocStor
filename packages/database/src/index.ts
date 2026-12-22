@@ -4,6 +4,7 @@ export * from './platform-queries.js';
 export * from './tenant-admin-queries.js';
 export * from './document-queries.js';
 export * from './document-move-queries.js';
+export * from './document-batch-queries.js';
 export * from './schema/index.js';
 export * from './client.js';
 export * from './context.js';

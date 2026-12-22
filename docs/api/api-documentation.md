@@ -26,6 +26,17 @@ Use `POST /api/v1/documents/move` for 1 to 100 distinct documents. Set `targetLi
 
 The request returns `movedCount` and skips items already at the destination. If any source location has changed, the API returns 409 and moves nothing. Refresh the list and confirm the new locations before retrying. Each changed document gets a `document.moved` audit event.
 
+### Actions on selected documents
+
+Use the `canMove`, `canShare`, `canDownload` and `canArchive` fields from `GET /api/v1/documents` to present the available actions. The server checks access again when you act.
+
+- `POST /api/v1/documents/share` accepts `documentIds` and a `grant` for one active member. Access remains subject to their role and clearance. Choose the permitted actions and optionally supply an expiry and business reason.
+- `POST /api/v1/documents/archive` accepts `documentIds` and a `reason` of 3 to 500 characters. Archived documents keep their files and versions.
+
+Both operations require fresh MFA, 1 to 100 distinct IDs and the appropriate scoped permission for every document. The entire selection succeeds or fails together. Each successful change creates an audit record. The response includes `affectedCount`.
+
+The web client requests each selected document's latest file through the existing download authorisation endpoint. It uses authenticated streaming when required and saves a single ZIP only after every file has been retrieved.
+
 ### Sharing and regeneration
 
 Import [openapi.v1.json](./openapi.v1.json) into Postman or another OpenAPI client. Set the base URL to the API origin, for example `http://localhost:3001` when running locally. Paths already include `/api/v1`. Each developer needs their own account and token.

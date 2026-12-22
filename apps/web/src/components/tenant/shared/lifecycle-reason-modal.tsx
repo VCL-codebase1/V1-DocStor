@@ -1,13 +1,13 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Input, Modal } from 'antd';
 import { UI_COLORS } from '@/theme/brand-theme';
 
 interface LifecycleReasonModalProps {
   open: boolean;
   title: string;
-  description?: string;
+  description?: ReactNode;
   placeholder?: string;
   okText?: string;
   danger?: boolean;
@@ -46,6 +46,8 @@ export function LifecycleReasonModal({
       open={open}
       title={title}
       maskClosable={false}
+      closable={!confirmLoading}
+      cancelButtonProps={{ disabled: confirmLoading }}
       keyboard={false}
       okText={okText}
       okButtonProps={{ danger, disabled: reason.trim().length < 3 }}
@@ -54,9 +56,9 @@ export function LifecycleReasonModal({
       onOk={handleOk}
     >
       {description ? (
-        <p className="mb-3 text-[13px]" style={{ color: UI_COLORS.textSecondary }}>
+        <div className="mb-3 text-[13px]" style={{ color: UI_COLORS.textSecondary }}>
           {description}
-        </p>
+        </div>
       ) : null}
       <Input.TextArea
         rows={3}

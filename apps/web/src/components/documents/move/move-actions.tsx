@@ -29,65 +29,32 @@ export function MoveMenu({
   doc: DocumentSummaryItem;
   grid?: boolean;
 }) {
-  if (!doc.canMove) return null;
   const ids = moves.selected.map((d) => d.id);
   return (
     <>
-      {grid && (
+      {grid && moves.available.length > 0 && (
         <Checkbox
           aria-label={`Select ${doc.title}`}
-          disabled={!moves.compatible(doc)}
+          disabled={!moves.selectable(doc)}
           checked={ids.includes(doc.id)}
           onChange={(e) =>
             moves.select(e.target.checked ? [...ids, doc.id] : ids.filter((id) => id !== doc.id))
           }
         />
       )}
-      <Dropdown
-        trigger={['click']}
-        menu={{
-          items: [
-            { key: 'move', label: 'Move to…', icon: <FolderOpenOutlined aria-hidden="true" /> },
-          ],
-          onClick: () => moves.open([doc]),
-        }}
-      >
-        <Button type="text" aria-label={`Actions for ${doc.title}`} icon={<MoreOutlined />} />
-      </Dropdown>
-    </>
-  );
-}
-
-export function MoveSelection({ moves, canDrag }: { moves: DocumentMoves; canDrag: boolean }) {
-  const { selected, available } = moves;
-  const sameOwner = available.every(
-    (d) =>
-      d.companyId === available[0]?.companyId && d.ownershipScope === available[0]?.ownershipScope,
-  );
-  if (!available.length) return null;
-  return (
-    <div className="flex flex-wrap items-center gap-2 py-1 text-sm">
-      {selected.length ? (
-        <>
-          <Button
-            icon={<FolderOpenOutlined aria-hidden="true" />}
-            onClick={() => moves.open(selected)}
-          >
-            Move selected ({selected.length})
-          </Button>
-          <Button type="link" onClick={() => moves.select([])}>
-            Clear selection
-          </Button>
-        </>
-      ) : null}
-      {!sameOwner
-        ? 'Select documents with the same ownership to move together.'
-        : canDrag
-          ? 'Drag documents to a folder or use Move to… in the actions menu.'
-          : 'Use the actions menu or select documents to move together.'}
-      {moves.request && (
-        <MoveDialog request={moves.request} done={moves.done} close={moves.close} />
+      {doc.canMove && (
+        <Dropdown
+          trigger={['click']}
+          menu={{
+            items: [
+              { key: 'move', label: 'Move to…', icon: <FolderOpenOutlined aria-hidden="true" /> },
+            ],
+            onClick: () => moves.open([doc]),
+          }}
+        >
+          <Button type="text" aria-label={`Actions for ${doc.title}`} icon={<MoreOutlined />} />
+        </Dropdown>
       )}
-    </div>
+    </>
   );
 }

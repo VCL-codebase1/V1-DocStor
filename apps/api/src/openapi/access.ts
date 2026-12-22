@@ -101,7 +101,8 @@ permissions(
 );
 permissions('registerDocument', 'document:create');
 permissions('updateDocument moveDocuments', 'document:update');
-permissions('archiveDocument', 'document:archive');
+permissions('shareDocuments', 'document:access_grant');
+permissions('archiveDocument archiveDocuments', 'document:archive');
 permissions('createVersion', 'document:version_create');
 permissions('listActivity', 'document:audit_read audit:read');
 permissions('initiateUpload', 'document:upload');
