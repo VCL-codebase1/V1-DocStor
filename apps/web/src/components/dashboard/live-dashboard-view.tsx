@@ -36,6 +36,7 @@ export function LiveDashboardView({
   return (
     <div className="space-y-4">
       <PageHeader
+        refresh={[liveQuery]}
         title={`${greeting}, ${userDisplayName}`}
         description={`Live workspace overview for ${live?.tenantName ?? workspaceName}${
           live?.scopeType === 'company' ? ' · Company-scoped view' : ' · Tenant-wide view'

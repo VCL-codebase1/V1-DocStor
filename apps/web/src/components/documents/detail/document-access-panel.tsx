@@ -1,4 +1,5 @@
 'use client';
+import { RefreshButton } from '@/components/shared/refresh-button';
 
 import { useState } from 'react';
 import { App, Alert, Button, Table, Tag } from 'antd';
@@ -40,18 +41,21 @@ export function DocumentAccessPanel({
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-[13px] text-[#5F5F5F]">
           Grants extend access to individual members without bypassing confidentiality clearance.
         </span>
-        <Button
-          type="primary"
-          size="small"
-          icon={<PlusOutlined />}
-          onClick={() => setGrantOpen(true)}
-        >
-          Grant access
-        </Button>
+        <div className="flex items-center gap-2">
+          <RefreshButton size="small" queries={[grantsQ]} />
+          <Button
+            type="primary"
+            size="small"
+            icon={<PlusOutlined />}
+            onClick={() => setGrantOpen(true)}
+          >
+            Grant access
+          </Button>
+        </div>
       </div>
 
       <Table<DocumentAccessGrantItem>

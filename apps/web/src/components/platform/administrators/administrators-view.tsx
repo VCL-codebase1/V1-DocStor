@@ -24,7 +24,7 @@ export function AdministratorsView() {
     handleStatusChange,
     items,
     total,
-    isLoading,
+    query,
     selectedAdmin,
     setSelectedAdmin,
     actionTarget,
@@ -52,6 +52,7 @@ export function AdministratorsView() {
   return (
     <div className="space-y-5">
       <PlatformPageHeader
+        refresh={[query]}
         title="Platform Administrators"
         subtitle="Govern Platform Super Administrator assignments, MFA posture, and last-administrator safeguards."
         actions={
@@ -100,7 +101,7 @@ export function AdministratorsView() {
 
         <AdministratorsTable
           items={items}
-          loading={isLoading}
+          loading={query.isLoading}
           page={page}
           pageSize={pageSize}
           total={total}

@@ -41,6 +41,6 @@ export function useAuditController() {
     setSelectedEvent,
     items: query.data?.items ?? [],
     total: query.data?.total ?? 0,
-    isLoading: query.isLoading,
+    query,
   };
 }

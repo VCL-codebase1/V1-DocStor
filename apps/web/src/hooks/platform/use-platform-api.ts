@@ -1,4 +1,5 @@
 'use client';
+import { liveRefresh } from '@/lib/query-refresh';
 
 import { useCallback } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -75,6 +76,7 @@ export function usePlatformSessionContext() {
 export function useLivePlatformOverview(enabled = true) {
   return useQuery({
     queryKey: platformQueryKeys.overview,
+    ...liveRefresh,
     enabled,
     queryFn: async () => {
       const token = await requireBrowserAccessToken();
@@ -128,6 +130,7 @@ export function usePlatformInvitations(query: Partial<InvitationListQuery>) {
 export function usePlatformAuditEvents(query: Partial<PlatformAuditQuery>) {
   return useQuery({
     queryKey: platformQueryKeys.audit(query),
+    ...liveRefresh,
     queryFn: async () => {
       const token = await requireBrowserAccessToken();
       return fetchPlatformAuditEvents(token, query);

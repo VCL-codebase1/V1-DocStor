@@ -40,6 +40,7 @@ export function DocumentClearanceView() {
   return (
     <div className="space-y-2 pb-10">
       <PageHeader
+        refresh={[q]}
         title="Confidentiality Clearances"
         description="Explicitly assign and revoke confidentiality clearance ceilings. Self-elevation is blocked."
         actions={

@@ -8,11 +8,22 @@ import { LiveDocumentTable } from '@/components/documents/library/live-document-
 import { useOperations } from '@/hooks/tenant/use-operations';
 import { useDocuments } from '@/hooks/documents/use-documents';
 
-function RegisterReport() {
+function useRegisterReport(enabled: boolean) {
   const [page, setPage] = useState(1);
   const [pageSize, setSize] = useState(20);
   const [search, setSearch] = useState('');
-  const q = useDocuments({ report: true, search, page, pageSize, sort: 'reference' });
+  const q = useDocuments({ report: true, search, page, pageSize, sort: 'reference' }, enabled);
+  return { q, page, pageSize, setPage, setSize, setSearch };
+}
+
+function RegisterReport({
+  q,
+  page,
+  pageSize,
+  setPage,
+  setSize,
+  setSearch,
+}: ReturnType<typeof useRegisterReport>) {
   return (
     <>
       <Input.Search
@@ -35,7 +46,6 @@ function RegisterReport() {
           total={q.data.total}
           page={page}
           pageSize={pageSize}
-          loading={q.isFetching}
           onPageChange={(n, size) => {
             setPage(n);
             setSize(size);
@@ -83,6 +93,7 @@ function storage(d: TenantDashboardOverview) {
 }
 export function ReportsView() {
   const q = useOperations(true);
+  const register = useRegisterReport(Boolean(q.data?.canViewDocuments && !q.isError));
   if (q.isError)
     return <ErrorState title="Operational reports unavailable" onRetry={() => void q.refetch()} />;
   const d = q.data;
@@ -90,7 +101,11 @@ export function ReportsView() {
   const items = [
     ...(d.canViewDocuments
       ? [
-          { key: 'register', label: 'Document register', children: <RegisterReport /> },
+          {
+            key: 'register',
+            label: 'Document register',
+            children: <RegisterReport {...register} />,
+          },
           {
             key: 'category',
             label: 'Categories',
@@ -143,6 +158,7 @@ export function ReportsView() {
   return (
     <div className="space-y-4">
       <PageHeader
+        refresh={[q, register.q]}
         title="Operational reports"
         description={'Generated ' + new Date(d.generatedAt).toLocaleString()}
       />

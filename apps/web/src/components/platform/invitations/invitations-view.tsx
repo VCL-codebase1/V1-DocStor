@@ -24,7 +24,7 @@ export function InvitationsView() {
     setRevokeId,
     items,
     total,
-    isLoading,
+    query,
     resending,
     revoking,
     handleResend,
@@ -34,6 +34,7 @@ export function InvitationsView() {
   return (
     <div className="space-y-5">
       <PlatformPageHeader
+        refresh={[query]}
         title="Onboarding Invitations"
         subtitle="Monitor single-use platform and tenant administrator invitations, separating email delivery from account acceptance."
       />
@@ -67,7 +68,7 @@ export function InvitationsView() {
 
         <InvitationsTable
           items={items}
-          loading={isLoading}
+          loading={query.isLoading}
           page={page}
           pageSize={pageSize}
           total={total}

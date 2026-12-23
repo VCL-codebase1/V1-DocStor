@@ -1,4 +1,5 @@
 'use client';
+import { RefreshButton, type RefreshTargets } from '@/components/shared/refresh-button';
 
 import { Button, Table, Tag } from 'antd';
 import { DownloadOutlined, PlusOutlined } from '@ant-design/icons';
@@ -10,6 +11,7 @@ import {
 import { formatBytesCompact, formatDateShort } from '@/components/tenant/shared/tenant-badges';
 
 interface DocumentVersionsPanelProps {
+  refresh: RefreshTargets;
   versions: DocumentVersionItem[];
   canCreateVersion: boolean;
   canDownload: boolean;
@@ -18,6 +20,7 @@ interface DocumentVersionsPanelProps {
 }
 
 export function DocumentVersionsPanel({
+  refresh,
   versions,
   canCreateVersion,
   canDownload,
@@ -26,15 +29,18 @@ export function DocumentVersionsPanel({
 }: DocumentVersionsPanelProps) {
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-[13px] text-[#5F5F5F]">
           All prior versions and files are preserved immutably.
         </span>
-        {canCreateVersion ? (
-          <Button type="primary" size="small" icon={<PlusOutlined />} onClick={onNewRevision}>
-            New revision
-          </Button>
-        ) : null}
+        <div className="flex items-center gap-2">
+          <RefreshButton size="small" queries={refresh} />
+          {canCreateVersion ? (
+            <Button type="primary" size="small" icon={<PlusOutlined />} onClick={onNewRevision}>
+              New revision
+            </Button>
+          ) : null}
+        </div>
       </div>
 
       <Table<DocumentVersionItem>

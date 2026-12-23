@@ -1,4 +1,5 @@
 'use client';
+import { RefreshButton, type RefreshTargets } from '@/components/shared/refresh-button';
 
 import { usePathname } from 'next/navigation';
 import Link from 'next/link';
@@ -12,6 +13,7 @@ interface PlatformPageHeaderProps {
   backLabel?: string;
   badges?: ReactNode;
   actions?: ReactNode;
+  refresh?: RefreshTargets;
 }
 
 export function PlatformPageHeader({
@@ -21,6 +23,7 @@ export function PlatformPageHeader({
   backLabel,
   badges,
   actions,
+  refresh,
 }: PlatformPageHeaderProps) {
   const path = usePathname();
   const parent = backHref ?? (path !== '/platform' ? '/platform' : undefined);
@@ -43,7 +46,12 @@ export function PlatformPageHeader({
         </div>
         <p className="mt-1 mb-0 text-[13.5px] text-[#5F5F5F]">{subtitle}</p>
       </div>
-      {actions ? <div className="flex flex-wrap items-center gap-2.5">{actions}</div> : null}
+      {refresh || actions ? (
+        <div className="flex flex-wrap items-center gap-2.5">
+          {refresh && <RefreshButton queries={refresh} />}
+          {actions}
+        </div>
+      ) : null}
     </div>
   );
 }

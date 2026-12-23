@@ -17,6 +17,7 @@ export function CompaniesView() {
   return (
     <div>
       <PageHeader
+        refresh={[vm.query]}
         title="Organisation"
         description="Manage companies, subsidiary hierarchies, departments and operational branches."
         actions={

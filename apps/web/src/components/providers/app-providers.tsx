@@ -1,4 +1,5 @@
 'use client';
+import { standardRefresh } from '@/lib/query-refresh';
 
 import { useState, type ReactNode } from 'react';
 import { StyleProvider } from '@ant-design/cssinjs';
@@ -20,7 +21,7 @@ export function AppProviders({ children }: AppProvidersProps) {
         defaultOptions: {
           queries: {
             staleTime: 30_000,
-            refetchOnWindowFocus: false,
+            ...standardRefresh,
             retry: (failureCount, error) => {
               if (
                 error instanceof ApiRequestError &&

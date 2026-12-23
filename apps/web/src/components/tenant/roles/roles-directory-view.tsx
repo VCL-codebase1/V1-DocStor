@@ -19,6 +19,7 @@ export function RolesDirectoryView() {
   return (
     <div className="space-y-4">
       <PageHeader
+        refresh={[vm.query]}
         title="Roles & Permissions"
         description="System role templates are protected from direct edits; duplicate any template to create a custom tenant role."
         actions={

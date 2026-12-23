@@ -29,6 +29,7 @@ export function DocumentCategoriesView() {
   return (
     <div className="space-y-2 pb-10">
       <PageHeader
+        refresh={[q]}
         title="Document Categories"
         description="Configure tenant document categories. Updating or archiving never renumbers existing documents."
         actions={

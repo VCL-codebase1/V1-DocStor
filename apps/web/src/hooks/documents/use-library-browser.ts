@@ -80,7 +80,7 @@ export function useLibraryBrowser(initialSearch: string, personal: DocumentListQ
         : undefined,
   };
   const docsQ = useDocuments(query);
-  const moves = useDocumentMoves(docsQ.data?.items ?? [], libraryId);
+  const moves = useDocumentMoves(docsQ.isError ? [] : (docsQ.data?.items ?? []), libraryId, query);
   const fromLibrary = initial.fromLibrary && initial.libraryId === libraryId;
   const returnTo = libraryReturnTo(path, query, viewMode === 'grid', fromLibrary);
   const folderMut = useFolderMutations(libraryId);
@@ -133,6 +133,7 @@ export function useLibraryBrowser(initialSearch: string, personal: DocumentListQ
     setPageSize,
     folderModalOpen,
     setFolderModalOpen,
+    foldersQ,
     librariesQ,
     categoriesQ,
     classificationsQ,

@@ -49,6 +49,7 @@ export function LibraryDetailView({ libraryId }: { libraryId: string }) {
   return (
     <div className="space-y-4 pb-10">
       <PageHeader
+        refresh={[libQ, foldersQ]}
         title={lib.name}
         description={`${lib.ownershipScope === 'tenant' ? 'Tenant-owned library' : (lib.companyName ?? 'Company-owned library')} · ${lib.documentCount} documents`}
         actions={

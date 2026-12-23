@@ -23,8 +23,6 @@ export function useDocuments(query: Partial<DocumentListQuery>, enabled = true) 
     enabled: enabled && Boolean(tenantId),
     staleTime: 0,
     gcTime: 0,
-    refetchInterval: 60000,
-    refetchOnWindowFocus: true,
     queryFn: async () =>
       fetchDocuments(await getAccessToken(), tenantId!, {
         ...query,

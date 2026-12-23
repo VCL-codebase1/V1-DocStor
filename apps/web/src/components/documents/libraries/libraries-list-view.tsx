@@ -32,6 +32,7 @@ export function LibrariesListView() {
   return (
     <div className="space-y-2 pb-10">
       <PageHeader
+        refresh={[libsQ]}
         title="Document Libraries"
         description="Manage tenant-owned and company-owned containers for organisational documents."
         actions={

@@ -23,7 +23,7 @@ export function TenantsDirectoryView() {
     handleStatusChange,
     items,
     total,
-    isLoading,
+    query,
   } = useTenantsDirectory();
 
   const wizard = useCreateTenantWizard();
@@ -31,6 +31,7 @@ export function TenantsDirectoryView() {
   return (
     <div className="space-y-5">
       <PlatformPageHeader
+        refresh={[query]}
         title="Tenant Directory & Provisioning"
         subtitle="Create isolated customer workspaces, configure storage quotas, and govern tenant lifecycles."
         actions={
@@ -70,7 +71,7 @@ export function TenantsDirectoryView() {
 
         <TenantsTable
           items={items}
-          loading={isLoading}
+          loading={query.isLoading}
           page={page}
           pageSize={pageSize}
           total={total}

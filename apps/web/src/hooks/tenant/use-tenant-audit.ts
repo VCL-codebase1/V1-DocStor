@@ -1,4 +1,5 @@
 'use client';
+import { liveRefresh } from '@/lib/query-refresh';
 
 import { useWorkspaceScope } from '@/hooks/use-sidebar-state';
 import { useState } from 'react';
@@ -35,8 +36,7 @@ export function useTenantAudit() {
     ],
     staleTime: 0,
     gcTime: 0,
-    refetchInterval: 60000,
-    refetchOnWindowFocus: true,
+    ...liveRefresh,
     enabled: Boolean(tenantId),
     queryFn: async () =>
       fetchTenantAuditEvents(await getAccessToken(), tenantId!, {

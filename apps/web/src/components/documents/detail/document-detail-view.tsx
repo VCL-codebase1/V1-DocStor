@@ -118,6 +118,7 @@ export function DocumentDetailView({
               label: `Versions (${doc.versions.length})`,
               children: (
                 <DocumentVersionsPanel
+                  refresh={[detailQ]}
                   versions={doc.versions}
                   canCreateVersion={doc.capabilities.canCreateVersion}
                   canDownload={doc.capabilities.canDownload}

@@ -79,7 +79,7 @@ export function useInvitationsController() {
     setRevokeId,
     items: query.data?.items ?? [],
     total: query.data?.total ?? 0,
-    isLoading: query.isLoading,
+    query,
     resending: resendInvitation.isPending,
     revoking: revokeInvitation.isPending,
     handleResend,

@@ -16,6 +16,7 @@ export function TenantAuditView({ showAdminTabs = true }: { showAdminTabs?: bool
   return (
     <div className="space-y-4">
       <PageHeader
+        refresh={[vm.query]}
         title="Audit Log"
         description="Immutable security and administrative event trail scoped to your authorised tenant access."
       />

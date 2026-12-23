@@ -1,4 +1,5 @@
 'use client';
+import { RefreshButton, type RefreshTargets } from '@/components/shared/refresh-button';
 
 import { PageBack } from './page-back';
 import type { ReactNode } from 'react';
@@ -8,10 +9,11 @@ interface PageHeaderProps {
   title: string;
   description: string;
   actions?: ReactNode;
+  refresh?: RefreshTargets;
   back?: ReactNode;
 }
 
-export function PageHeader({ title, description, back, actions }: PageHeaderProps) {
+export function PageHeader({ title, description, back, actions, refresh }: PageHeaderProps) {
   return (
     <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <div>
@@ -23,7 +25,12 @@ export function PageHeader({ title, description, back, actions }: PageHeaderProp
           {description}
         </Typography.Paragraph>
       </div>
-      {actions ? <Space wrap>{actions}</Space> : null}
+      {refresh || actions ? (
+        <Space wrap>
+          {refresh && <RefreshButton queries={refresh} />}
+          {actions}
+        </Space>
+      ) : null}
     </div>
   );
 }

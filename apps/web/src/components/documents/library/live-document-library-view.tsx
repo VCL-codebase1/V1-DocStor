@@ -130,7 +130,6 @@ function LibraryBrowser({
           total={vm.docsQ.data!.total}
           page={vm.page}
           pageSize={vm.pageSize}
-          loading={vm.docsQ.isFetching}
           onPageChange={(p, ps) => {
             vm.setPage(p);
             vm.setPageSize(ps);

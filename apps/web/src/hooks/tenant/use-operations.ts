@@ -1,4 +1,5 @@
 'use client';
+import { liveRefresh } from '@/lib/query-refresh';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { useTenantApi } from './use-tenant-api';
@@ -10,10 +11,9 @@ export function useOperations(report = false) {
   return useQuery({
     queryKey: ['tenant', tenantId, userProfileId, 'dashboard-overview', contextKey, report],
     enabled: Boolean(tenantId),
-    refetchInterval: 60000,
+    ...(!report && liveRefresh),
     staleTime: 0,
     gcTime: 0,
-    refetchOnWindowFocus: true,
     queryFn: async () =>
       fetchDashboardOverview(await getAccessToken(), tenantId!, companyId, report),
   });
@@ -25,7 +25,6 @@ export function useSetupHistory() {
     enabled: Boolean(tenantId),
     staleTime: 0,
     gcTime: 0,
-    refetchOnWindowFocus: true,
     queryFn: async () => fetchTenantOnboarding(await getAccessToken(), tenantId!),
   });
 }

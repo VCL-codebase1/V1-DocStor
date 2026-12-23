@@ -8,6 +8,7 @@ import { PageHeader } from '@/components/shared/page-header';
 export function LibraryBrowserHeader({ vm }: { vm: ReturnType<typeof useLibraryBrowser> }) {
   return (
     <PageHeader
+      refresh={[vm.docsQ, vm.foldersQ]}
       back={
         vm.folderId ? (
           <FolderBack

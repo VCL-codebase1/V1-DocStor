@@ -1,7 +1,9 @@
 'use client';
+import { RefreshButton } from '@/components/shared/refresh-button';
 
 import { Button, Card, Table } from 'antd';
 import type { PlatformInvitationItem } from '@v1-docstor/contracts';
+import type { usePlatformInvitations } from '@/hooks/platform/use-platform-api';
 import {
   DeliveryStatusTag,
   formatUtcTimestamp,
@@ -9,24 +11,29 @@ import {
 } from '@/components/platform/platform-badges';
 
 interface TenantInvitationsCardProps {
-  invitations: PlatformInvitationItem[];
+  query: ReturnType<typeof usePlatformInvitations>;
   resending: boolean;
   onResend: (invitationId: string) => void;
   onRequestRevoke: (invitationId: string) => void;
 }
 
 export function TenantInvitationsCard({
-  invitations,
+  query,
   resending,
   onResend,
   onRequestRevoke,
 }: TenantInvitationsCardProps) {
   return (
-    <Card title="Tenant Onboarding Invitations" className="border-[#E8E4DD]">
+    <Card
+      title="Tenant Onboarding Invitations"
+      extra={<RefreshButton queries={[query]} />}
+      className="border-[#E8E4DD]"
+    >
       <Table<PlatformInvitationItem>
         rowKey="id"
         pagination={false}
-        dataSource={invitations}
+        dataSource={query.data?.items ?? []}
+        loading={query.isLoading}
         scroll={{ x: 820 }}
         columns={[
           {

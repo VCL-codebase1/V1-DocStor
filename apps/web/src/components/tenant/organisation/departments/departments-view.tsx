@@ -17,6 +17,7 @@ export function DepartmentsView() {
   return (
     <div>
       <PageHeader
+        refresh={[vm.query]}
         title="Departments"
         description="Manage company-scoped hierarchical departments without implicit permission inheritance."
         actions={

@@ -1,4 +1,5 @@
 'use client';
+import { RefreshButton } from '@/components/shared/refresh-button';
 
 import { useQuery } from '@tanstack/react-query';
 import { Alert, Table, Tag } from 'antd';
@@ -33,44 +34,49 @@ export function DocumentActivityPanel({
   }
 
   return (
-    <Table<TenantAuditEventItem>
-      rowKey="id"
-      size="small"
-      loading={q.isLoading}
-      dataSource={q.data ?? []}
-      pagination={{ pageSize: 10 }}
-      columns={[
-        {
-          title: 'Event',
-          render: (_, row) => {
-            if (row.eventType !== 'document.moved') return row.eventType;
-            const m = row.metadata;
-            return m?.fromLibrary && m.toLibrary ? (
-              <>
-                Moved from {String(m.fromLibrary)} / {String(m.fromFolder ?? 'Root')} to{' '}
-                {String(m.toLibrary)} / {String(m.toFolder ?? 'Root')}
-              </>
-            ) : (
-              'Document moved'
-            );
+    <div className="space-y-3">
+      <div className="flex justify-end">
+        <RefreshButton size="small" queries={[q]} />
+      </div>
+      <Table<TenantAuditEventItem>
+        rowKey="id"
+        size="small"
+        loading={q.isLoading}
+        dataSource={q.data ?? []}
+        pagination={{ pageSize: 10 }}
+        columns={[
+          {
+            title: 'Event',
+            render: (_, row) => {
+              if (row.eventType !== 'document.moved') return row.eventType;
+              const m = row.metadata;
+              return m?.fromLibrary && m.toLibrary ? (
+                <>
+                  Moved from {String(m.fromLibrary)} / {String(m.fromFolder ?? 'Root')} to{' '}
+                  {String(m.toLibrary)} / {String(m.toFolder ?? 'Root')}
+                </>
+              ) : (
+                'Document moved'
+              );
+            },
           },
-        },
-        { title: 'Actor', render: (_, r) => r.actorDisplayName ?? 'System' },
-        {
-          title: 'Outcome',
-          dataIndex: 'outcome',
-          render: (o: string) => (
-            <Tag color={o === 'success' ? 'success' : o === 'denied' ? 'warning' : 'error'}>
-              {o}
-            </Tag>
-          ),
-        },
-        {
-          title: 'Occurred',
-          dataIndex: 'occurredAt',
-          render: (v: string) => formatDateShort(v),
-        },
-      ]}
-    />
+          { title: 'Actor', render: (_, r) => r.actorDisplayName ?? 'System' },
+          {
+            title: 'Outcome',
+            dataIndex: 'outcome',
+            render: (o: string) => (
+              <Tag color={o === 'success' ? 'success' : o === 'denied' ? 'warning' : 'error'}>
+                {o}
+              </Tag>
+            ),
+          },
+          {
+            title: 'Occurred',
+            dataIndex: 'occurredAt',
+            render: (v: string) => formatDateShort(v),
+          },
+        ]}
+      />
+    </div>
   );
 }

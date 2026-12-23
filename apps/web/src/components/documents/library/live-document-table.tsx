@@ -21,7 +21,6 @@ interface LiveDocumentTableProps {
   total: number;
   page: number;
   pageSize: number;
-  loading: boolean;
   onPageChange: (page: number, pageSize: number) => void;
 }
 
@@ -32,7 +31,6 @@ export function LiveDocumentTable({
   total,
   page,
   pageSize,
-  loading,
   onPageChange,
 }: LiveDocumentTableProps) {
   const columns: ColumnsType<DocumentSummaryItem> = [
@@ -116,7 +114,6 @@ export function LiveDocumentTable({
           : undefined
       }
       size="small"
-      loading={loading}
       columns={columns}
       dataSource={documents}
       scroll={{ x: 960 }}
