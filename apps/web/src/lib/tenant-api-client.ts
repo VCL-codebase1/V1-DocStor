@@ -18,6 +18,7 @@ import type {
   MembershipListQuery,
   PaginatedResponse,
   PermissionCatalogueItem,
+  PermissionCatalogueQuery,
   RoleAssignmentItem,
   RoleDetailItem,
   RoleListQuery,
@@ -342,8 +343,12 @@ export function revokeDepartmentMembership(
 }
 
 // Permissions & Roles
-export function fetchPermissionsCatalogue(token: string, tenantId: string) {
-  return apiFetch<PermissionCatalogueItem[]>('/permissions', token, { tenantId });
+export function fetchPermissionsCatalogue(
+  token: string,
+  tenantId: string,
+  query: PermissionCatalogueQuery = {},
+) {
+  return apiFetch<PermissionCatalogueItem[]>('/permissions' + buildQs(query), token, { tenantId });
 }
 
 export function fetchRoles(token: string, tenantId: string, query: Partial<RoleListQuery> = {}) {

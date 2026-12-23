@@ -122,6 +122,12 @@ export function queryParameters(op: Endpoint): ParameterObject[] {
       )
         field = { type: 'boolean', default: false };
       const param = parameter(name, field, schema.required?.includes(name));
+      if (op.query === 'permissionCatalogueQuerySchema') {
+        param.description =
+          name === 'companyId'
+            ? 'Your assigned company UUID. Omit departmentId.'
+            : 'Your assigned company or group department UUID. Omit companyId.';
+      }
       return param;
     });
   }

@@ -150,3 +150,13 @@ All tenant endpoints require:
 | `GET` / `POST` / `DELETE` | `/api/v1/memberships/:id/role-assignments` (`/:assignmentId`)      | Scoped role assignments & revocation                      | **Yes** (mutations)    |
 | `GET` / `POST`            | `/api/v1/invitations`                                              | List or create employee invitations via Resend            | Privileged invitations |
 | `POST`                    | `/api/v1/invitations/:id/{resend\|revoke}`                         | Resend or revoke pending tenant invitation                | **Yes**                |
+
+### Comparing permissions
+
+`GET /api/v1/permissions` compares permissions across the workspace by default. To compare one of your own active role assignments, supply either `companyId` or `departmentId`. The server resolves a department's parent, including group departments. Supplying both parameters returns 400. An unassigned scope returns 403.
+
+- `heldInScope` includes inherited permissions for the selected scope.
+- `heldAtTenant` indicates workspace-wide authority for that permission.
+- `canDelegate` indicates whether that permission falls within your delegation limit in the selected scope. Role updates still require workspace authority. Assignment checks, role restrictions and MFA still apply.
+
+The role editor uses the checkboxes to show the role's permissions. **Above your ceiling** means the viewer lacks the permission in the displayed scope. **Cannot delegate** means the viewer holds it but cannot grant it there.

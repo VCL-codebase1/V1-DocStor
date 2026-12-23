@@ -62,6 +62,7 @@ export function useTenantApi() {
 
   return {
     companyId: selectedCompanyId === 'all' ? undefined : selectedCompanyId,
+    workspaceRoles: userContext?.activeWorkspace?.roles ?? [],
     contextKey: [userContext?.activeWorkspace, permissions, selectedCompanyId],
     tenantId,
     userProfileId,

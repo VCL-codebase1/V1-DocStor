@@ -393,6 +393,19 @@ describe('Tenant Administration, Organisation Management & Dynamic RBAC API (e2e
       .expect(403);
   });
 
+  it('accepts a single comparison scope and rejects a mixed company and department', async () => {
+    const token = await signToken({ sub: TENANT_ADMIN_AUTH_ID, aal: 'aal2' });
+    const catalogue = () =>
+      request(app.getHttpServer())
+        .get('/api/v1/permissions')
+        .set('Authorization', `Bearer ${token}`)
+        .set('X-Tenant-Id', TENANT_ID);
+    await catalogue().expect(200);
+    await catalogue().query({ companyId: COMPANY_A_ID }).expect(200);
+    await catalogue().query({ departmentId: DEPT_A_ID }).expect(200);
+    await catalogue().query({ companyId: COMPANY_A_ID, departmentId: DEPT_A_ID }).expect(400);
+  });
+
   it('enforces mandatory AAL2 MFA for privileged Tenant Admin even when tenant mfa_required=false', async () => {
     const aal1Token = await signToken({ sub: TENANT_ADMIN_AUTH_ID, aal: 'aal1' });
     const res = await request(app.getHttpServer())

@@ -3,6 +3,7 @@
 import { LockOutlined } from '@ant-design/icons';
 import { Button, Card, Checkbox, Space, Tag, Tooltip } from 'antd';
 import type { PermissionCatalogueItem } from '@v1-docstor/contracts';
+import { permissionRestriction } from '@/lib/permission-comparison';
 import { BRAND_COLORS, UI_COLORS } from '@/theme/brand-theme';
 
 interface PermissionModuleCardProps {
@@ -54,16 +55,14 @@ export function PermissionModuleCard({
         {items.map((perm) => {
           const checked = selectedSet.has(perm.code);
           const isLocked = disabled || !perm.canDelegate;
-          const tooltipText = !perm.canDelegate
-            ? 'You cannot grant or revoke a permission outside your own delegation ceiling.'
-            : undefined;
+          const restriction = permissionRestriction(perm);
           return (
             <div
               key={perm.code}
               className="flex flex-col gap-1.5 py-2.5 sm:flex-row sm:items-start sm:justify-between"
             >
               <div className="flex items-start gap-2.5">
-                <Tooltip title={tooltipText}>
+                <Tooltip title={restriction?.reason}>
                   <span>
                     <Checkbox
                       checked={checked}
@@ -87,10 +86,15 @@ export function PermissionModuleCard({
                       </Tag>
                     ) : null}
                     {!perm.moduleAvailable ? <Tag color="default">Upcoming module</Tag> : null}
-                    {!perm.canDelegate ? (
-                      <Tag icon={<LockOutlined />} color="warning">
-                        Above your ceiling
-                      </Tag>
+                    {restriction ? (
+                      <Tooltip title={restriction.reason}>
+                        <Tag
+                          icon={<LockOutlined />}
+                          color={perm.heldInScope ? 'default' : 'warning'}
+                        >
+                          {restriction.label}
+                        </Tag>
+                      </Tooltip>
                     ) : null}
                   </div>
                   <div className="mt-0.5 text-[12px]" style={{ color: UI_COLORS.textSecondary }}>

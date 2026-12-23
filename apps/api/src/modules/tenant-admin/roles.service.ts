@@ -12,6 +12,7 @@ import type {
   DuplicateRoleInput,
   PaginatedResponse,
   PermissionCatalogueItem,
+  PermissionCatalogueQuery,
   RoleAssignmentItem,
   RoleDetailItem,
   RoleListQuery,
@@ -37,6 +38,7 @@ import {
   type DbRoleRow,
 } from '@v1-docstor/database';
 import type { AuthenticatedPrincipal } from '../auth/auth.types.js';
+import { permissionComparison } from './permission-comparison.js';
 import { TenantScopeService, translateTenantDbError } from './tenant-scope.service.js';
 
 function mapRoleRow(row: DbRoleRow): RoleSummaryItem {
@@ -62,7 +64,10 @@ export class RolesService {
     private readonly scope: TenantScopeService,
   ) {}
 
-  async listPermissions(principal: AuthenticatedPrincipal): Promise<PermissionCatalogueItem[]> {
+  async listPermissions(
+    principal: AuthenticatedPrincipal,
+    query: PermissionCatalogueQuery = {},
+  ): Promise<PermissionCatalogueItem[]> {
     return this.scope.runInTenant(principal, async (db, auth) => {
       const canRead =
         this.scope.hasTenantPermission(auth, 'rbac:read', 'rbac:manage', 'rbac:role_create') ||
@@ -72,7 +77,7 @@ export class RolesService {
         await this.scope.assertTenantPermission(db, auth, 'permissions', null, 'rbac:read');
       }
 
-      const delegable = this.scope.getDelegablePermissionSet(auth, 'tenant');
+      const compare = permissionComparison(this.scope, auth, query);
       const rows = await dbListPermissionsCatalogue(db);
       return rows.map((row) => ({
         code: row.code,
@@ -88,7 +93,7 @@ export class RolesService {
           'department',
         ]) as RoleScopeType[],
         status: row.status,
-        canDelegate: row.is_delegable && delegable.has(row.code),
+        ...compare(row.code, row.is_delegable),
       }));
     });
   }

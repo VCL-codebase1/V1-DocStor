@@ -33,7 +33,7 @@ export function RoleEditorView({ roleId }: { roleId: string }) {
     });
   }, [vm.roleQuery.data, form]);
 
-  if (vm.roleQuery.isLoading || vm.permissionsQuery.isLoading) {
+  if (vm.roleQuery.isLoading) {
     return (
       <div>
         <AdministrationTabs />
@@ -42,12 +42,7 @@ export function RoleEditorView({ roleId }: { roleId: string }) {
     );
   }
 
-  if (
-    vm.roleQuery.isError ||
-    !vm.roleQuery.data ||
-    vm.permissionsQuery.isError ||
-    !vm.permissionsQuery.data
-  ) {
+  if (vm.roleQuery.isError || !vm.roleQuery.data) {
     return (
       <div>
         <AdministrationTabs />
@@ -66,7 +61,12 @@ export function RoleEditorView({ roleId }: { roleId: string }) {
   }
 
   const role = vm.roleQuery.data;
-  const isReadOnly = !vm.canEdit || role.isSystemTemplate || role.status !== 'active';
+  const isReadOnly = !vm.canEdit;
+  const readOnlyReason = role.isSystemTemplate
+    ? 'System templates are protected. A workspace administrator can duplicate this role to create an editable copy.'
+    : role.status !== 'active'
+      ? 'This role is inactive.'
+      : 'You can view this role. Editing it requires workspace role management permissions.';
 
   return (
     <div className="space-y-4">
@@ -96,13 +96,8 @@ export function RoleEditorView({ roleId }: { roleId: string }) {
 
       <AdministrationTabs />
 
-      {role.isSystemTemplate ? (
-        <Alert
-          type="info"
-          showIcon
-          title="Protected system role template"
-          description="System templates cannot be modified directly. Duplicate this role from the Roles directory to create an editable custom copy."
-        />
+      {isReadOnly && vm.permissionsQuery.isSuccess ? (
+        <Alert type="info" showIcon title="Read-only role" description={readOnlyReason} />
       ) : null}
 
       <Card title="Role metadata" style={{ borderColor: UI_COLORS.border }}>
@@ -134,12 +129,36 @@ export function RoleEditorView({ roleId }: { roleId: string }) {
       </Card>
 
       <Card title="Permission matrix" style={{ borderColor: UI_COLORS.border }}>
-        <PermissionMatrix
-          permissions={vm.permissionsQuery.data}
-          selectedCodes={vm.selectedCodes}
-          onChange={vm.setDraftCodes}
-          disabled={isReadOnly}
-        />
+        <div className="mb-4 flex flex-wrap items-center gap-2">
+          <span>Compare your permissions with this role in</span>
+          {vm.scopes.length > 1 ? (
+            <Select
+              aria-label="Permission comparison scope"
+              className="w-full sm:w-72"
+              options={vm.scopes}
+              value={vm.activeScope.value}
+              onChange={vm.setComparison}
+            />
+          ) : (
+            <Tag>{vm.activeScope.label}</Tag>
+          )}
+        </div>
+        {vm.permissionsQuery.isError ? (
+          <ErrorState
+            title="Unable to compare permissions"
+            description="Try again or choose another scope."
+            onRetry={() => void vm.permissionsQuery.refetch()}
+          />
+        ) : !vm.permissionsQuery.data ? (
+          <Skeleton active />
+        ) : (
+          <PermissionMatrix
+            permissions={vm.permissionsQuery.data}
+            selectedCodes={vm.selectedCodes}
+            onChange={vm.setDraftCodes}
+            disabled={isReadOnly}
+          />
+        )}
       </Card>
 
       <StepUpMfaModal

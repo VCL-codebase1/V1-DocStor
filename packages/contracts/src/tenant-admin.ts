@@ -520,6 +520,17 @@ export interface TenantMembershipDetailItem extends TenantMembershipSummaryItem 
 // Permissions & Dynamic Roles
 // =============================================================================
 
+export const permissionCatalogueQuerySchema = z
+  .object({
+    companyId: z.string().uuid().optional(),
+    departmentId: z.string().uuid().optional(),
+  })
+  .strict()
+  .refine((query) => !(query.companyId && query.departmentId), {
+    message: 'Select a company or a department, or omit both for the workspace.',
+  });
+export type PermissionCatalogueQuery = z.infer<typeof permissionCatalogueQuerySchema>;
+
 export interface PermissionCatalogueItem {
   code: string;
   module: string;
@@ -530,6 +541,8 @@ export interface PermissionCatalogueItem {
   moduleAvailable: boolean;
   supportedScopes: RoleScopeType[];
   status: string;
+  heldInScope: boolean;
+  heldAtTenant: boolean;
   canDelegate: boolean;
 }
 

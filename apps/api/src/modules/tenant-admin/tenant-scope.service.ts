@@ -23,6 +23,7 @@ export interface TenantScopedAuthority {
   actorUserId: string;
   correlationId: string;
   scoped: ScopedPermissionMap;
+  departmentOwners?: ReadonlyMap<string, string | null>;
   hasTenantWideOrgRead: boolean;
   hasTenantWideMemberRead: boolean;
   authorisedCompanyIds: string[] | null; // null = unrestricted tenant-wide access
@@ -189,6 +190,15 @@ export class TenantScopeService {
           actorUserId,
           correlationId,
           scoped,
+          // Only scope comparisons need the department-to-company relationship.
+          get departmentOwners() {
+            const owners = new Map<string, string | null>();
+            for (const grant of access.grants) {
+              if (grant.scopeType === 'department' && grant.departmentId)
+                owners.set(grant.departmentId, grant.companyId);
+            }
+            return owners;
+          },
           hasTenantWideOrgRead,
           hasTenantWideMemberRead,
           authorisedCompanyIds,

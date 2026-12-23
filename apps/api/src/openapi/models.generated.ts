@@ -464,6 +464,7 @@ export const endpoints: Record<string, Endpoint> = {
     response: { $ref: '#/components/schemas/BranchSummaryItem' },
   },
   RolesController_listPermissions: {
+    query: 'permissionCatalogueQuerySchema',
     response: { $ref: '#/components/schemas/Roles_listPermissionsResponse' },
   },
   RolesController_listRoles: {
@@ -2107,6 +2108,8 @@ export const responseModels: Record<string, Schema> = {
         items: { type: 'string', enum: ['company', 'department', 'tenant'] },
       },
       status: { type: 'string' },
+      heldInScope: { type: 'boolean' },
+      heldAtTenant: { type: 'boolean' },
       canDelegate: { type: 'boolean' },
     },
     required: [
@@ -2119,6 +2122,8 @@ export const responseModels: Record<string, Schema> = {
       'moduleAvailable',
       'supportedScopes',
       'status',
+      'heldInScope',
+      'heldAtTenant',
       'canDelegate',
     ],
   },

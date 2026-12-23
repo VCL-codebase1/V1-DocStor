@@ -6608,6 +6608,7 @@
     },
     "/api/v1/permissions": {
       "get": {
+        "description": "Defaults to the workspace. Supply either companyId or departmentId for one of your assigned scopes. Only workspace authority permits edits to shared role definitions.\n\nRelevant scoped permissions include `rbac:read` or `rbac:manage` or `rbac:role_create` or `rbac:role_assign`. Workspace policy and privileged permissions may require MFA.",
         "operationId": "RolesController_listPermissions",
         "parameters": [
           {
@@ -6639,6 +6640,28 @@
               "format": "uuid"
             },
             "description": "Optional request tracking UUID. Leave blank to use a server-generated ID."
+          },
+          {
+            "in": "query",
+            "name": "companyId",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "description": "Your assigned company UUID. Omit departmentId."
+          },
+          {
+            "in": "query",
+            "name": "departmentId",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "description": "Your assigned company or group department UUID. Omit companyId."
           }
         ],
         "responses": {
@@ -6679,9 +6702,8 @@
             "bearer": []
           }
         ],
-        "summary": "List authoritative system permission catalogue with caller delegation eligibility",
-        "tags": ["Tenant RBAC & Roles"],
-        "description": "Relevant scoped permissions include `rbac:read` or `rbac:manage` or `rbac:role_create` or `rbac:role_assign`. Workspace policy and privileged permissions may require MFA."
+        "summary": "Compare held permissions and delegation eligibility",
+        "tags": ["Tenant RBAC & Roles"]
       }
     },
     "/api/v1/roles": {
@@ -15646,6 +15668,12 @@
           "status": {
             "type": "string"
           },
+          "heldInScope": {
+            "type": "boolean"
+          },
+          "heldAtTenant": {
+            "type": "boolean"
+          },
           "canDelegate": {
             "type": "boolean"
           }
@@ -15660,6 +15688,8 @@
           "moduleAvailable",
           "supportedScopes",
           "status",
+          "heldInScope",
+          "heldAtTenant",
           "canDelegate"
         ]
       },
