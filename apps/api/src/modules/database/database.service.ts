@@ -1,9 +1,9 @@
-import { Inject, Injectable, type OnModuleDestroy } from '@nestjs/common';
+import { Inject, Injectable, Logger, type OnModuleDestroy } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { DatabaseConnectionStatus } from '@v1-docstor/contracts';
 import {
   createDatabasePool,
-  createDrizzleClient,
+  withSingleClient,
   withTenantContext as runWithTenantContext,
   withTransaction as runWithTransaction,
   type DatabaseClient,
@@ -19,6 +19,7 @@ export interface DatabaseReadinessState {
 
 @Injectable()
 export class DatabaseService implements OnModuleDestroy {
+  private readonly logger = new Logger(DatabaseService.name);
   private readonly pool: DatabasePool | null;
 
   constructor(
@@ -33,7 +34,13 @@ export class DatabaseService implements OnModuleDestroy {
 
     const max = configService.get('DB_POOL_MAX', { infer: true });
     const connectionTimeoutMillis = configService.get('DB_CONNECT_TIMEOUT_MS', { infer: true });
-    this.pool = createDatabasePool(databaseUrl, { max, connectionTimeoutMillis });
+    this.pool = createDatabasePool(databaseUrl, {
+      max,
+      connectionTimeoutMillis,
+      onError: (err) => {
+        this.logger.warn(`Idle PostgreSQL pool client error: ${err.message}`);
+      },
+    });
   }
 
   isConfigured(): boolean {
@@ -72,7 +79,7 @@ export class DatabaseService implements OnModuleDestroy {
   /** One atomic database function call, only for operations without tenant context. */
   async singleStatement<T>(statement: (db: DatabaseClient) => Promise<T>): Promise<T> {
     if (!this.pool) throw new Error('Database runtime pool is not configured.');
-    return statement(createDrizzleClient(this.pool));
+    return withSingleClient(this.pool, statement);
   }
 
   async withTransaction<T>(callback: (db: DatabaseClient) => Promise<T>): Promise<T> {

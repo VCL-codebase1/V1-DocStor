@@ -11,6 +11,7 @@ export interface DatabasePoolOptions {
   max?: number;
   connectionTimeoutMillis?: number;
   idleTimeoutMillis?: number;
+  onError?: (error: Error) => void;
 }
 
 export function createDatabasePool(
@@ -21,11 +22,17 @@ export function createDatabasePool(
   const config: PoolConfig = {
     connectionString: validatedUrl,
     max: options.max ?? 10,
-    connectionTimeoutMillis: options.connectionTimeoutMillis ?? 5000,
-    idleTimeoutMillis: options.idleTimeoutMillis ?? 30_000,
+    connectionTimeoutMillis: options.connectionTimeoutMillis ?? 10_000,
+    idleTimeoutMillis: options.idleTimeoutMillis ?? 20_000,
+    keepAlive: true,
+    keepAliveInitialDelayMillis: 10_000,
     allowExitOnIdle: true,
   };
-  return new Pool(config);
+  const pool = new Pool(config);
+  pool.on('error', (error) => {
+    options.onError?.(error);
+  });
+  return pool;
 }
 
 export function createDrizzleClient(pool: Pool): DatabaseClient {

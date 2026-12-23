@@ -92,7 +92,7 @@ export const apiEnvSchema = z
     DATABASE_URL: optionalPostgresUrlSchema,
     DATABASE_MIGRATION_URL: optionalPostgresUrlSchema,
     DB_POOL_MAX: z.coerce.number().int().min(1).max(50).default(10),
-    DB_CONNECT_TIMEOUT_MS: z.coerce.number().int().min(500).max(30000).default(5000),
+    DB_CONNECT_TIMEOUT_MS: z.coerce.number().int().min(500).max(30000).default(10000),
     SUPABASE_URL: optionalHttpUrlSchema,
     SUPABASE_JWKS_URL: optionalHttpUrlSchema,
     SUPABASE_JWT_AUDIENCE: z.string().trim().min(1).default('authenticated'),
