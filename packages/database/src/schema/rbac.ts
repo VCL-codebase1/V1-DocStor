@@ -117,6 +117,11 @@ export const roleAssignments = appSchema.table(
     updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
   },
   (t) => [
+    foreignKey({
+      name: 'role_assignments_dept_tenant_fk',
+      columns: [t.tenantId, t.departmentId],
+      foreignColumns: [departments.tenantId, departments.id],
+    }).onDelete('restrict'),
     uniqueIndex('role_assignments_active_scope_uq')
       .on(
         t.tenantId,
@@ -157,7 +162,7 @@ export const roleAssignments = appSchema.table(
       sql`(
         (${t.scopeType} = 'tenant' AND ${t.companyId} IS NULL AND ${t.departmentId} IS NULL) OR
         (${t.scopeType} = 'company' AND ${t.companyId} IS NOT NULL AND ${t.departmentId} IS NULL) OR
-        (${t.scopeType} = 'department' AND ${t.companyId} IS NOT NULL AND ${t.departmentId} IS NOT NULL)
+        (${t.scopeType} = 'department' AND ${t.departmentId} IS NOT NULL)
       )`,
     ),
     check(

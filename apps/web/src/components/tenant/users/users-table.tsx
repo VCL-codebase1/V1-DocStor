@@ -35,7 +35,7 @@ export function UsersTable({ items, loading, page, total, onPageChange }: UsersT
       key: 'companies',
       render: (_, m) =>
         m.companies.length === 0 ? (
-          <span style={{ color: UI_COLORS.textSecondary }}>Tenant-wide</span>
+          <span style={{ color: UI_COLORS.textSecondary }}>No company assigned</span>
         ) : (
           <Space size={4} wrap>
             {m.companies.slice(0, 2).map((c) => (
@@ -44,6 +44,20 @@ export function UsersTable({ items, loading, page, total, onPageChange }: UsersT
             {m.companies.length > 2 ? <Tag>+{m.companies.length - 2}</Tag> : null}
           </Space>
         ),
+    },
+    {
+      title: 'Departments',
+      key: 'departments',
+      render: (_, m) => (
+        <Space size={4} wrap>
+          {m.departments.map((d) => (
+            <Tag key={d.id}>
+              {d.companyId ? '' : 'Group / '}
+              {d.name}
+            </Tag>
+          ))}
+        </Space>
+      ),
     },
     {
       title: 'Roles',

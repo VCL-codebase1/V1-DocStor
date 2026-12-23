@@ -93,7 +93,7 @@ export function DocumentClearanceView() {
                 r.scopeType === 'tenant'
                   ? 'Tenant-wide'
                   : r.departmentName
-                    ? `${r.companyName} / ${r.departmentName}`
+                    ? `${r.companyName ?? 'Group'} / ${r.departmentName}`
                     : (r.companyName ?? 'Company'),
             },
             {

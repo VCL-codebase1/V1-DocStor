@@ -88,6 +88,7 @@ export function UserMembershipDetailView({ membershipId }: { membershipId: strin
       />
 
       <MembershipOrgPlacementsCard
+        groupDepartments={member.groupDepartments}
         companyMemberships={member.companyMemberships}
         canAssignScope={vm.canAssignScope}
         onAddCompany={() => vm.setCompanyModalOpen(true)}

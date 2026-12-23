@@ -620,7 +620,7 @@ export class RolesService {
         FROM app.role_assignments ra
         INNER JOIN app.roles r ON r.tenant_id = ra.tenant_id AND r.id = ra.role_id
         LEFT JOIN app.companies c ON c.tenant_id = ra.tenant_id AND c.id = ra.company_id
-        LEFT JOIN app.departments d ON d.tenant_id = ra.tenant_id AND d.company_id = ra.company_id AND d.id = ra.department_id
+        LEFT JOIN app.departments d ON d.tenant_id = ra.tenant_id AND d.company_id IS NOT DISTINCT FROM ra.company_id AND d.id = ra.department_id
         WHERE ra.tenant_id = ${auth.tenantId}::uuid
           AND ra.tenant_membership_id = ${membershipId}::uuid
         ORDER BY ra.status ASC, ra.granted_at DESC
@@ -668,7 +668,7 @@ export class RolesService {
     input: AssignRoleInput,
   ) {
     return this.scope.runInTenant(principal, async (db, auth) => {
-      if (input.scopeType === 'tenant') {
+      if (!input.companyId) {
         await this.scope.assertTenantPermission(
           db,
           auth,
@@ -755,14 +755,14 @@ export class RolesService {
           });
         }
       }
-      if (input.departmentId && input.companyId) {
+      if (input.departmentId) {
         const [dept] = await db
           .select()
           .from(departments)
           .where(
             and(
               eq(departments.tenantId, auth.tenantId),
-              eq(departments.companyId, input.companyId),
+              sql`${departments.companyId} IS NOT DISTINCT FROM ${input.companyId ?? null}::uuid`,
               eq(departments.id, input.departmentId),
             ),
           )
@@ -770,7 +770,7 @@ export class RolesService {
         if (!dept || dept.status !== 'active') {
           throw new BadRequestException({
             code: 'INVALID_REFERENCE',
-            message: 'Assigned department must exist and be active inside the selected company.',
+            message: 'Select an active department in the chosen scope.',
           });
         }
       }
@@ -856,7 +856,7 @@ export class RolesService {
         throw new NotFoundException({ code: 'NOT_FOUND', message: 'Role assignment not found.' });
       }
 
-      if (existing.scopeType === 'tenant') {
+      if (!existing.companyId) {
         await this.scope.assertTenantPermission(
           db,
           auth,

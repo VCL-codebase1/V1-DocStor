@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button, Form, Input, Modal, Tag } from 'antd';
 import { BRAND_COLORS } from '@/theme/brand-theme';
 
@@ -128,6 +128,10 @@ export function ReasonConfirmModal({
   const [form] = Form.useForm<{ reason: string }>();
   const [submitting, setSubmitting] = useState(false);
 
+  useEffect(() => {
+    if (!open) form.resetFields();
+  }, [open, form]);
+
   const handleFinish = async (values: { reason: string }) => {
     setSubmitting(true);
     try {
@@ -151,13 +155,7 @@ export function ReasonConfirmModal({
     >
       <div className="space-y-4 pt-1">
         <p className="m-0 text-[13.5px] leading-relaxed text-[#5F5F5F]">{description}</p>
-        <Form
-          clearOnDestroy
-          form={form}
-          layout="vertical"
-          requiredMark={false}
-          onFinish={handleFinish}
-        >
+        <Form form={form} layout="vertical" requiredMark={false} onFinish={handleFinish}>
           <Form.Item
             label={<span className="text-[13px] font-semibold text-[#29251F]">Audit reason</span>}
             name="reason"

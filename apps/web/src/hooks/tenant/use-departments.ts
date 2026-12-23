@@ -8,6 +8,7 @@ import { useCompaniesLite } from '@/hooks/tenant/use-companies';
 import { useTenantApi } from '@/hooks/tenant/use-tenant-api';
 import {
   createDepartment,
+  updateDepartment,
   fetchDepartments,
   transitionDepartmentStatus,
 } from '@/lib/tenant-api-client';
@@ -24,14 +25,23 @@ export function useDepartmentsLite(enabled = true) {
   });
 }
 
-export function useParentDepartmentCandidates(companyId: string | undefined, enabled: boolean) {
+export function useParentDepartmentCandidates(
+  companyId: string | null | undefined,
+  enabled: boolean,
+) {
   const { tenantId, userProfileId, getAccessToken } = useTenantApi();
   return useQuery({
     queryKey: ['tenant', tenantId, userProfileId, 'departments-parent', companyId],
-    enabled: Boolean(tenantId && enabled && companyId),
+    enabled: Boolean(tenantId && enabled && companyId !== undefined),
     queryFn: async () => {
       const token = await getAccessToken();
-      return fetchDepartments(token, tenantId!, { page: 1, pageSize: 100, companyId });
+      return fetchDepartments(token, tenantId!, {
+        page: 1,
+        pageSize: 100,
+        companyId: companyId ?? undefined,
+        scope: companyId === null ? 'group' : 'company',
+        status: 'active',
+      });
     },
   });
 }
@@ -45,6 +55,7 @@ export function useDepartments() {
   const [companyFilter, setCompanyFilter] = useState<string | undefined>(undefined);
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
+  const [editing, setEditing] = useState<DepartmentSummaryItem | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [lifecycleTarget, setLifecycleTarget] = useState<{
     department: DepartmentSummaryItem;
@@ -64,12 +75,46 @@ export function useDepartments() {
       return fetchDepartments(token, tenantId!, {
         page,
         pageSize: 20,
-        companyId: companyFilter,
+        companyId: companyFilter === 'group' ? undefined : companyFilter,
+        scope: companyFilter === 'group' ? 'group' : undefined,
         search: search || undefined,
       });
     },
   });
 
+  const refresh = () => {
+    void queryClient.invalidateQueries({ queryKey: ['tenant', tenantId] });
+    void queryClient.invalidateQueries({
+      queryKey: ['documents', tenantId, userProfileId, 'lookup-departments'],
+    });
+  };
+  const updateMutation = useMutation({
+    mutationFn: async (vals: CreateDepartmentInput) => {
+      if (!editing) throw Error('Select a department.');
+      const { name, code, parentDepartmentId, description, coverage, coveredCompanyIds } = vals;
+      const trimmedDescription = description?.trim();
+      const payload = {
+        name,
+        code,
+        parentDepartmentId: parentDepartmentId ?? null,
+        description: trimmedDescription ? trimmedDescription : null,
+        ...(editing.scope === 'group' && coverage
+          ? {
+              coverage,
+              ...(coverage === 'selected' ? { coveredCompanyIds } : {}),
+            }
+          : {}),
+      };
+      return updateDepartment(await getAccessToken(), tenantId!, editing.id, payload);
+    },
+    onSuccess: () => {
+      message.success('Department updated.');
+      setEditing(null);
+      setCreateOpen(false);
+      refresh();
+    },
+    onError: (err) => handleApiError(err, 'Unable to update department.'),
+  });
   const createMutation = useMutation({
     mutationFn: async (vals: CreateDepartmentInput) => {
       const token = await getAccessToken();
@@ -78,7 +123,7 @@ export function useDepartments() {
     onSuccess: () => {
       message.success('Department created.');
       setCreateOpen(false);
-      void queryClient.invalidateQueries({ queryKey: ['tenant', tenantId] });
+      refresh();
     },
     onError: (err) => handleApiError(err, 'Unable to create department.'),
   });
@@ -95,7 +140,7 @@ export function useDepartments() {
     onSuccess: () => {
       message.success('Department status updated.');
       setLifecycleTarget(null);
-      void queryClient.invalidateQueries({ queryKey: ['tenant', tenantId] });
+      refresh();
     },
     onError: (err) => handleApiError(err, 'Unable to update department status.'),
   });
@@ -112,6 +157,10 @@ export function useDepartments() {
     setCreateOpen,
     lifecycleTarget,
     setLifecycleTarget,
+    editing,
+    setEditing,
+    updateMutation,
+    canUpdate: hasPermission('department:update', 'organisation:manage'),
     canCreate,
     canManageLifecycle,
     companies: companiesQuery.data?.items ?? [],

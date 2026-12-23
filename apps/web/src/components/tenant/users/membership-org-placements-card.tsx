@@ -7,6 +7,7 @@ import { OrgStatusTag } from '@/components/tenant/shared/tenant-badges';
 import { UI_COLORS } from '@/theme/brand-theme';
 
 interface MembershipOrgPlacementsCardProps {
+  groupDepartments: CompanyMembershipView['departments'];
   companyMemberships: CompanyMembershipView[];
   canAssignScope: boolean;
   onAddCompany: () => void;
@@ -16,6 +17,7 @@ interface MembershipOrgPlacementsCardProps {
 }
 
 export function MembershipOrgPlacementsCard({
+  groupDepartments,
   companyMemberships,
   canAssignScope,
   onAddCompany,
@@ -41,6 +43,25 @@ export function MembershipOrgPlacementsCard({
       }
     >
       <div className="space-y-3">
+        {groupDepartments.length > 0 && (
+          <div className="space-y-2">
+            <strong>Group departments</strong>
+            <div>
+              {groupDepartments.map((dm) => (
+                <Tag
+                  key={dm.id}
+                  closable={canAssignScope}
+                  onClose={(event) => {
+                    event.preventDefault();
+                    onRemoveDepartment(dm.id);
+                  }}
+                >
+                  {dm.departmentName}
+                </Tag>
+              ))}
+            </div>
+          </div>
+        )}
         {companyMemberships.length === 0 ? (
           <span style={{ color: UI_COLORS.textSecondary }}>
             No company-level memberships assigned.

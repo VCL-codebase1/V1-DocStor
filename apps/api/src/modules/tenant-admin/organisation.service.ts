@@ -29,6 +29,10 @@ import {
   companies,
   companySettings,
   dbGetCompany,
+  sql,
+  departmentCoverage,
+  sqlUuidArray,
+  type DatabaseClient,
   dbListBranches,
   dbListCompanies,
   dbListDepartments,
@@ -41,6 +45,22 @@ import {
 } from '@v1-docstor/database';
 import type { AuthenticatedPrincipal } from '../auth/auth.types.js';
 import { TenantScopeService, translateTenantDbError } from './tenant-scope.service.js';
+
+async function saveCoverage(
+  db: DatabaseClient,
+  tenantId: string,
+  departmentId: string,
+  ids: string[],
+) {
+  const valid = await db.execute(
+    sql`SELECT id FROM app.companies WHERE tenant_id=${tenantId}::uuid AND id=ANY(${sqlUuidArray(ids)}) AND status='active' FOR SHARE`,
+  );
+  if (!ids.length || valid.rows.length !== ids.length)
+    throw new BadRequestException('Choose active companies in this workspace.');
+  await db
+    .insert(departmentCoverage)
+    .values(ids.map((companyId) => ({ tenantId, departmentId, companyId })));
+}
 
 function mapCompany(row: DbCompanyRow): CompanySummaryItem {
   return {
@@ -71,6 +91,9 @@ function mapDepartment(row: DbDepartmentRow): DepartmentSummaryItem {
     tenantId: row.tenant_id,
     companyId: row.company_id,
     companyName: row.company_name,
+    scope: row.company_id ? 'company' : 'group',
+    coverage: row.coverage,
+    coveredCompanies: row.covered_companies,
     parentDepartmentId: row.parent_department_id,
     parentDepartmentName: row.parent_department_name,
     name: row.name,
@@ -439,6 +462,7 @@ export class OrganisationService {
         allowedCompanyIds,
         allowedDepartmentIds: auth.authorisedDepartmentIds,
         companyId: query.companyId,
+        scope: query.scope,
         status: query.status,
         search: query.search,
         limit: query.pageSize,
@@ -477,7 +501,7 @@ export class OrganisationService {
           'department:manage_lifecycle',
         )
       ) {
-        await this.scope.assertCompanyPermission(
+        await this.scope.assertOwnerPermission(
           db,
           auth,
           row.companyId,
@@ -489,7 +513,7 @@ export class OrganisationService {
       const list = await dbListDepartments(db, {
         tenantId: auth.tenantId,
         allowedCompanyIds: null,
-        companyId: row.companyId,
+        departmentId,
         limit: 100,
         offset: 0,
       });
@@ -506,7 +530,7 @@ export class OrganisationService {
     input: CreateDepartmentInput,
   ): Promise<DepartmentSummaryItem> {
     return this.scope.runInTenant(principal, async (db, auth) => {
-      await this.scope.assertCompanyPermission(
+      await this.scope.assertOwnerPermission(
         db,
         auth,
         input.companyId,
@@ -516,8 +540,7 @@ export class OrganisationService {
         'organisation:manage',
       );
 
-      const company = await dbGetCompany(db, auth.tenantId, input.companyId);
-      if (!company) {
+      if (input.companyId && !(await dbGetCompany(db, auth.tenantId, input.companyId))) {
         throw new BadRequestException({
           code: 'INVALID_REFERENCE',
           message: 'Company does not exist in this tenant.',
@@ -531,7 +554,7 @@ export class OrganisationService {
           .where(
             and(
               eq(departments.tenantId, auth.tenantId),
-              eq(departments.companyId, input.companyId),
+              sql`${departments.companyId} IS NOT DISTINCT FROM ${input.companyId ?? null}::uuid`,
               eq(departments.id, input.parentDepartmentId),
             ),
           )
@@ -549,7 +572,8 @@ export class OrganisationService {
           .insert(departments)
           .values({
             tenantId: auth.tenantId,
-            companyId: input.companyId,
+            companyId: input.companyId ?? null,
+            coverage: input.coverage ?? null,
             parentDepartmentId: input.parentDepartmentId ?? null,
             name: input.name,
             code: input.code,
@@ -558,6 +582,8 @@ export class OrganisationService {
           })
           .returning();
 
+        if (input.coverage === 'selected')
+          await saveCoverage(db, auth.tenantId, created!.id, input.coveredCompanyIds ?? []);
         await dbRecordTenantAuditEvent(db, {
           tenantId: auth.tenantId,
           actorUserId: auth.actorUserId,
@@ -571,6 +597,8 @@ export class OrganisationService {
             name: created!.name,
             code: created!.code,
             companyId: created!.companyId,
+            coverage: input.coverage,
+            coveredCompanyIds: input.coveredCompanyIds,
             parentDepartmentId: created!.parentDepartmentId,
           },
         });
@@ -578,8 +606,8 @@ export class OrganisationService {
         const rows = await dbListDepartments(db, {
           tenantId: auth.tenantId,
           allowedCompanyIds: null,
-          companyId: input.companyId,
-          limit: 100,
+          departmentId: created!.id,
+          limit: 1,
           offset: 0,
         });
         return mapDepartment(rows.find((d) => d.id === created!.id)!);
@@ -612,7 +640,7 @@ export class OrganisationService {
           'organisation:manage',
         )
       ) {
-        await this.scope.assertCompanyPermission(
+        await this.scope.assertOwnerPermission(
           db,
           auth,
           existing.companyId,
@@ -621,6 +649,18 @@ export class OrganisationService {
           'department:update',
           'organisation:manage',
         );
+      }
+      if (input.coverage) {
+        await this.scope.assertTenantPermission(
+          db,
+          auth,
+          'department',
+          departmentId,
+          'organisation:manage',
+          'department:update',
+        );
+        if (existing.companyId)
+          throw new BadRequestException('Company departments cannot have group coverage.');
       }
       if (existing.status === 'archived') {
         throw new ConflictException({
@@ -642,7 +682,7 @@ export class OrganisationService {
           .where(
             and(
               eq(departments.tenantId, auth.tenantId),
-              eq(departments.companyId, existing.companyId),
+              sql`${departments.companyId} IS NOT DISTINCT FROM ${existing.companyId}::uuid`,
               eq(departments.id, input.parentDepartmentId),
             ),
           )
@@ -663,11 +703,33 @@ export class OrganisationService {
         if (input.parentDepartmentId !== undefined)
           patch.parentDepartmentId = input.parentDepartmentId;
 
+        if (input.coverage !== undefined) patch.coverage = input.coverage;
         await db
           .update(departments)
           .set(patch)
           .where(and(eq(departments.tenantId, auth.tenantId), eq(departments.id, departmentId)));
 
+        if (input.coverage) {
+          if (input.coverage === 'selected') {
+            const linked = await db.execute(
+              sql`SELECT 1 FROM app.documents WHERE tenant_id=${auth.tenantId}::uuid AND department_id=${departmentId}::uuid AND company_id IS NOT NULL AND NOT(company_id=ANY(${sqlUuidArray(input.coveredCompanyIds ?? [])})) LIMIT 1`,
+            );
+            if (linked.rows.length)
+              throw new ConflictException(
+                'Keep companies whose documents are still managed by this department.',
+              );
+          }
+          await db
+            .delete(departmentCoverage)
+            .where(
+              and(
+                eq(departmentCoverage.tenantId, auth.tenantId),
+                eq(departmentCoverage.departmentId, departmentId),
+              ),
+            );
+          if (input.coverage === 'selected')
+            await saveCoverage(db, auth.tenantId, departmentId, input.coveredCompanyIds ?? []);
+        }
         await dbRecordTenantAuditEvent(db, {
           tenantId: auth.tenantId,
           actorUserId: auth.actorUserId,
@@ -679,6 +741,7 @@ export class OrganisationService {
           metadata: { company_id: existing.companyId },
           beforeState: {
             name: existing.name,
+            coverage: existing.coverage,
             code: existing.code,
             parentDepartmentId: existing.parentDepartmentId,
           },
@@ -688,7 +751,7 @@ export class OrganisationService {
         const rows = await dbListDepartments(db, {
           tenantId: auth.tenantId,
           allowedCompanyIds: null,
-          companyId: existing.companyId,
+          departmentId,
           limit: 100,
           offset: 0,
         });
@@ -714,7 +777,7 @@ export class OrganisationService {
       if (!existing) {
         throw new NotFoundException({ code: 'NOT_FOUND', message: 'Department not found.' });
       }
-      await this.scope.assertCompanyPermission(
+      await this.scope.assertOwnerPermission(
         db,
         auth,
         existing.companyId,
@@ -756,7 +819,7 @@ export class OrganisationService {
       const rows = await dbListDepartments(db, {
         tenantId: auth.tenantId,
         allowedCompanyIds: null,
-        companyId: existing.companyId,
+        departmentId,
         limit: 100,
         offset: 0,
       });

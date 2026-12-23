@@ -1,4 +1,5 @@
 'use client';
+import { departmentOwner } from '@/lib/department-options';
 
 import { useMemo, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -54,6 +55,7 @@ export function useEmployeeInvitationWizard(
   const [email, setEmail] = useState('');
   const [membershipType, setMembershipType] = useState<TenantMembershipType>('employee');
   const [inviteMessage, setInviteMessage] = useState('');
+  const [groupDepartmentIds, setGroupDepartmentIds] = useState<string[]>([]);
   const [companyDrafts, setCompanyDrafts] = useState<CompanyDraft[]>([]);
   const [roleDrafts, setRoleDrafts] = useState<RoleDraft[]>([
     { key: 'role-0', scopeType: 'tenant' },
@@ -80,6 +82,7 @@ export function useEmployeeInvitationWizard(
     setMembershipType('employee');
     setInviteMessage('');
     setCompanyDrafts([]);
+    setGroupDepartmentIds([]);
     setRoleDrafts([{ key: 'role-0', scopeType: 'tenant' }]);
     setOutcome(null);
     onClose();
@@ -119,7 +122,7 @@ export function useEmployeeInvitationWizard(
           return false;
         }
         if (r.scopeType === 'department' && (!r.companyId || !r.departmentId)) {
-          message.warning('Select both a company and department for department-scoped roles.');
+          message.warning('Choose an organisation and department for department-scoped roles.');
           return false;
         }
       }
@@ -133,6 +136,7 @@ export function useEmployeeInvitationWizard(
       displayName,
       membershipType,
       message: inviteMessage || undefined,
+      groupDepartmentIds,
       companyAssignments: companyDrafts
         .filter((d): d is CompanyDraft & { companyId: string } => Boolean(d.companyId))
         .map((d, idx) => ({
@@ -146,7 +150,7 @@ export function useEmployeeInvitationWizard(
         .map((r) => ({
           roleId: r.roleId,
           scopeType: r.scopeType,
-          companyId: r.scopeType === 'tenant' ? null : (r.companyId ?? null),
+          companyId: r.scopeType === 'tenant' ? null : (departmentOwner(r.companyId) ?? null),
           departmentId: r.scopeType === 'department' ? (r.departmentId ?? null) : null,
         })),
     };
@@ -157,9 +161,9 @@ export function useEmployeeInvitationWizard(
     }
   };
 
-  const orgSummary =
+  const companySummary =
     companyDrafts.length === 0
-      ? 'Tenant-wide (no specific company selected)'
+      ? ''
       : companyDrafts
           .map((d) => {
             const cName = d.companyId
@@ -170,6 +174,13 @@ export function useEmployeeInvitationWizard(
           })
           .join(', ');
 
+  const orgSummary =
+    [
+      ...groupDepartmentIds.map((id) => 'Group / ' + (deptMap.get(id)?.name ?? 'Department')),
+      companySummary,
+    ]
+      .filter(Boolean)
+      .join(', ') || 'No organisational placement';
   const roleSummary = roleDrafts
     .map((r) => {
       const roleName = r.roleId ? (roleMap.get(r.roleId)?.name ?? 'Role') : '—';
@@ -197,6 +208,8 @@ export function useEmployeeInvitationWizard(
     setMembershipType,
     inviteMessage,
     setInviteMessage,
+    groupDepartmentIds,
+    setGroupDepartmentIds,
     companyDrafts,
     setCompanyDrafts,
     roleDrafts,

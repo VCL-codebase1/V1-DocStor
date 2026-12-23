@@ -102,7 +102,8 @@ export const departments = appSchema.table(
   {
     id: uuid('id').defaultRandom().primaryKey(),
     tenantId: uuid('tenant_id').notNull(),
-    companyId: uuid('company_id').notNull(),
+    companyId: uuid('company_id'),
+    coverage: text('coverage').$type<'all' | 'selected'>(),
     parentDepartmentId: uuid('parent_department_id'),
     name: text('name').notNull(),
     code: text('code').notNull(),
@@ -112,6 +113,24 @@ export const departments = appSchema.table(
     updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
   },
   (t) => [
+    unique('departments_tenant_id_id_uq').on(t.tenantId, t.id),
+    uniqueIndex('departments_group_code_uq')
+      .on(t.tenantId, t.code)
+      .where(sql`${t.companyId} is null`),
+    foreignKey({
+      name: 'departments_tenant_fk',
+      columns: [t.tenantId],
+      foreignColumns: [tenants.id],
+    }).onDelete('restrict'),
+    foreignKey({
+      name: 'departments_parent_tenant_fk',
+      columns: [t.tenantId, t.parentDepartmentId],
+      foreignColumns: [t.tenantId, t.id],
+    }).onDelete('restrict'),
+    check(
+      'departments_scope_chk',
+      sql`(${t.companyId} IS NOT NULL AND ${t.coverage} IS NULL) OR (${t.companyId} IS NULL AND ${t.coverage} IS NOT NULL AND ${t.coverage} IN ('all','selected'))`,
+    ),
     unique('departments_tenant_company_id_uq').on(t.tenantId, t.companyId, t.id),
     uniqueIndex('departments_tenant_company_code_uq').on(t.tenantId, t.companyId, t.code),
     index('departments_tenant_company_parent_idx').on(
@@ -138,6 +157,29 @@ export const departments = appSchema.table(
       'departments_status_chk',
       sql`${t.status} IN ('active', 'suspended', 'inactive', 'archived')`,
     ),
+  ],
+);
+
+export const departmentCoverage = appSchema.table(
+  'department_coverage',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    tenantId: uuid('tenant_id').notNull(),
+    departmentId: uuid('department_id').notNull(),
+    companyId: uuid('company_id').notNull(),
+  },
+  (t) => [
+    unique('department_coverage_uq').on(t.tenantId, t.departmentId, t.companyId),
+    foreignKey({
+      name: 'department_coverage_department_fk',
+      columns: [t.tenantId, t.departmentId],
+      foreignColumns: [departments.tenantId, departments.id],
+    }).onDelete('cascade'),
+    foreignKey({
+      name: 'department_coverage_company_fk',
+      columns: [t.tenantId, t.companyId],
+      foreignColumns: [companies.tenantId, companies.id],
+    }).onDelete('restrict'),
   ],
 );
 

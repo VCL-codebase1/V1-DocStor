@@ -18,6 +18,15 @@ interface CreateRoleModalProps {
 
 export function CreateRoleModal({ open, loading, onCancel, onSubmit }: CreateRoleModalProps) {
   const [form] = Form.useForm<CreateRoleInput>();
+
+  useEffect(() => {
+    if (open) {
+      form.setFieldsValue({ allowedScopes: ['tenant', 'company'] });
+    } else {
+      form.resetFields();
+    }
+  }, [open, form]);
+
   return (
     <Modal
       open={open}
@@ -35,13 +44,7 @@ export function CreateRoleModal({ open, loading, onCancel, onSubmit }: CreateRol
       cancelButtonProps={{ disabled: loading }}
       onOk={() => void form.submit()}
     >
-      <Form
-        clearOnDestroy
-        form={form}
-        layout="vertical"
-        initialValues={{ allowedScopes: ['tenant', 'company'] }}
-        onFinish={onSubmit}
-      >
+      <Form form={form} layout="vertical" onFinish={onSubmit}>
         <Form.Item
           label="Role name"
           name="name"
@@ -93,6 +96,8 @@ export function DuplicateRoleModal({
         code: `${target.code}_copy`,
         description: target.description ?? undefined,
       });
+    } else {
+      form.resetFields();
     }
   }, [target, form]);
 
@@ -114,7 +119,6 @@ export function DuplicateRoleModal({
       onOk={() => void form.submit()}
     >
       <Form
-        clearOnDestroy
         form={form}
         layout="vertical"
         onFinish={(values) => {

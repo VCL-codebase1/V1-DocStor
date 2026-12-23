@@ -93,7 +93,7 @@ export class DocumentsService {
           const deptRes = await db.execute(sql`
             SELECT DISTINCT company_id FROM app.departments
             WHERE tenant_id = ${auth.tenantId}::uuid
-              AND id = ANY(${sqlUuidArray(deptIds)})
+              AND company_id IS NOT NULL AND id = ANY(${sqlUuidArray(deptIds)})
           `);
           for (const row of deptRes.rows as unknown as Array<{ company_id: string }>) {
             companyIds.add(row.company_id);
@@ -268,6 +268,16 @@ export class DocumentsService {
         });
       }
 
+      if (input.departmentId) {
+        const match = await db.execute(sql`SELECT 1 FROM app.departments d
+          WHERE d.tenant_id=${auth.tenantId}::uuid AND d.id=${input.departmentId}::uuid AND d.status='active'
+          AND (d.company_id IS NOT DISTINCT FROM ${input.companyId ?? null}::uuid
+            OR d.coverage='all' OR (d.coverage='selected' AND EXISTS (
+              SELECT 1 FROM app.department_coverage dc WHERE dc.tenant_id=d.tenant_id AND dc.department_id=d.id AND dc.company_id=${input.companyId ?? null}::uuid)))
+          FOR SHARE`);
+        if (!match.rows.length)
+          throw new BadRequestException('Select an active department serving the document owner.');
+      }
       // Check classification rank against actor's effective clearance (cannot register above own clearance).
       const clsRes = await db.execute(sql`
         SELECT id, code, label, security_rank FROM app.document_classifications
@@ -382,7 +392,7 @@ export class DocumentsService {
             ${auth.tenantId}::uuid,
             ${input.ownershipScope}::text,
             ${input.ownershipScope === 'company' ? input.companyId! : null}::uuid,
-            ${input.ownershipScope === 'company' ? (input.departmentId ?? null) : null}::uuid,
+            ${input.departmentId ?? null}::uuid,
             ${input.ownershipScope === 'company' ? (input.branchId ?? null) : null}::uuid,
             ${input.libraryId}::uuid,
             ${input.folderId ?? null}::uuid,

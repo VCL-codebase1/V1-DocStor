@@ -4219,6 +4219,16 @@
           },
           {
             "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["company", "group"]
+            },
+            "description": "Filter by scope."
+          },
+          {
+            "in": "query",
             "name": "companyId",
             "required": false,
             "schema": {
@@ -4277,7 +4287,7 @@
             "bearer": []
           }
         ],
-        "summary": "List authorised company-scoped departments",
+        "summary": "List authorised group and company departments",
         "tags": ["Tenant Organisation"],
         "description": "Relevant scoped permissions include `organisation:read` or `organisation:manage` or `department:create` or `department:update` or `department:manage_lifecycle`. Workspace policy and privileged permissions may require MFA."
       },
@@ -4356,7 +4366,7 @@
             "bearer": []
           }
         ],
-        "summary": "Create a department inside an authorised company",
+        "summary": "Create a company department or group department with all or selected company coverage",
         "tags": ["Tenant Organisation"],
         "requestBody": {
           "required": true,
@@ -4549,7 +4559,7 @@
             "bearer": []
           }
         ],
-        "summary": "Update department metadata or parent department (cycle-checked)",
+        "summary": "Update department details, group coverage or parent within the same scope",
         "tags": ["Tenant Organisation"],
         "requestBody": {
           "required": true,
@@ -13140,12 +13150,39 @@
             "type": "string",
             "format": "uuid"
           },
+          "scope": {
+            "type": "string",
+            "enum": ["company", "group"]
+          },
+          "coverage": {
+            "type": "string",
+            "enum": ["all", "selected", null],
+            "nullable": true
+          },
+          "coveredCompanies": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": ["id", "name"]
+            }
+          },
           "companyId": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "nullable": true
           },
           "companyName": {
-            "type": "string"
+            "type": "string",
+            "nullable": true
           },
           "parentDepartmentId": {
             "type": "string",
@@ -13185,6 +13222,9 @@
         "required": [
           "id",
           "tenantId",
+          "scope",
+          "coverage",
+          "coveredCompanies",
           "companyId",
           "companyName",
           "parentDepartmentId",
@@ -17030,6 +17070,22 @@
             "format": "date-time",
             "nullable": true
           },
+          "groupDepartments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": ["id", "name"]
+            }
+          },
           "companyAssignments": {
             "type": "array",
             "items": {
@@ -17143,6 +17199,7 @@
           "expiresAt",
           "acceptedAt",
           "revokedAt",
+          "groupDepartments",
           "companyAssignments",
           "roleAssignments",
           "createdAt"
@@ -17235,6 +17292,32 @@
       "TenantMembershipDetailItem": {
         "type": "object",
         "properties": {
+          "groupDepartments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "departmentId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "departmentName": {
+                  "type": "string"
+                },
+                "departmentCode": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                }
+              },
+              "required": ["id", "departmentId", "departmentName", "departmentCode", "status"]
+            }
+          },
           "companyMemberships": {
             "type": "array",
             "items": {
@@ -17330,7 +17413,8 @@
                 },
                 "companyId": {
                   "type": "string",
-                  "format": "uuid"
+                  "format": "uuid",
+                  "nullable": true
                 }
               },
               "required": ["id", "name", "companyId"]
@@ -17365,6 +17449,7 @@
           }
         },
         "required": [
+          "groupDepartments",
           "companyMemberships",
           "roleAssignments",
           "id",
@@ -17471,7 +17556,8 @@
                 },
                 "companyId": {
                   "type": "string",
-                  "format": "uuid"
+                  "format": "uuid",
+                  "nullable": true
                 }
               },
               "required": ["id", "name", "companyId"]
@@ -18435,10 +18521,27 @@
       "CreateDepartmentRequest": {
         "type": "object",
         "properties": {
+          "scope": {
+            "type": "string",
+            "enum": ["company", "group"]
+          },
           "companyId": {
+            "nullable": true,
             "type": "string",
             "format": "uuid",
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "coverage": {
+            "type": "string",
+            "enum": ["all", "selected"]
+          },
+          "coveredCompanyIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
           },
           "parentDepartmentId": {
             "nullable": true,
@@ -18460,13 +18563,25 @@
             "maxLength": 500
           }
         },
-        "required": ["companyId", "name", "code"],
+        "required": ["name", "code"],
         "additionalProperties": false,
         "description": "Supply the fields shown in the schema. Replace example values with your own data."
       },
       "UpdateDepartmentRequest": {
         "type": "object",
         "properties": {
+          "coverage": {
+            "type": "string",
+            "enum": ["all", "selected"]
+          },
+          "coveredCompanyIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
           "parentDepartmentId": {
             "nullable": true,
             "type": "string",
@@ -18616,6 +18731,7 @@
         "type": "object",
         "properties": {
           "companyId": {
+            "nullable": true,
             "type": "string",
             "format": "uuid",
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
@@ -18779,6 +18895,14 @@
           "message": {
             "type": "string",
             "maxLength": 500
+          },
+          "groupDepartmentIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
           },
           "companyAssignments": {
             "default": [],

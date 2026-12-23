@@ -94,8 +94,10 @@ export interface DbCompanyRow {
 export interface DbDepartmentRow {
   id: string;
   tenant_id: string;
-  company_id: string;
-  company_name: string;
+  company_id: string | null;
+  coverage: 'all' | 'selected' | null;
+  covered_companies: Array<{ id: string; name: string }>;
+  company_name: string | null;
   parent_department_id: string | null;
   parent_department_name: string | null;
   name: string;
@@ -432,6 +434,8 @@ export async function dbListDepartments(
     tenantId: string;
     allowedCompanyIds: string[] | null;
     allowedDepartmentIds?: string[] | null;
+    departmentId?: string;
+    scope?: 'company' | 'group';
     companyId?: string;
     status?: string;
     search?: string;
@@ -453,7 +457,11 @@ export async function dbListDepartments(
       d.id,
       d.tenant_id,
       d.company_id,
-      c.display_name AS company_name,
+      c.display_name AS company_name,d.coverage,
+      COALESCE((SELECT jsonb_agg(jsonb_build_object('id',co.id,'name',co.display_name) ORDER BY co.display_name)
+        FROM app.department_coverage dc JOIN app.companies co ON co.tenant_id=dc.tenant_id AND co.id=dc.company_id
+        WHERE dc.tenant_id=d.tenant_id AND dc.department_id=d.id AND ${params.allowedCompanyIds === null ? sql`true` : sql`dc.company_id=ANY(${sqlUuidArray(params.allowedCompanyIds)})`}
+      ),'[]'::jsonb) AS covered_companies,
       d.parent_department_id,
       pd.name AS parent_department_name,
       d.name,
@@ -465,14 +473,16 @@ export async function dbListDepartments(
       d.updated_at,
       count(*) OVER()::text AS total_count
     FROM app.departments d
-    INNER JOIN app.companies c ON c.tenant_id = d.tenant_id AND c.id = d.company_id
-    LEFT JOIN app.departments pd ON pd.tenant_id = d.tenant_id AND pd.company_id = d.company_id AND pd.id = d.parent_department_id
+    LEFT JOIN app.companies c ON c.tenant_id = d.tenant_id AND c.id = d.company_id
+    LEFT JOIN app.departments pd ON pd.tenant_id = d.tenant_id AND pd.company_id IS NOT DISTINCT FROM d.company_id AND pd.id = d.parent_department_id
     WHERE d.tenant_id = ${params.tenantId}::uuid
       AND ${scopeFilter}
+      AND (${params.departmentId ?? null}::uuid IS NULL OR d.id=${params.departmentId ?? null}::uuid)
+      AND (${params.scope ?? null}::text IS NULL OR (d.company_id IS NULL)=(${params.scope ?? null}::text='group'))
       AND (${params.companyId ?? null}::uuid IS NULL OR d.company_id = ${params.companyId ?? null}::uuid)
       AND (${params.status ?? null}::text IS NULL OR d.status = ${params.status ?? null}::text)
       AND (${pattern}::text IS NULL OR d.name ILIKE ${pattern} OR d.code ILIKE ${pattern})
-    ORDER BY c.display_name ASC, d.name ASC
+    ORDER BY c.display_name ASC NULLS FIRST, d.name ASC,d.id
     LIMIT ${params.limit}::integer
     OFFSET ${params.offset}::integer
   `);

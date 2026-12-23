@@ -368,7 +368,7 @@ export const registerDocumentSchema = z
   .strict()
   .refine(
     (v) =>
-      (v.ownershipScope === 'tenant' && !v.companyId) ||
+      (v.ownershipScope === 'tenant' && !v.companyId && !v.branchId) ||
       (v.ownershipScope === 'company' && Boolean(v.companyId)),
     { message: 'Company-owned documents require companyId; tenant-owned must omit it.' },
   );
@@ -646,7 +646,7 @@ export const createMembershipClearanceSchema = z
     (v) =>
       (v.scopeType === 'tenant' && !v.companyId && !v.departmentId) ||
       (v.scopeType === 'company' && Boolean(v.companyId) && !v.departmentId) ||
-      (v.scopeType === 'department' && Boolean(v.companyId) && Boolean(v.departmentId)),
+      (v.scopeType === 'department' && v.companyId !== undefined && Boolean(v.departmentId)),
     { message: 'Clearance scope identifiers must match scopeType.' },
   );
 export type CreateMembershipClearanceInput = z.infer<typeof createMembershipClearanceSchema>;

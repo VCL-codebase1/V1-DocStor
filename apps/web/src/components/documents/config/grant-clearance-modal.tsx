@@ -1,4 +1,5 @@
 'use client';
+import { ownerOptions, departmentOwner } from '@/lib/department-options';
 
 import { DatePicker, Form, Input, Modal, Select } from 'antd';
 import type {
@@ -65,7 +66,7 @@ export function GrantClearanceModal({
           membershipId: vals.membershipId,
           classificationCode: vals.classificationCode,
           scopeType: vals.scopeType,
-          companyId: vals.scopeType === 'tenant' ? null : (vals.companyId ?? null),
+          companyId: vals.scopeType === 'tenant' ? null : (departmentOwner(vals.companyId) ?? null),
           departmentId: vals.scopeType === 'department' ? (vals.departmentId ?? null) : null,
           reason: vals.reason.trim(),
           expiresAt: vals.expiresAt ? vals.expiresAt.toISOString() : null,
@@ -95,6 +96,7 @@ export function GrantClearanceModal({
         </Form.Item>
         <Form.Item name="scopeType" label="Scope" rules={[{ required: true }]}>
           <Select
+            onChange={() => form.setFieldsValue({ companyId: undefined, departmentId: undefined })}
             options={[
               { value: 'tenant', label: 'Tenant-wide' },
               { value: 'company', label: 'Specific company' },
@@ -103,8 +105,11 @@ export function GrantClearanceModal({
           />
         </Form.Item>
         {scopeType !== 'tenant' ? (
-          <Form.Item name="companyId" label="Company" rules={[{ required: true }]}>
-            <Select options={companies.map((c) => ({ value: c.id, label: c.displayName }))} />
+          <Form.Item name="companyId" label="Organisation" rules={[{ required: true }]}>
+            <Select
+              onChange={() => form.setFieldValue('departmentId', undefined)}
+              options={ownerOptions(companies, scopeType === 'department')}
+            />
           </Form.Item>
         ) : null}
         {scopeType === 'department' ? (
@@ -112,7 +117,7 @@ export function GrantClearanceModal({
             <Select
               disabled={!companyId}
               options={departments
-                .filter((d) => d.companyId === companyId)
+                .filter((d) => d.companyId === departmentOwner(companyId))
                 .map((d) => ({ value: d.id, label: d.name }))}
             />
           </Form.Item>

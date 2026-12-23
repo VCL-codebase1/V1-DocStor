@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect } from 'react';
 import { Form, Input, Modal, Select } from 'antd';
 import type { CompanySummaryItem } from '@v1-docstor/contracts';
 
@@ -19,6 +20,11 @@ export function AssignCompanyModal({
   onSubmit,
 }: AssignCompanyModalProps) {
   const [form] = Form.useForm<{ companyId: string; jobTitle?: string }>();
+
+  useEffect(() => {
+    if (!open) form.resetFields();
+  }, [open, form]);
+
   return (
     <Modal
       open={open}
@@ -32,7 +38,7 @@ export function AssignCompanyModal({
       cancelButtonProps={{ disabled: loading }}
       onOk={() => void form.submit()}
     >
-      <Form clearOnDestroy form={form} layout="vertical" onFinish={onSubmit}>
+      <Form form={form} layout="vertical" onFinish={onSubmit}>
         <Form.Item label="Company" name="companyId" rules={[{ required: true }]}>
           <Select options={companies.map((c) => ({ value: c.id, label: c.displayName }))} />
         </Form.Item>

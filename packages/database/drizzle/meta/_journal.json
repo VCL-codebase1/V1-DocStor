@@ -92,6 +92,13 @@
       "when": 1797984000000,
       "tag": "0012_invitation_email_guard",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798070400000,
+      "tag": "0013_group_departments",
+      "breakpoints": true
     }
   ]
 }

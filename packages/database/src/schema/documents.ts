@@ -245,9 +245,9 @@ export const documents = appSchema.table(
       name: 'documents_company_fk',
     }).onDelete('restrict'),
     foreignKey({
-      columns: [t.tenantId, t.companyId, t.departmentId],
-      foreignColumns: [departments.tenantId, departments.companyId, departments.id],
-      name: 'documents_department_fk',
+      columns: [t.tenantId, t.departmentId],
+      foreignColumns: [departments.tenantId, departments.id],
+      name: 'documents_department_tenant_fk',
     }).onDelete('restrict'),
     foreignKey({
       columns: [t.tenantId, t.companyId, t.branchId],
@@ -282,7 +282,7 @@ export const documents = appSchema.table(
     check('documents_scope_chk', sql`${t.ownershipScope} IN ('tenant', 'company')`),
     check(
       'documents_scope_company_chk',
-      sql`(${t.ownershipScope} = 'tenant' AND ${t.companyId} IS NULL AND ${t.departmentId} IS NULL AND ${t.branchId} IS NULL) OR (${t.ownershipScope} = 'company' AND ${t.companyId} IS NOT NULL)`,
+      sql`(${t.ownershipScope} = 'tenant' AND ${t.companyId} IS NULL AND ${t.branchId} IS NULL) OR (${t.ownershipScope} = 'company' AND ${t.companyId} IS NOT NULL)`,
     ),
     check('documents_type_chk', sql`${t.documentType} IN ('controlled', 'general')`),
     check(
@@ -492,13 +492,18 @@ export const membershipClearances = appSchema.table(
       foreignColumns: [documentClassifications.tenantId, documentClassifications.id],
       name: 'membership_clearances_classification_fk',
     }).onDelete('restrict'),
+    foreignKey({
+      name: 'membership_clearances_dept_tenant_fk',
+      columns: [t.tenantId, t.departmentId],
+      foreignColumns: [departments.tenantId, departments.id],
+    }).onDelete('restrict'),
     check(
       'membership_clearances_scope_chk',
       sql`${t.scopeType} IN ('tenant', 'company', 'department')`,
     ),
     check(
       'membership_clearances_scope_refs_chk',
-      sql`(${t.scopeType} = 'tenant' AND ${t.companyId} IS NULL AND ${t.departmentId} IS NULL) OR (${t.scopeType} = 'company' AND ${t.companyId} IS NOT NULL AND ${t.departmentId} IS NULL) OR (${t.scopeType} = 'department' AND ${t.companyId} IS NOT NULL AND ${t.departmentId} IS NOT NULL)`,
+      sql`(${t.scopeType} = 'tenant' AND ${t.companyId} IS NULL AND ${t.departmentId} IS NULL) OR (${t.scopeType} = 'company' AND ${t.companyId} IS NOT NULL AND ${t.departmentId} IS NULL) OR (${t.scopeType} = 'department' AND ${t.departmentId} IS NOT NULL)`,
     ),
     check('membership_clearances_status_chk', sql`${t.status} IN ('active', 'revoked')`),
   ],

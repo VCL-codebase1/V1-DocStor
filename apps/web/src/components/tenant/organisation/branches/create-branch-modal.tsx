@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect } from 'react';
 import { Form, Input, Modal, Select } from 'antd';
 import {
   BRANCH_TYPES,
@@ -24,6 +25,18 @@ export function CreateBranchModal({
 }: CreateBranchModalProps) {
   const [form] = Form.useForm<CreateBranchInput>();
 
+  useEffect(() => {
+    if (open) {
+      form.setFieldsValue({
+        branchType: 'regional_office',
+        timezone: 'Africa/Lagos',
+        addressMetadata: {},
+      });
+    } else {
+      form.resetFields();
+    }
+  }, [open, form]);
+
   const handleClose = () => {
     form.resetFields();
     onCancel();
@@ -42,17 +55,7 @@ export function CreateBranchModal({
       closable={!confirmLoading}
       cancelButtonProps={{ disabled: confirmLoading }}
     >
-      <Form
-        clearOnDestroy
-        form={form}
-        layout="vertical"
-        initialValues={{
-          branchType: 'regional_office',
-          timezone: 'Africa/Lagos',
-          addressMetadata: {},
-        }}
-        onFinish={onSubmit}
-      >
+      <Form form={form} layout="vertical" onFinish={onSubmit}>
         <Form.Item name="companyId" label="Company" rules={[{ required: true }]}>
           <Select
             placeholder="Select company"

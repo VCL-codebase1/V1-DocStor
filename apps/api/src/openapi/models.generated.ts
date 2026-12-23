@@ -765,8 +765,18 @@ export const responseModels: Record<string, Schema> = {
     properties: {
       id: { type: 'string', format: 'uuid' },
       tenantId: { type: 'string', format: 'uuid' },
-      companyId: { type: 'string', format: 'uuid' },
-      companyName: { type: 'string' },
+      scope: { type: 'string', enum: ['company', 'group'] },
+      coverage: { type: 'string', enum: ['all', 'selected', null], nullable: true },
+      coveredCompanies: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: { id: { type: 'string', format: 'uuid' }, name: { type: 'string' } },
+          required: ['id', 'name'],
+        },
+      },
+      companyId: { type: 'string', format: 'uuid', nullable: true },
+      companyName: { type: 'string', nullable: true },
       parentDepartmentId: { type: 'string', format: 'uuid', nullable: true },
       parentDepartmentName: { type: 'string', nullable: true },
       name: { type: 'string' },
@@ -780,6 +790,9 @@ export const responseModels: Record<string, Schema> = {
     required: [
       'id',
       'tenantId',
+      'scope',
+      'coverage',
+      'coveredCompanies',
       'companyId',
       'companyName',
       'parentDepartmentId',
@@ -2824,6 +2837,14 @@ export const responseModels: Record<string, Schema> = {
       expiresAt: { type: 'string', format: 'date-time' },
       acceptedAt: { type: 'string', format: 'date-time', nullable: true },
       revokedAt: { type: 'string', format: 'date-time', nullable: true },
+      groupDepartments: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: { id: { type: 'string', format: 'uuid' }, name: { type: 'string' } },
+          required: ['id', 'name'],
+        },
+      },
       companyAssignments: {
         type: 'array',
         items: {
@@ -2889,6 +2910,7 @@ export const responseModels: Record<string, Schema> = {
       'expiresAt',
       'acceptedAt',
       'revokedAt',
+      'groupDepartments',
       'companyAssignments',
       'roleAssignments',
       'createdAt',
@@ -2945,6 +2967,20 @@ export const responseModels: Record<string, Schema> = {
   TenantMembershipDetailItem: {
     type: 'object',
     properties: {
+      groupDepartments: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            id: { type: 'string', format: 'uuid' },
+            departmentId: { type: 'string', format: 'uuid' },
+            departmentName: { type: 'string' },
+            departmentCode: { type: 'string' },
+            status: { type: 'string' },
+          },
+          required: ['id', 'departmentId', 'departmentName', 'departmentCode', 'status'],
+        },
+      },
       companyMemberships: {
         type: 'array',
         items: { $ref: '#/components/schemas/CompanyMembershipView' },
@@ -2987,7 +3023,7 @@ export const responseModels: Record<string, Schema> = {
           properties: {
             id: { type: 'string', format: 'uuid' },
             name: { type: 'string' },
-            companyId: { type: 'string', format: 'uuid' },
+            companyId: { type: 'string', format: 'uuid', nullable: true },
           },
           required: ['id', 'name', 'companyId'],
         },
@@ -3008,6 +3044,7 @@ export const responseModels: Record<string, Schema> = {
       createdAt: { type: 'string', format: 'date-time' },
     },
     required: [
+      'groupDepartments',
       'companyMemberships',
       'roleAssignments',
       'id',
@@ -3065,7 +3102,7 @@ export const responseModels: Record<string, Schema> = {
           properties: {
             id: { type: 'string', format: 'uuid' },
             name: { type: 'string' },
-            companyId: { type: 'string', format: 'uuid' },
+            companyId: { type: 'string', format: 'uuid', nullable: true },
           },
           required: ['id', 'name', 'companyId'],
         },

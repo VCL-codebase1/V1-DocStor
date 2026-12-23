@@ -228,11 +228,15 @@ export class TenantScopeService {
    */
   hasDepartmentPermission(
     auth: TenantScopedAuthority,
-    companyId: string,
+    companyId: string | null,
     departmentId: string,
     ...requiredAny: string[]
   ): boolean {
-    if (this.hasCompanyPermission(auth, companyId, ...requiredAny)) {
+    if (
+      companyId
+        ? this.hasCompanyPermission(auth, companyId, ...requiredAny)
+        : this.hasTenantPermission(auth, ...requiredAny)
+    ) {
       return true;
     }
     const deptPerms = auth.scoped.departmentPermissions[departmentId] ?? [];
@@ -296,6 +300,19 @@ export class TenantScopeService {
     });
   }
 
+  async assertOwnerPermission(
+    db: DatabaseClient,
+    auth: TenantScopedAuthority,
+    companyId: string | null | undefined,
+    entity: string,
+    id: string | null,
+    ...permissions: string[]
+  ) {
+    if (companyId)
+      return this.assertCompanyPermission(db, auth, companyId, entity, id, ...permissions);
+    return this.assertTenantPermission(db, auth, entity, id, ...permissions);
+  }
+
   async assertCompanyPermission(
     db: DatabaseClient,
     auth: TenantScopedAuthority,
@@ -344,16 +361,18 @@ export class TenantScopeService {
               'rbac:manage',
               'rbac:role_assign',
             )
-          : scopeType === 'department' && companyId && departmentId
-            ? this.hasDepartmentPermission(
-                auth,
-                companyId,
-                departmentId,
-                'rbac:delegate',
-                'rbac:manage',
-                'rbac:role_assign',
-              )
-            : false;
+          : scopeType === 'department' && !companyId && departmentId
+            ? this.hasTenantPermission(auth, 'rbac:manage', 'rbac:delegate', 'rbac:role_assign')
+            : scopeType === 'department' && companyId && departmentId
+              ? this.hasDepartmentPermission(
+                  auth,
+                  companyId,
+                  departmentId,
+                  'rbac:delegate',
+                  'rbac:manage',
+                  'rbac:role_assign',
+                )
+              : false;
 
     if (!canDelegate) {
       return new Set();

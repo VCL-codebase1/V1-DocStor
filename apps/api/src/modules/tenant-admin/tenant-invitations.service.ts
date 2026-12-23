@@ -220,6 +220,7 @@ export class TenantInvitationsService {
       }>;
 
       const invIds = rows.map((r) => r.id);
+      const groupMap = new Map<string, TenantInvitationItem['groupDepartments']>();
       const compMap = new Map<string, TenantInvitationItem['companyAssignments']>();
       const roleMap = new Map<string, TenantInvitationItem['roleAssignments']>();
 
@@ -227,20 +228,28 @@ export class TenantInvitationsService {
         const compRes = await db.execute(sql`
           SELECT ica.invitation_id, ica.company_id, c.display_name AS company_name, ica.department_id, d.name AS department_name, ica.job_title, ica.is_primary
           FROM app.invitation_company_assignments ica
-          INNER JOIN app.companies c ON c.tenant_id = ica.tenant_id AND c.id = ica.company_id
-          LEFT JOIN app.departments d ON d.tenant_id = ica.tenant_id AND d.company_id = ica.company_id AND d.id = ica.department_id
+          LEFT JOIN app.companies c ON c.tenant_id = ica.tenant_id AND c.id = ica.company_id
+          LEFT JOIN app.departments d ON d.tenant_id = ica.tenant_id AND d.company_id IS NOT DISTINCT FROM ica.company_id AND d.id = ica.department_id
           WHERE ica.tenant_id = ${auth.tenantId}::uuid
             AND ica.invitation_id = ANY(${sqlUuidArray(invIds)})
         `);
         for (const r of compRes.rows as Array<{
           invitation_id: string;
-          company_id: string;
-          company_name: string;
+          company_id: string | null;
+          company_name: string | null;
           department_id: string | null;
           department_name: string | null;
           job_title: string | null;
           is_primary: boolean;
         }>) {
+          if (!r.company_id || !r.company_name) {
+            if (allowedCompanyIds === null && r.department_id && r.department_name) {
+              const groups = groupMap.get(r.invitation_id) ?? [];
+              groups.push({ id: r.department_id, name: r.department_name });
+              groupMap.set(r.invitation_id, groups);
+            }
+            continue;
+          }
           const list = compMap.get(r.invitation_id) ?? [];
           list.push({
             companyId: r.company_id,
@@ -258,7 +267,7 @@ export class TenantInvitationsService {
           FROM app.invitation_role_assignments ira
           INNER JOIN app.roles r ON r.tenant_id = ira.tenant_id AND r.id = ira.role_id
           LEFT JOIN app.companies c ON c.tenant_id = ira.tenant_id AND c.id = ira.company_id
-          LEFT JOIN app.departments d ON d.tenant_id = ira.tenant_id AND d.company_id = ira.company_id AND d.id = ira.department_id
+          LEFT JOIN app.departments d ON d.tenant_id = ira.tenant_id AND d.company_id IS NOT DISTINCT FROM ira.company_id AND d.id = ira.department_id
           WHERE ira.tenant_id = ${auth.tenantId}::uuid
             AND ira.invitation_id = ANY(${sqlUuidArray(invIds)})
         `);
@@ -304,6 +313,7 @@ export class TenantInvitationsService {
           expiresAt: new Date(r.expires_at).toISOString(),
           acceptedAt: r.accepted_at ? new Date(r.accepted_at).toISOString() : null,
           revokedAt: r.revoked_at ? new Date(r.revoked_at).toISOString() : null,
+          groupDepartments: groupMap.get(r.id) ?? [],
           companyAssignments: compMap.get(r.id) ?? [],
           roleAssignments: roleMap.get(r.id) ?? [],
           createdAt: new Date(r.created_at).toISOString(),
@@ -348,6 +358,28 @@ export class TenantInvitationsService {
         'membership:invite',
         'membership:manage',
       );
+      const groupIds = input.groupDepartmentIds ?? [];
+      const groupRoles = input.roleAssignments.filter(
+        (ra) => ra.scopeType === 'department' && !ra.companyId,
+      );
+      if (groupIds.length || groupRoles.length) {
+        await this.scope.assertTenantPermission(
+          db,
+          auth,
+          'invitation',
+          null,
+          'membership:invite',
+          'membership:manage',
+        );
+      }
+      const targets = [...new Set([...groupIds, ...groupRoles.map((ra) => ra.departmentId!)])];
+      if (targets.length) {
+        const valid = await db.execute(
+          sql`SELECT id FROM app.departments WHERE tenant_id=${auth.tenantId}::uuid AND company_id IS NULL AND status='active' AND id=ANY(${sqlUuidArray(targets)})`,
+        );
+        if (valid.rows.length !== targets.length)
+          throw new BadRequestException('Choose active group departments in this workspace.');
+      }
       if (!hasTenantInvite) {
         for (const ca of input.companyAssignments) {
           await this.scope.assertCompanyPermission(
@@ -517,6 +549,17 @@ export class TenantInvitationsService {
           })
           .returning();
 
+        if (groupIds.length) {
+          await db.insert(invitationCompanyAssignments).values(
+            groupIds.map((departmentId) => ({
+              tenantId: auth.tenantId,
+              invitationId: created!.id,
+              departmentId,
+              companyId: null,
+              isPrimary: false,
+            })),
+          );
+        }
         if (input.companyAssignments.length > 0) {
           await db.insert(invitationCompanyAssignments).values(
             input.companyAssignments.map((ca) => ({

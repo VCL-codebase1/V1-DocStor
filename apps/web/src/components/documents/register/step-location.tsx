@@ -1,4 +1,5 @@
 'use client';
+import { servesOwner } from '@/lib/department-options';
 
 import { Form, Radio, Select } from 'antd';
 import type {
@@ -41,7 +42,9 @@ export function StepLocation({
       l.ownershipScope === ownershipScope &&
       (ownershipScope === 'tenant' || l.companyId === companyId),
   );
-  const filteredDepts = departments.filter((d) => d.companyId === companyId);
+  const filteredDepts = departments.filter((d) =>
+    servesOwner(d, ownershipScope === 'tenant' ? null : (companyId ?? null)),
+  );
   const filteredBranches = branches.filter((b) => b.companyId === companyId);
 
   return (
@@ -54,7 +57,7 @@ export function StepLocation({
       </Form.Item>
 
       {ownershipScope === 'company' ? (
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           <Form.Item
             name="companyId"
             label="Company"
@@ -64,14 +67,6 @@ export function StepLocation({
               placeholder="Select company"
               onChange={(val) => onCompanyChange(val)}
               options={companies.map((c) => ({ value: c.id, label: c.displayName }))}
-            />
-          </Form.Item>
-          <Form.Item name="departmentId" label="Department (optional)">
-            <Select
-              allowClear
-              disabled={!companyId}
-              placeholder="Select department"
-              options={filteredDepts.map((d) => ({ value: d.id, label: d.name }))}
             />
           </Form.Item>
           <Form.Item name="branchId" label="Branch (optional)">
@@ -84,6 +79,17 @@ export function StepLocation({
           </Form.Item>
         </div>
       ) : null}
+      <Form.Item name="departmentId" label="Managing department (optional)">
+        <Select
+          allowClear
+          disabled={ownershipScope === 'company' && !companyId}
+          placeholder="Select department"
+          options={filteredDepts.map((d) => ({
+            value: d.id,
+            label: d.scope === 'group' ? 'Group / ' + d.name : d.name,
+          }))}
+        />
+      </Form.Item>
 
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         <Form.Item

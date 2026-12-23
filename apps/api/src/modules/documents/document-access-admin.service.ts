@@ -216,7 +216,7 @@ export class DocumentAccessAdminService {
     return this.scope.runInTenant(principal, async (db, auth) => {
       const actorMembershipId = auth.membershipId;
 
-      if (input.scopeType === 'tenant') {
+      if (!input.companyId) {
         await this.scope.assertTenantPermission(
           db,
           auth,
@@ -235,6 +235,13 @@ export class DocumentAccessAdminService {
         );
       }
 
+      if (input.departmentId) {
+        const match = await db.execute(
+          sql`SELECT 1 FROM app.departments WHERE tenant_id=${auth.tenantId}::uuid AND id=${input.departmentId}::uuid AND company_id IS NOT DISTINCT FROM ${input.companyId ?? null}::uuid AND status='active'`,
+        );
+        if (!match.rows.length)
+          throw new BadRequestException('Select an active department in the chosen scope.');
+      }
       // Self-elevation is strictly forbidden.
       if (input.membershipId === actorMembershipId) {
         throw new ForbiddenException({
@@ -414,7 +421,7 @@ export class DocumentAccessAdminService {
           message: 'Active confidentiality clearance not found.',
         });
       }
-      if (existing.scope_type === 'tenant') {
+      if (!existing.company_id) {
         await this.scope.assertTenantPermission(
           db,
           auth,

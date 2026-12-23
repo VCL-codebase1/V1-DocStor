@@ -100,7 +100,7 @@ export function DocumentRegistrationView() {
         input: {
           ownershipScope: all.ownershipScope,
           companyId: all.ownershipScope === 'company' ? (all.companyId ?? null) : null,
-          departmentId: all.ownershipScope === 'company' ? (all.departmentId ?? null) : null,
+          departmentId: all.departmentId ?? null,
           branchId: all.ownershipScope === 'company' ? (all.branchId ?? null) : null,
           libraryId: all.libraryId,
           folderId: all.folderId ?? null,
@@ -172,6 +172,8 @@ export function DocumentRegistrationView() {
                 setSelectedLibraryId(undefined);
                 form.setFieldsValue({
                   companyId: undefined,
+                  departmentId: undefined,
+                  branchId: undefined,
                   libraryId: undefined,
                   folderId: undefined,
                 });

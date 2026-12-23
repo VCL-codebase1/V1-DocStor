@@ -208,6 +208,62 @@ describe('V1-DocStor Migration 0009 Document Management & Private Storage (Live 
     expect(cycleErr).toMatch(/cycle/i);
   });
 
+  it('allows group documents and only covered subsidiary documents for shared departments', async () => {
+    const client = await appPool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(
+        "SELECT set_config('app.current_tenant_id',$1,true),set_config('app.current_user_id',$2,true)",
+        [tenantAId, userAId],
+      );
+      const dep = randomUUID(),
+        all = randomUUID(),
+        company = randomUUID(),
+        other = randomUUID(),
+        lib = randomUUID(),
+        otherLib = randomUUID();
+      await client.query(
+        "INSERT INTO app.departments(id,tenant_id,name,code,coverage) VALUES($1,$2,'Group HR','GROUP_HR','selected'),($3,$2,'Group Finance','GROUP_FIN','all')",
+        [dep, tenantAId, all],
+      );
+      await client.query(
+        "INSERT INTO app.companies(id,tenant_id,display_name,legal_name,company_code,country_code) VALUES($1,$2,'One','One','CO1','NG'),($3,$2,'Two','Two','CO2','NG')",
+        [company, tenantAId, other],
+      );
+      await client.query(
+        'INSERT INTO app.department_coverage(tenant_id,department_id,company_id) VALUES($1,$2,$3)',
+        [tenantAId, dep, company],
+      );
+      await client.query(
+        "INSERT INTO app.document_libraries(id,tenant_id,ownership_scope,company_id,name,created_by_user_id) VALUES($1,$2,'company',$3,'First',$4),($5,$2,'company',$6,'Second',$4)",
+        [lib, tenantAId, company, userAId, otherLib, other],
+      );
+      const create = (dept: string, owner: string | null, library: string) =>
+        client.query(
+          `INSERT INTO app.documents(tenant_id,ownership_scope,company_id,department_id,library_id,category_id,classification_id,owner_membership_id,reference,title,created_by_user_id,updated_by_user_id)
+        SELECT $1,$2,$3,$4,$5,c.id,cl.id,$6,$7,'Shared services test',$8,$8 FROM app.document_categories c JOIN app.document_classifications cl ON cl.tenant_id=c.tenant_id WHERE c.tenant_id=$1 AND c.code='POL' AND cl.code='internal' RETURNING id`,
+          [
+            tenantAId,
+            owner ? 'company' : 'tenant',
+            owner,
+            dept,
+            library,
+            memAId,
+            'IT-' + randomUUID().toUpperCase(),
+            userAId,
+          ],
+        );
+      expect((await create(dep, null, libAId)).rowCount).toBe(1);
+      expect((await create(dep, company, lib)).rowCount).toBe(1);
+      expect((await create(all, other, otherLib)).rowCount).toBe(1);
+      await client.query('SET CONSTRAINTS ALL IMMEDIATE');
+      await expect(create(dep, other, otherLib)).rejects.toMatchObject({ code: '23503' });
+    } finally {
+      await client.query('ROLLBACK');
+      client.release();
+    }
+  });
+
   it('allocates strictly unique sequential document numbers under parallel concurrency', async () => {
     const seqs = await Promise.all(
       Array.from({ length: 8 }, () =>

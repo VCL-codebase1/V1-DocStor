@@ -95,7 +95,7 @@ export function useMembershipDetail(membershipId: string) {
   });
 
   const addDeptMutation = useMutation({
-    mutationFn: async (v: { companyId: string; departmentId: string }) =>
+    mutationFn: async (v: { companyId: string | null; departmentId: string }) =>
       assignDepartmentMembership(await getAccessToken(), tenantId!, membershipId, v),
     onSuccess: ok('Department assigned.', () => setDeptModalOpen(false)),
     onError: (err) => handleApiError(err, 'Unable to assign department.'),

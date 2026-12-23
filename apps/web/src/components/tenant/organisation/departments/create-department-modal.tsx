@@ -1,11 +1,22 @@
 'use client';
 
-import { Form, Input, Modal, Select } from 'antd';
-import type { CompanySummaryItem, CreateDepartmentInput } from '@v1-docstor/contracts';
+import { useEffect, useMemo } from 'react';
+import { Form, Input, Modal, Radio, Select } from 'antd';
+import type {
+  CompanySummaryItem,
+  CreateDepartmentInput,
+  DepartmentSummaryItem,
+} from '@v1-docstor/contracts';
 import { useParentDepartmentCandidates } from '@/hooks/tenant/use-departments';
+import {
+  buildDepartmentCompanyOptions,
+  buildDepartmentInitialValues,
+  buildParentDepartmentOptions,
+} from '@/lib/department-options';
 
 interface CreateDepartmentModalProps {
   open: boolean;
+  editing: DepartmentSummaryItem | null;
   companies: CompanySummaryItem[];
   confirmLoading: boolean;
   onCancel: () => void;
@@ -14,14 +25,39 @@ interface CreateDepartmentModalProps {
 
 export function CreateDepartmentModal({
   open,
+  editing,
   companies,
   confirmLoading,
   onCancel,
   onSubmit,
 }: CreateDepartmentModalProps) {
   const [form] = Form.useForm<CreateDepartmentInput>();
+  const watchedScope = Form.useWatch('scope', form);
   const watchedCompanyId = Form.useWatch('companyId', form);
-  const parentCandidatesQuery = useParentDepartmentCandidates(watchedCompanyId, open);
+  const watchedCoverage = Form.useWatch('coverage', form);
+
+  const effectiveScope = watchedScope ?? editing?.scope ?? 'company';
+  const group = effectiveScope === 'group';
+  const effectiveCompanyId = group ? null : (watchedCompanyId ?? editing?.companyId ?? undefined);
+  const effectiveCoverage = watchedCoverage ?? editing?.coverage ?? undefined;
+
+  useEffect(() => {
+    if (open) {
+      form.setFieldsValue(buildDepartmentInitialValues(editing));
+    } else {
+      form.resetFields();
+    }
+  }, [open, editing, form]);
+
+  const parentCandidatesQuery = useParentDepartmentCandidates(effectiveCompanyId, open);
+  const companyOptions = useMemo(
+    () => buildDepartmentCompanyOptions(companies, editing),
+    [companies, editing],
+  );
+  const parentOptions = useMemo(
+    () => buildParentDepartmentOptions(parentCandidatesQuery.data?.items, editing),
+    [parentCandidatesQuery.data?.items, editing],
+  );
 
   const handleClose = () => {
     form.resetFields();
@@ -31,7 +67,8 @@ export function CreateDepartmentModal({
   return (
     <Modal
       open={open}
-      title="Create department"
+      title={editing ? 'Edit department' : 'Create department'}
+      okText={editing ? 'Save changes' : 'Create department'}
       maskClosable={false}
       keyboard={false}
       destroyOnHidden
@@ -41,15 +78,89 @@ export function CreateDepartmentModal({
       closable={!confirmLoading}
       cancelButtonProps={{ disabled: confirmLoading }}
     >
-      <Form clearOnDestroy form={form} layout="vertical" onFinish={onSubmit}>
-        <Form.Item name="companyId" label="Company" rules={[{ required: true }]}>
-          <Select
-            placeholder="Select company"
-            options={companies
-              .filter((c) => c.status === 'active')
-              .map((c) => ({ value: c.id, label: c.displayName }))}
-          />
+      <Form
+        form={form}
+        layout="vertical"
+        onFinish={(values) => {
+          const isGroup = (values.scope ?? effectiveScope) === 'group';
+          onSubmit({
+            ...values,
+            scope: isGroup ? 'group' : 'company',
+            companyId: isGroup ? null : values.companyId,
+            coverage: isGroup ? values.coverage : undefined,
+            coveredCompanyIds:
+              isGroup && values.coverage === 'selected' ? values.coveredCompanyIds : undefined,
+          });
+        }}
+      >
+        <Form.Item name="scope" label="Department scope">
+          <Radio.Group
+            disabled={!!editing}
+            onChange={() =>
+              form.setFieldsValue({
+                parentDepartmentId: undefined,
+                companyId: undefined,
+                coveredCompanyIds: undefined,
+                coverage: undefined,
+              })
+            }
+          >
+            <Radio.Button value="company">Company</Radio.Button>
+            <Radio.Button value="group">Group</Radio.Button>
+          </Radio.Group>
         </Form.Item>
+        {group ? (
+          <>
+            <Form.Item
+              name="coverage"
+              label="Companies covered"
+              rules={[{ required: true }]}
+              extra="Coverage defines which companies this department serves. Document permissions are assigned separately."
+            >
+              <Radio.Group
+                onChange={(e) => {
+                  if (e.target.value !== 'selected') {
+                    form.setFieldValue('coveredCompanyIds', undefined);
+                  }
+                }}
+                options={[
+                  { value: 'all', label: 'All current and future companies' },
+                  { value: 'selected', label: 'Selected companies' },
+                ]}
+              />
+            </Form.Item>
+            {effectiveCoverage === 'selected' && (
+              <Form.Item
+                name="coveredCompanyIds"
+                label="Select companies"
+                rules={[
+                  {
+                    required: true,
+                    type: 'array',
+                    min: 1,
+                    message: 'Select at least one company.',
+                  },
+                ]}
+              >
+                <Select
+                  mode="multiple"
+                  showSearch={{ optionFilterProp: 'label' }}
+                  options={companyOptions}
+                  placeholder="Choose companies"
+                />
+              </Form.Item>
+            )}
+          </>
+        ) : (
+          <Form.Item name="companyId" label="Company" rules={[{ required: true }]}>
+            <Select
+              disabled={!!editing}
+              onChange={() => form.setFieldValue('parentDepartmentId', undefined)}
+              placeholder="Select company"
+              options={companyOptions}
+            />
+          </Form.Item>
+        )}
         <Form.Item name="name" label="Department name" rules={[{ required: true }]}>
           <Input placeholder="e.g. Finance" />
         </Form.Item>
@@ -59,11 +170,9 @@ export function CreateDepartmentModal({
         <Form.Item name="parentDepartmentId" label="Parent department (optional)">
           <Select
             allowClear
-            disabled={!watchedCompanyId}
+            disabled={!group && !effectiveCompanyId}
             placeholder="Top-level department"
-            options={(parentCandidatesQuery.data?.items ?? [])
-              .filter((d) => d.status !== 'archived')
-              .map((d) => ({ value: d.id, label: `${d.name} (${d.code})` }))}
+            options={parentOptions}
           />
         </Form.Item>
         <Form.Item name="description" label="Description (optional)">
