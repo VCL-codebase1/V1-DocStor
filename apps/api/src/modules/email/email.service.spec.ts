@@ -136,4 +136,115 @@ describe('Branded Email Templates & EmailService', () => {
     });
     expect(capturedKeys).toEqual(['invite-1-attempt-1', 'invite-1-attempt-2']);
   });
+
+  it('retries Resend transport failures with the same idempotency key and succeeds on retry', async () => {
+    const capturedKeys: Array<string | undefined> = [];
+    const mockTransport: EmailTransportClient = {
+      async send(params) {
+        capturedKeys.push(params.idempotencyKey);
+        if (capturedKeys.length === 1) {
+          return {
+            error: {
+              name: 'application_error',
+              statusCode: null,
+              message: 'Unable to fetch data. The request could not be resolved.',
+            },
+          };
+        }
+        return { id: 're_msg_retry_ok', error: null };
+      },
+    };
+
+    const service = new EmailService(
+      createConfig({ RESEND_API_KEY: 're_test_placeholder' }),
+      mockTransport,
+      [0, 0],
+    );
+
+    const res = await service.sendEmail({
+      to: 'recipient@example.test',
+      channel: 'security',
+      idempotencyKey: 'invite-retry-key',
+      template: renderSecurityNotificationEmail({ eventTitle: 'T', eventSummary: 'S' }),
+    });
+
+    expect(res).toEqual({
+      status: 'sent',
+      providerRef: 're_msg_retry_ok',
+      retryable: false,
+    });
+    expect(capturedKeys).toEqual(['invite-retry-key', 'invite-retry-key']);
+  });
+
+  it('returns retryable failure after exhausting retries with the same auto-generated idempotency key', async () => {
+    const capturedKeys: Array<string | undefined> = [];
+    const mockTransport: EmailTransportClient = {
+      async send(params) {
+        capturedKeys.push(params.idempotencyKey);
+        return {
+          error: {
+            name: 'application_error',
+            statusCode: null,
+            message: 'Unable to fetch data. The request could not be resolved.',
+          },
+        };
+      },
+    };
+
+    const service = new EmailService(
+      createConfig({ RESEND_API_KEY: 're_test_placeholder' }),
+      mockTransport,
+      [0, 0],
+    );
+
+    const res = await service.sendEmail({
+      to: 'recipient@example.test',
+      channel: 'security',
+      template: renderSecurityNotificationEmail({ eventTitle: 'T', eventSummary: 'S' }),
+    });
+
+    expect(res).toEqual({
+      status: 'failed',
+      error: 'Unable to fetch data. The request could not be resolved.',
+      retryable: true,
+    });
+    expect(capturedKeys).toHaveLength(3);
+    expect(capturedKeys[0]).toMatch(/^email-/);
+    expect(new Set(capturedKeys).size).toBe(1);
+  });
+
+  it('does not retry non-retryable 4xx provider errors', async () => {
+    let attempts = 0;
+    const mockTransport: EmailTransportClient = {
+      async send() {
+        attempts += 1;
+        return {
+          error: {
+            name: 'validation_error',
+            statusCode: 403,
+            message: 'The domain is not verified.',
+          },
+        };
+      },
+    };
+
+    const service = new EmailService(
+      createConfig({ RESEND_API_KEY: 're_test_placeholder' }),
+      mockTransport,
+      [0, 0],
+    );
+
+    const res = await service.sendEmail({
+      to: 'recipient@example.test',
+      channel: 'security',
+      template: renderSecurityNotificationEmail({ eventTitle: 'T', eventSummary: 'S' }),
+    });
+
+    expect(res).toEqual({
+      status: 'failed',
+      error: 'The domain is not verified.',
+      retryable: false,
+    });
+    expect(attempts).toBe(1);
+  });
 });
