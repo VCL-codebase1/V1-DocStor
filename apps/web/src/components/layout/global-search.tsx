@@ -1,6 +1,6 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
-import { AutoComplete, Input, Button, Popover, Grid, type InputRef } from 'antd';
+import { type ComponentRef, useEffect, useRef, useState } from 'react';
+import { AutoComplete, Button, Grid, Popover } from 'antd';
 import { SearchOutlined } from '@ant-design/icons';
 import { useRouter } from 'next/navigation';
 import { useDocuments } from '@/hooks/documents/use-documents';
@@ -11,7 +11,7 @@ export function GlobalSearch() {
   const { hasPermission } = useTenantApi();
   const allowed = hasPermission('document:read');
   const desktop = Grid.useBreakpoint().lg;
-  const ref = useRef<InputRef>(null);
+  const ref = useRef<ComponentRef<typeof AutoComplete>>(null);
   const [open, setOpen] = useState(false);
   const [value, setValue] = useState('');
   const [term, setTerm] = useState('');
@@ -41,10 +41,23 @@ export function GlobalSearch() {
   const all = '/documents?search=' + encodeURIComponent(value.trim());
   const input = (
     <AutoComplete
+      ref={ref}
       style={{ width: desktop ? 270 : 'min(76vw, 300px)' }}
       value={value}
-      onSearch={setValue}
+      onSearch={(next) => setValue(next.slice(0, 160))}
       defaultActiveFirstOption={false}
+      aria-label="Global document search"
+      placeholder="Search documents"
+      prefix={<SearchOutlined />}
+      suffix={<kbd>Ctrl K</kbd>}
+      onInputKeyDown={(e) => {
+        if (e.key === 'Enter' && !e.currentTarget.getAttribute('aria-activedescendant')) {
+          e.preventDefault();
+          setOpen(false);
+          router.push(all);
+          setValue('');
+        }
+      }}
       onSelect={(path) => {
         setValue('');
         setOpen(false);
@@ -77,24 +90,7 @@ export function GlobalSearch() {
             ]
           : []
       }
-    >
-      <Input
-        ref={ref}
-        maxLength={160}
-        aria-label="Global document search"
-        placeholder="Search documents"
-        prefix={<SearchOutlined />}
-        suffix={<kbd>Ctrl K</kbd>}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' && !e.currentTarget.getAttribute('aria-activedescendant')) {
-            e.preventDefault();
-            setOpen(false);
-            router.push(all);
-            setValue('');
-          }
-        }}
-      />
-    </AutoComplete>
+    />
   );
   return desktop ? (
     input

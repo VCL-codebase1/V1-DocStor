@@ -26,15 +26,13 @@ export function CreateCompanyModal({
   const [form] = Form.useForm<CreateCompanyInput>();
 
   useEffect(() => {
-    if (open) {
-      form.setFieldsValue({
-        companyType: 'operating_company',
-        countryCode: 'NG',
-        timezone: 'Africa/Lagos',
-      });
-    } else {
-      form.resetFields();
-    }
+    if (!open) return;
+    form.resetFields();
+    form.setFieldsValue({
+      companyType: 'operating_company',
+      countryCode: 'NG',
+      timezone: 'Africa/Lagos',
+    });
   }, [open, form]);
 
   const handleClose = () => {
@@ -46,7 +44,7 @@ export function CreateCompanyModal({
     <Modal
       open={open}
       title="Create company"
-      maskClosable={false}
+      mask={{ closable: false }}
       keyboard={false}
       destroyOnHidden
       onCancel={handleClose}

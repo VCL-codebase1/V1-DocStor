@@ -44,7 +44,7 @@ export function FolderFormModal({
       }
       okText={editing ? 'Save changes' : 'Create folder'}
       confirmLoading={submitting}
-      maskClosable={false}
+      mask={{ closable: false }}
       keyboard={false}
       onCancel={onCancel}
       onOk={async () => {

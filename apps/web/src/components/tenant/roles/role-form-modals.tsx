@@ -20,11 +20,9 @@ export function CreateRoleModal({ open, loading, onCancel, onSubmit }: CreateRol
   const [form] = Form.useForm<CreateRoleInput>();
 
   useEffect(() => {
-    if (open) {
-      form.setFieldsValue({ allowedScopes: ['tenant', 'company'] });
-    } else {
-      form.resetFields();
-    }
+    if (!open) return;
+    form.resetFields();
+    form.setFieldsValue({ allowedScopes: ['tenant', 'company'] });
   }, [open, form]);
 
   return (
@@ -35,7 +33,7 @@ export function CreateRoleModal({ open, loading, onCancel, onSubmit }: CreateRol
         onCancel();
       }}
       title="Create custom role"
-      maskClosable={false}
+      mask={{ closable: false }}
       keyboard={false}
       destroyOnHidden
       okText="Create role"
@@ -90,15 +88,13 @@ export function DuplicateRoleModal({
   const [form] = Form.useForm<DuplicateRoleInput>();
 
   useEffect(() => {
-    if (target) {
-      form.setFieldsValue({
-        name: `${target.name} Copy`,
-        code: `${target.code}_copy`,
-        description: target.description ?? undefined,
-      });
-    } else {
-      form.resetFields();
-    }
+    if (!target) return;
+    form.resetFields();
+    form.setFieldsValue({
+      name: `${target.name} Copy`,
+      code: `${target.code}_copy`,
+      description: target.description ?? undefined,
+    });
   }, [target, form]);
 
   return (
@@ -109,7 +105,7 @@ export function DuplicateRoleModal({
         onCancel();
       }}
       title={target ? `Duplicate "${target.name}"` : 'Duplicate role'}
-      maskClosable={false}
+      mask={{ closable: false }}
       keyboard={false}
       destroyOnHidden
       okText="Create copy"

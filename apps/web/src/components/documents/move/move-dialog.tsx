@@ -23,7 +23,7 @@ export function MoveDialog({
     <Modal
       open
       title={total === 1 ? 'Move document' : `Move ${total} documents`}
-      maskClosable={false}
+      mask={{ closable: false }}
       keyboard={false}
       closable={!busy}
       cancelButtonProps={{ disabled: busy }}

@@ -22,7 +22,8 @@ export function AssignCompanyModal({
   const [form] = Form.useForm<{ companyId: string; jobTitle?: string }>();
 
   useEffect(() => {
-    if (!open) form.resetFields();
+    if (!open) return;
+    form.resetFields();
   }, [open, form]);
 
   return (
@@ -30,7 +31,7 @@ export function AssignCompanyModal({
       open={open}
       onCancel={onCancel}
       title="Assign company membership"
-      maskClosable={false}
+      mask={{ closable: false }}
       keyboard={false}
       destroyOnHidden
       confirmLoading={loading}

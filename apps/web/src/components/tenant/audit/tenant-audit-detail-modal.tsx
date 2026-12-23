@@ -14,7 +14,7 @@ export function TenantAuditDetailModal({ event, onClose }: TenantAuditDetailModa
       open={event !== null}
       onCancel={onClose}
       footer={null}
-      maskClosable={false}
+      mask={{ closable: false }}
       keyboard={false}
       width={680}
       title="Audit Event Details"

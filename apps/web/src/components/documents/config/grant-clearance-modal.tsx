@@ -52,7 +52,7 @@ export function GrantClearanceModal({
       title="Grant confidentiality clearance"
       okText="Grant clearance"
       confirmLoading={submitting}
-      maskClosable={false}
+      mask={{ closable: false }}
       closable={!submitting}
       cancelButtonProps={{ disabled: submitting }}
       keyboard={false}

@@ -19,7 +19,7 @@ export function InvitationDetailModal({ invitation, onClose }: InvitationDetailM
       open={invitation !== null}
       onCancel={onClose}
       footer={null}
-      maskClosable={false}
+      mask={{ closable: false }}
       keyboard={false}
       width={620}
       title="Invitation details"

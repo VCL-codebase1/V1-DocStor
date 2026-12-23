@@ -177,7 +177,7 @@ export function LibraryDetailView({ libraryId }: { libraryId: string }) {
         title={`Move "${moveTarget?.name ?? ''}"`}
         okText="Move folder"
         confirmLoading={muts.move.isPending}
-        maskClosable={false}
+        mask={{ closable: false }}
         keyboard={false}
         onCancel={() => setMoveTarget(null)}
         onOk={async () => {

@@ -257,7 +257,7 @@ export function DocumentRegistrationView() {
           </Link>,
         ]}
         closable={false}
-        maskClosable={false}
+        mask={{ closable: false }}
         keyboard={false}
       >
         {outcome ? (

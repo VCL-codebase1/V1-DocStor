@@ -40,16 +40,14 @@ export function AssignRoleModal({
   const [companyId, setCompanyId] = useState<string | undefined>(undefined);
 
   useEffect(() => {
-    if (open) {
-      form.setFieldsValue({
-        scopeType: 'tenant',
-        roleId: undefined,
-        companyId: undefined,
-        departmentId: undefined,
-      });
-    } else {
-      form.resetFields();
-    }
+    if (!open) return;
+    form.resetFields();
+    form.setFieldsValue({
+      scopeType: 'tenant',
+      roleId: undefined,
+      companyId: undefined,
+      departmentId: undefined,
+    });
   }, [open, form]);
 
   return (
@@ -57,7 +55,7 @@ export function AssignRoleModal({
       open={open}
       onCancel={onCancel}
       title="Assign scoped role"
-      maskClosable={false}
+      mask={{ closable: false }}
       keyboard={false}
       destroyOnHidden
       afterClose={() => {

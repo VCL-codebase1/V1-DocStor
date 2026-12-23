@@ -62,7 +62,7 @@ export function StepUpMfaModal({ open, onCancel, onVerified }: StepUpMfaModalPro
       onCancel={submitting ? undefined : onCancel}
       footer={null}
       centered
-      maskClosable={false}
+      mask={{ closable: false }}
       keyboard={false}
       width={440}
       title={

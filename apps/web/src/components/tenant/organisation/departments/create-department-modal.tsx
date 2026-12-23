@@ -42,11 +42,9 @@ export function CreateDepartmentModal({
   const effectiveCoverage = watchedCoverage ?? editing?.coverage ?? undefined;
 
   useEffect(() => {
-    if (open) {
-      form.setFieldsValue(buildDepartmentInitialValues(editing));
-    } else {
-      form.resetFields();
-    }
+    if (!open) return;
+    form.resetFields();
+    form.setFieldsValue(buildDepartmentInitialValues(editing));
   }, [open, editing, form]);
 
   const parentCandidatesQuery = useParentDepartmentCandidates(effectiveCompanyId, open);
@@ -69,7 +67,7 @@ export function CreateDepartmentModal({
       open={open}
       title={editing ? 'Edit department' : 'Create department'}
       okText={editing ? 'Save changes' : 'Create department'}
-      maskClosable={false}
+      mask={{ closable: false }}
       keyboard={false}
       destroyOnHidden
       onCancel={handleClose}

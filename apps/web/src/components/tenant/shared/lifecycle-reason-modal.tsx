@@ -44,7 +44,7 @@ export function LifecycleReasonModal({
     <Modal
       open={open}
       title={title}
-      maskClosable={false}
+      mask={{ closable: false }}
       closable={!confirmLoading}
       cancelButtonProps={{ disabled: confirmLoading }}
       keyboard={false}

@@ -47,7 +47,7 @@ export function CategoryFormModal({
       title={editing ? `Edit category ${editing.code}` : 'New document category'}
       okText={editing ? 'Save changes' : 'Create category'}
       confirmLoading={submitting}
-      maskClosable={false}
+      mask={{ closable: false }}
       keyboard={false}
       onCancel={onCancel}
       onOk={async () => {

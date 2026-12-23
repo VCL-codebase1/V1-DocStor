@@ -51,7 +51,7 @@ export function LibraryFormModal({
       title={editing ? 'Edit document library' : 'Create document library'}
       okText={editing ? 'Save changes' : 'Create library'}
       confirmLoading={submitting}
-      maskClosable={false}
+      mask={{ closable: false }}
       keyboard={false}
       onCancel={onCancel}
       onOk={async () => {

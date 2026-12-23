@@ -42,7 +42,7 @@ export function GrantAccessModal({
       okButtonProps={{ disabled: !members.length }}
       okText="Grant access"
       confirmLoading={submitting}
-      maskClosable={false}
+      mask={{ closable: false }}
       afterClose={() => form.resetFields()}
       keyboard={false}
       onCancel={() => {

@@ -73,7 +73,7 @@ export function useAuthSession() {
       cancelText: 'No',
       okButtonProps: { danger: true },
       centered: true,
-      maskClosable: false,
+      mask: { closable: false },
       keyboard: false,
       onOk: performSignOut,
     });

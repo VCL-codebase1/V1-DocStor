@@ -26,7 +26,8 @@ export function AssignDepartmentModal({
   const [companyId, setCompanyId] = useState<string | undefined>(undefined);
 
   useEffect(() => {
-    if (!open) form.resetFields();
+    if (!open) return;
+    form.resetFields();
   }, [open, form]);
 
   return (
@@ -34,7 +35,7 @@ export function AssignDepartmentModal({
       open={open}
       onCancel={onCancel}
       title="Assign department membership"
-      maskClosable={false}
+      mask={{ closable: false }}
       keyboard={false}
       destroyOnHidden
       afterClose={() => {

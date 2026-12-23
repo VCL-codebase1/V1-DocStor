@@ -15,7 +15,7 @@ export function AuditPayloadModal({ event, onClose }: AuditPayloadModalProps) {
       open={event !== null}
       onCancel={onClose}
       footer={null}
-      maskClosable={false}
+      mask={{ closable: false }}
       keyboard={false}
       width={600}
       title="Audit Event Payload"

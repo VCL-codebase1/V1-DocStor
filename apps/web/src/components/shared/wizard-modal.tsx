@@ -96,7 +96,7 @@ export function WizardModal({
       centered
       destroyOnHidden
       closable={!submitting}
-      maskClosable={false}
+      mask={{ closable: false }}
       keyboard={false}
       styles={{
         body: { padding: '24px 24px 20px' },

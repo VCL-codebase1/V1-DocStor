@@ -129,7 +129,8 @@ export function ReasonConfirmModal({
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    if (!open) form.resetFields();
+    if (!open) return;
+    form.resetFields();
   }, [open, form]);
 
   const handleFinish = async (values: { reason: string }) => {
@@ -148,7 +149,7 @@ export function ReasonConfirmModal({
       footer={null}
       centered
       destroyOnHidden
-      maskClosable={false}
+      mask={{ closable: false }}
       keyboard={false}
       width={460}
       title={title}

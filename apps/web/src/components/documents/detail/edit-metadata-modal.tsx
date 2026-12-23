@@ -52,7 +52,7 @@ export function EditMetadataModal({
       title="Edit document metadata"
       okText="Save changes"
       confirmLoading={submitting}
-      maskClosable={false}
+      mask={{ closable: false }}
       keyboard={false}
       onCancel={onCancel}
       onOk={async () => {

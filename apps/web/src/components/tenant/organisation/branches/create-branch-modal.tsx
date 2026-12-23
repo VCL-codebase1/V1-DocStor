@@ -26,15 +26,13 @@ export function CreateBranchModal({
   const [form] = Form.useForm<CreateBranchInput>();
 
   useEffect(() => {
-    if (open) {
-      form.setFieldsValue({
-        branchType: 'regional_office',
-        timezone: 'Africa/Lagos',
-        addressMetadata: {},
-      });
-    } else {
-      form.resetFields();
-    }
+    if (!open) return;
+    form.resetFields();
+    form.setFieldsValue({
+      branchType: 'regional_office',
+      timezone: 'Africa/Lagos',
+      addressMetadata: {},
+    });
   }, [open, form]);
 
   const handleClose = () => {
@@ -46,7 +44,7 @@ export function CreateBranchModal({
     <Modal
       open={open}
       title="Create branch"
-      maskClosable={false}
+      mask={{ closable: false }}
       keyboard={false}
       destroyOnHidden
       onCancel={handleClose}

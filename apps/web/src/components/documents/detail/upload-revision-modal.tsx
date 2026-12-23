@@ -34,7 +34,7 @@ export function UploadRevisionModal({
       title="Create new revision"
       okText="Create revision"
       confirmLoading={submitting}
-      maskClosable={false}
+      mask={{ closable: false }}
       closable={!submitting}
       cancelButtonProps={{ disabled: submitting }}
       keyboard={false}
