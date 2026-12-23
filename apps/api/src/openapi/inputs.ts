@@ -25,6 +25,8 @@ const scopeRule =
   'For tenant scope omit both IDs. Company scope needs companyId. Department scope needs both companyId and departmentId.';
 const ownershipRule = 'Supply companyId for company ownership and omit it for tenant ownership.';
 const rules: Record<string, string> = {
+  invitationEmailLookupSchema:
+    'Use a work email. The response only indicates availability. A successful check does not reserve an address. Creating an invitation checks it again.',
   workspaceSelectionSchema:
     'Supply tenantId for a tenant workspace and omit it for platform access.',
   registerDocumentSchema:

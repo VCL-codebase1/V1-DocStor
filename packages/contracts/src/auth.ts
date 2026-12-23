@@ -235,6 +235,8 @@ export const emailSchema = z
   .email('Enter a valid work email address')
   .transform((value) => value.toLowerCase());
 
+export const invitationEmailLookupSchema = z.object({ email: emailSchema }).strict();
+
 export const signInSchema = z.object({
   email: emailSchema,
   password: z.string().min(1, 'Password is required').max(PASSWORD_MAX_LENGTH),

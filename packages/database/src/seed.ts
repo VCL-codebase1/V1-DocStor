@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import { createDatabasePool, createDrizzleClient, type DatabaseClient } from './client.js';
 import { loadExternalEnvFile } from './env.js';
 import { DEFAULT_ROLE_TEMPLATES, SYSTEM_PERMISSIONS } from './permissions-catalogue.js';
@@ -449,28 +449,42 @@ export async function seedDevelopmentDatabase(db: DatabaseClient): Promise<void>
       .update('demo-synthetic-invitation-not-for-login')
       .digest('hex');
 
-    await tx
-      .insert(invitations)
-      .values({
-        id: SEED_IDS.tenantA.invitationId,
-        tenantId: SEED_IDS.tenantA.id,
-        emailNormalized: 'reviewer.demo@meridian-demo.invalid',
-        invitedDisplayName: 'Sample Invitee (Demo)',
-        membershipType: 'employee',
-        tokenHash: placeholderTokenHash,
-        status: 'pending',
-        invitedByUserId: SEED_IDS.users.fixtureUserA.profileId,
-        createdAt: new Date('2026-12-10T09:00:00.000Z'),
-        expiresAt: new Date('2027-01-10T09:00:00.000Z'),
-      })
-      .onConflictDoNothing();
-
+    const fixtureEmail = 'reviewer.demo@meridian-demo.invalid';
+    const [existingInvite] = await tx
+      .select({ id: invitations.id })
+      .from(invitations)
+      .where(
+        and(
+          eq(invitations.tenantId, SEED_IDS.tenantA.id),
+          eq(invitations.emailNormalized, fixtureEmail),
+          eq(invitations.tokenHash, placeholderTokenHash),
+        ),
+      )
+      .limit(1);
+    const fixtureInvitationId = existingInvite?.id ?? SEED_IDS.tenantA.invitationId;
+    if (!existingInvite) {
+      await tx
+        .insert(invitations)
+        .values({
+          id: SEED_IDS.tenantA.invitationId,
+          tenantId: SEED_IDS.tenantA.id,
+          emailNormalized: fixtureEmail,
+          invitedDisplayName: 'Sample Invitee (Demo)',
+          membershipType: 'employee',
+          tokenHash: placeholderTokenHash,
+          status: 'pending',
+          invitedByUserId: SEED_IDS.users.fixtureUserA.profileId,
+          createdAt: new Date('2026-12-10T09:00:00.000Z'),
+          expiresAt: new Date('2027-01-10T09:00:00.000Z'),
+        })
+        .onConflictDoNothing();
+    }
     await tx
       .insert(invitationCompanyAssignments)
       .values({
         id: '81000000-0000-4000-8000-000000000001',
         tenantId: SEED_IDS.tenantA.id,
-        invitationId: SEED_IDS.tenantA.invitationId,
+        invitationId: fixtureInvitationId,
         companyId: SEED_IDS.tenantA.holdingCompanyId,
         departmentId: SEED_IDS.tenantA.childDeptId,
         jobTitle: 'Security Policy Reviewer',
@@ -483,7 +497,7 @@ export async function seedDevelopmentDatabase(db: DatabaseClient): Promise<void>
       .values({
         id: '82000000-0000-4000-8000-000000000001',
         tenantId: SEED_IDS.tenantA.id,
-        invitationId: SEED_IDS.tenantA.invitationId,
+        invitationId: fixtureInvitationId,
         roleId: requireRoleId(SEED_IDS.tenantA.id, 'standard_contributor'),
         scopeType: 'department',
         companyId: SEED_IDS.tenantA.holdingCompanyId,

@@ -251,6 +251,14 @@ export const endpoints: Record<string, Endpoint> = {
     platform: ['platform:audit_read'],
     response: { $ref: '#/components/schemas/PlatformAuditEventItemPage' },
   },
+  PlatformInvitationsController_checkPlatformInvitationEmail: {
+    body: 'invitationEmailLookupSchema',
+    platform: ['platform:admin_invite'],
+    status: 200,
+    response: {
+      $ref: '#/components/schemas/PlatformInvitations_checkPlatformInvitationEmailResponse',
+    },
+  },
   PlatformInvitationsController_listInvitations: {
     query: 'invitationListQuerySchema',
     platform: ['platform:invitation_read'],
@@ -524,6 +532,11 @@ export const endpoints: Record<string, Endpoint> = {
   TenantInvitationsController_listInvitations: {
     query: 'tenantInvitationListQuerySchema',
     response: { $ref: '#/components/schemas/TenantInvitationItemPage' },
+  },
+  TenantInvitationsController_checkTenantInvitationEmail: {
+    body: 'invitationEmailLookupSchema',
+    status: 200,
+    response: { $ref: '#/components/schemas/TenantInvitations_checkTenantInvitationEmailResponse' },
   },
   TenantInvitationsController_createInvitation: {
     body: 'createTenantInvitationSchema',
@@ -2264,6 +2277,11 @@ export const responseModels: Record<string, Schema> = {
     },
     required: ['items', 'total', 'page', 'pageSize'],
   },
+  PlatformInvitations_checkPlatformInvitationEmailResponse: {
+    type: 'object',
+    properties: { available: { type: 'boolean' } },
+    required: ['available'],
+  },
   PlatformInvitations_resendInvitationResponse: {
     type: 'object',
     properties: {
@@ -2885,6 +2903,11 @@ export const responseModels: Record<string, Schema> = {
       pageSize: { type: 'number' },
     },
     required: ['items', 'total', 'page', 'pageSize'],
+  },
+  TenantInvitations_checkTenantInvitationEmailResponse: {
+    type: 'object',
+    properties: { available: { type: 'boolean' } },
+    required: ['available'],
   },
   TenantInvitations_createInvitationResponse: {
     type: 'object',

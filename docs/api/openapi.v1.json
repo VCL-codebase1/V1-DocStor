@@ -2012,6 +2012,91 @@
         "description": "Requires platform_super_admin, AAL2 and platform:admin_revoke. Fresh MFA verification (AAL2) is required."
       }
     },
+    "/api/v1/platform/invitations/check-email": {
+      "post": {
+        "operationId": "PlatformInvitationsController_checkPlatformInvitationEmail",
+        "parameters": [
+          {
+            "name": "X-Workspace-Scope",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["platform"]
+            },
+            "description": "Optional workspace context for this operation."
+          },
+          {
+            "in": "header",
+            "name": "X-Correlation-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional request tracking UUID. Leave blank to use a server-generated ID."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operation completed successfully.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformInvitations_checkPlatformInvitationEmailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Check email availability before inviting a platform or tenant administrator",
+        "tags": ["Platform Invitations"],
+        "requestBody": {
+          "required": true,
+          "description": "Use a work email. The response only indicates availability. A successful check does not reserve an address. Creating an invitation checks it again.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvitationEmailLookupRequest"
+              },
+              "example": {
+                "email": "new.member@example.com"
+              }
+            }
+          }
+        },
+        "description": "Requires platform_super_admin, AAL2 and platform:admin_invite."
+      }
+    },
     "/api/v1/platform/invitations": {
       "get": {
         "operationId": "PlatformInvitationsController_listInvitations",
@@ -7751,6 +7836,101 @@
           }
         },
         "description": "Requires invitation authority (membership:invite or membership:manage) and delegation rights for the requested roles. Privileged invitations require fresh MFA. Workspace policy and privileged permissions may require MFA."
+      }
+    },
+    "/api/v1/invitations/check-email": {
+      "post": {
+        "operationId": "TenantInvitationsController_checkTenantInvitationEmail",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Workspace tenantId from GET /api/v1/me/workspaces. Required when more than one tenant is available. Omit only when you have exactly one."
+          },
+          {
+            "name": "X-Workspace-Scope",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["tenant"]
+            },
+            "description": "Optional workspace context for this operation."
+          },
+          {
+            "in": "header",
+            "name": "X-Correlation-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional request tracking UUID. Leave blank to use a server-generated ID."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operation completed successfully.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantInvitations_checkTenantInvitationEmailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Check work email availability before inviting an employee",
+        "tags": ["Tenant Invitations"],
+        "requestBody": {
+          "required": true,
+          "description": "Use a work email. The response only indicates availability. A successful check does not reserve an address. Creating an invitation checks it again.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvitationEmailLookupRequest"
+              },
+              "example": {
+                "email": "new.member@example.com"
+              }
+            }
+          }
+        },
+        "description": "Relevant scoped permissions include `membership:invite` or `membership:manage`. Workspace policy and privileged permissions may require MFA."
       }
     },
     "/api/v1/invitations/{invitationId}/resend": {
@@ -15793,6 +15973,15 @@
         },
         "required": ["items", "total", "page", "pageSize"]
       },
+      "PlatformInvitations_checkPlatformInvitationEmailResponse": {
+        "type": "object",
+        "properties": {
+          "available": {
+            "type": "boolean"
+          }
+        },
+        "required": ["available"]
+      },
       "PlatformInvitations_resendInvitationResponse": {
         "type": "object",
         "properties": {
@@ -16980,6 +17169,15 @@
         },
         "required": ["items", "total", "page", "pageSize"]
       },
+      "TenantInvitations_checkTenantInvitationEmailResponse": {
+        "type": "object",
+        "properties": {
+          "available": {
+            "type": "boolean"
+          }
+        },
+        "required": ["available"]
+      },
       "TenantInvitations_createInvitationResponse": {
         "type": "object",
         "properties": {
@@ -18020,6 +18218,21 @@
         },
         "required": ["email", "displayName"],
         "description": "Supply the fields shown in the schema. Replace example values with your own data."
+      },
+      "InvitationEmailLookupRequest": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 254,
+            "format": "email",
+            "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+          }
+        },
+        "required": ["email"],
+        "additionalProperties": false,
+        "description": "Use a work email. The response only indicates availability. A successful check does not reserve an address. Creating an invitation checks it again."
       },
       "UpdatePlatformSettingsRequest": {
         "type": "object",

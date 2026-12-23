@@ -269,6 +269,54 @@ describe('V1-DocStor Migration 0003 Auth, Privilege & SECURITY DEFINER Verificat
     expect(visibleWorkspaces[0]?.tenant_lifecycle_status).toBe('active');
   });
 
+  it('serializes competing platform and employee invitations and exposes only availability to the runtime role', async () => {
+    const issuer = await adminPool.query<{ id: string }>(
+      "INSERT INTO app.user_profiles (auth_user_id, display_name, status) VALUES ($1, 'Race Test Issuer', 'active') RETURNING id",
+      [randomUUID()],
+    );
+    const inviter = issuer.rows[0]!.id;
+    createdUserProfileIds.push(inviter);
+    const email = randomUUID() + '@example.test';
+    const available = async () =>
+      (
+        await appPool.query<{ available: boolean }>(
+          'SELECT app.invitation_email_available($1) AS available',
+          ['  ' + email.toUpperCase() + '  '],
+        )
+      ).rows[0]?.available;
+    expect(await available()).toBe(true);
+    const tenantId = randomUUID();
+    const platformId = randomUUID();
+    const hash = () => createHash('sha256').update(randomUUID()).digest('hex');
+    const employeeSql = `INSERT INTO app.invitations (id,tenant_id,email_normalized,token_hash,invited_by_user_id,expires_at)
+       VALUES ($1,$2,$3,$4,$5,now()+interval '1 day')`;
+    try {
+      const outcomes = await Promise.allSettled([
+        adminPool.query(employeeSql, [tenantId, SEED_IDS.tenantA.id, email, hash(), inviter]),
+        adminPool.query(
+          `INSERT INTO app.platform_invitations (id,email_normalized,token_hash,invited_by_user_id,expires_at)
+       VALUES ($1,$2,$3,$4,now()+interval '1 day')`,
+          [platformId, email, hash(), inviter],
+        ),
+      ]);
+      expect(outcomes.filter((x) => x.status === 'fulfilled')).toHaveLength(1);
+      expect(outcomes.find((x) => x.status === 'rejected')?.reason).toMatchObject({
+        code: '23505',
+        message: 'INVITATION_EMAIL_UNAVAILABLE',
+      });
+      expect(await available()).toBe(false);
+      await expect(
+        adminPool.query(employeeSql, [randomUUID(), SEED_IDS.tenantB.id, email, hash(), inviter]),
+      ).rejects.toThrow('INVITATION_EMAIL_UNAVAILABLE');
+    } finally {
+      await adminPool.query(
+        'DELETE FROM app.invitations WHERE email_normalized=$1 AND invited_by_user_id=$2',
+        [email, inviter],
+      );
+      await adminPool.query('DELETE FROM app.platform_invitations WHERE id=$1', [platformId]);
+    }
+  });
+
   it('6. enforces invitation email matching, expiry, replay block, and zero platform privilege escalation', async () => {
     // Migration 0007 revalidates that the invitation issuer is an active member holding invite authority.
     const issuerRes = await adminPool.query<{ id: string }>(
@@ -341,6 +389,11 @@ describe('V1-DocStor Migration 0003 Auth, Privilege & SECURITY DEFINER Verificat
       [SEED_IDS.tenantA.id, validInvId, contributorRoleId, SEED_IDS.tenantA.holdingCompanyId],
     );
 
+    const lookup = await appPool.query(
+      'SELECT app.invitation_email_available($1) AS pending, app.invitation_email_available($2) AS expired',
+      [validEmail, expiredEmail],
+    );
+    expect(lookup.rows[0]).toEqual({ pending: false, expired: true });
     // Expired invitation rejected
     await expectRejectionMatching(
       withTransaction(appPool, (db) =>

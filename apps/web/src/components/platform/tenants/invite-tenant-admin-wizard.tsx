@@ -1,4 +1,5 @@
 'use client';
+import { InvitationEmailField } from '@/components/shared/invitation-email-field';
 
 import { Alert, Form, Input } from 'antd';
 import type { FormInstance } from 'antd';
@@ -67,16 +68,13 @@ export function InviteTenantAdminWizard({
                 >
                   <Input size="large" placeholder="e.g. Amina Bello" />
                 </Form.Item>
-                <Form.Item
+                <InvitationEmailField
+                  scope="platform"
                   label="Work Email"
                   name="email"
-                  rules={[
-                    { required: true, message: 'Enter administrator email.' },
-                    { type: 'email', message: 'Enter a valid email address.' },
-                  ]}
-                >
-                  <Input size="large" placeholder="admin@organisation.com" />
-                </Form.Item>
+                  size="large"
+                  placeholder="admin@organisation.com"
+                />
                 <Form.Item label="Optional Welcome Note" name="message">
                   <Input.TextArea rows={2} placeholder="Optional instructions for the invitee" />
                 </Form.Item>

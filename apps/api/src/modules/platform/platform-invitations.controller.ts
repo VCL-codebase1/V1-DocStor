@@ -1,6 +1,21 @@
-import { Body, Controller, Get, Inject, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
+import {
+  HttpCode,
+  HttpStatus,
+  Body,
+  Controller,
+  Get,
+  Inject,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Query,
+} from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiParam, ApiTags } from '@nestjs/swagger';
-import { invitationListQuerySchema, lifecycleReasonSchema } from '@v1-docstor/contracts';
+import {
+  invitationEmailLookupSchema,
+  invitationListQuerySchema,
+  lifecycleReasonSchema,
+} from '@v1-docstor/contracts';
 import {
   CurrentPrincipal,
   RequireMfa,
@@ -21,6 +36,17 @@ export class PlatformInvitationsController {
     @Inject(PlatformService)
     private readonly platformService: PlatformService,
   ) {}
+
+  @Post('check-email')
+  @HttpCode(HttpStatus.OK)
+  @RequirePlatformPermissions('platform:admin_invite')
+  @ApiOperation({
+    summary: 'Check email availability before inviting a platform or tenant administrator',
+  })
+  checkPlatformInvitationEmail(@Body() rawBody: unknown) {
+    const input = parsePlatformInput(invitationEmailLookupSchema, rawBody, 'invitation email');
+    return this.platformService.checkPlatformInvitationEmail(input.email);
+  }
 
   @Get()
   @RequirePlatformPermissions('platform:invitation_read')

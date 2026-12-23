@@ -1,3 +1,4 @@
+import { checkInvitationConflict } from './invitation-email.js';
 import {
   ForbiddenException,
   Inject,
@@ -359,6 +360,7 @@ export class IdentityResolutionService {
         };
       });
     } catch (error) {
+      checkInvitationConflict(error);
       const code = (error as { code?: string }).code;
       if (code === 'P0002') {
         throw new NotFoundException({
@@ -420,6 +422,7 @@ export class IdentityResolutionService {
         };
       });
     } catch (error) {
+      checkInvitationConflict(error);
       const code = (error as { code?: string }).code;
       if (code === 'P0002') {
         throw new NotFoundException({

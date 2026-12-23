@@ -1,4 +1,5 @@
 'use client';
+import { InvitationEmailField } from '@/components/shared/invitation-email-field';
 
 import { Form, Input, Select, type FormInstance } from 'antd';
 import { TENANT_MEMBERSHIP_TYPES, type TenantMembershipType } from '@v1-docstor/contracts';
@@ -30,16 +31,12 @@ export function WizardUserStep({ form, onChange }: WizardUserStepProps) {
       >
         <Input placeholder="e.g. Amina Bello" />
       </Form.Item>
-      <Form.Item
+      <InvitationEmailField
+        scope="tenant"
         label="Work email"
         name="email"
-        rules={[
-          { required: true, message: 'Enter a work email address.' },
-          { type: 'email', message: 'Enter a valid email address.' },
-        ]}
-      >
-        <Input placeholder="name@organisation.com" />
-      </Form.Item>
+        placeholder="name@organisation.com"
+      />
       <Form.Item label="Membership type" name="membershipType" rules={[{ required: true }]}>
         <Select
           options={TENANT_MEMBERSHIP_TYPES.map((t) => ({

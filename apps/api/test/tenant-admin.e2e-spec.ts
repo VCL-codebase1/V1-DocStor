@@ -335,6 +335,9 @@ describe('Tenant Administration, Organisation Management & Dynamic RBAC API (e2e
       })
       .overrideProvider(TenantInvitationsService)
       .useValue({
+        checkTenantInvitationEmail: async (_principal: unknown, email: string) => ({
+          available: email !== 'taken@example.test',
+        }),
         listInvitations: async () => ({ items: [], total: 0, page: 1, pageSize: 20 }),
         createInvitation: async () => ({
           invitationId: INVITE_ID,
@@ -479,6 +482,19 @@ describe('Tenant Administration, Organisation Management & Dynamic RBAC API (e2e
       .send({ roleId: ROLE_ID, scopeType: 'tenant' })
       .expect(403);
     expect(selfElevRes.body.code).toBe('SELF_ELEVATION_DENIED');
+  });
+
+  it('normalizes and validates employee email availability requests', async () => {
+    const token = await signToken({ sub: TENANT_ADMIN_AUTH_ID });
+    const lookup = (email: string) =>
+      request(app.getHttpServer())
+        .post('/api/v1/invitations/check-email')
+        .set('Authorization', `Bearer ${token}`)
+        .set('X-Tenant-Id', TENANT_ID)
+        .send({ email });
+    await lookup('bad').expect(400);
+    await lookup('  Taken@Example.Test  ').expect(200, { available: false });
+    await lookup('new@example.test').expect(200, { available: true });
   });
 
   it('validates invitation payload and separates delivery status from acceptance', async () => {

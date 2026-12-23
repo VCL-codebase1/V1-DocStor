@@ -74,6 +74,7 @@ permissions('createRole duplicateRole', 'rbac:role_create rbac:manage');
 permissions('updateRole archiveRole', 'rbac:role_update rbac:manage');
 permissions('listRoleAssignments', 'rbac:read membership:read');
 permissions('assignRole revokeRoleAssignment', 'rbac:role_assign rbac:manage');
+permissions('checkTenantInvitationEmail', 'membership:invite membership:manage');
 permissions('listInvitations', 'invitation:read invitation:manage membership:invite');
 describe(
   'createInvitation',

@@ -6,6 +6,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { checkInvitationConflict, emailUnavailable } from '../auth/invitation-email.js';
 import { ConfigService } from '@nestjs/config';
 import {
   hasPrivilegedTenantAdminPermission,
@@ -21,6 +22,7 @@ import {
   and,
   companies,
   dbGetTenantSettings,
+  dbInvitationEmailAvailable,
   dbListPermissionsCatalogue,
   dbRecordTenantAuditEvent,
   departments,
@@ -60,6 +62,7 @@ export class TenantInvitationsService {
   }
 
   private async dispatchBrandedInvitation(params: {
+    resend?: boolean;
     invitationId: string;
     tenantId: string;
     tenantName: string;
@@ -84,38 +87,39 @@ export class TenantInvitationsService {
     const nextPath = `/auth/activate?invitation=${encodeURIComponent(params.invitationId)}&scope=tenant`;
     const redirectTo = `${appBaseUrl}/auth/callback?next=${encodeURIComponent(nextPath)}`;
 
-    const existingUser = await this.supabaseAdmin.findUserByEmail(params.email);
-
-    let actionUrl: string | null = null;
-    let isExistingConfirmed = false;
-
+    const existingUser = params.resend
+      ? await this.supabaseAdmin.findUserByEmail(params.email)
+      : null;
     if (existingUser?.isConfirmed) {
-      isExistingConfirmed = true;
-      actionUrl = `${appBaseUrl}/login?next=${encodeURIComponent(nextPath)}`;
+      return {
+        deliveryStatus: 'failed',
+        deliveryError: 'This email is already associated with an account.',
+        providerRef: null,
+      };
+    }
+    let actionUrl: string | null = null;
+    const linkResult = await this.supabaseAdmin.generateInviteLink({
+      email: params.email,
+      redirectTo,
+      existingUnconfirmed: Boolean(existingUser),
+      metadata: {
+        display_name: params.displayName,
+        tenant_id: params.tenantId,
+        invitation_id: params.invitationId,
+      },
+    });
+    if (linkResult.hashedToken) {
+      const otpType = linkResult.verificationType ?? (existingUser ? 'magiclink' : 'invite');
+      actionUrl = `${appBaseUrl}/auth/activate?token_hash=${encodeURIComponent(linkResult.hashedToken)}&type=${otpType}&invitation=${encodeURIComponent(params.invitationId)}&scope=tenant`;
     } else {
-      const linkResult = await this.supabaseAdmin.generateInviteLink({
-        email: params.email,
-        redirectTo,
-        existingUnconfirmed: Boolean(existingUser),
-        metadata: {
-          display_name: params.displayName,
-          tenant_id: params.tenantId,
-          invitation_id: params.invitationId,
-        },
-      });
-      if (linkResult.hashedToken) {
-        const otpType = linkResult.verificationType ?? (existingUser ? 'magiclink' : 'invite');
-        actionUrl = `${appBaseUrl}/auth/activate?token_hash=${encodeURIComponent(linkResult.hashedToken)}&type=${otpType}&invitation=${encodeURIComponent(params.invitationId)}&scope=tenant`;
-      } else {
-        actionUrl = linkResult.actionLink;
-      }
-      if (!actionUrl) {
-        return {
-          deliveryStatus: 'failed',
-          deliveryError: linkResult.error ?? 'Failed to generate Supabase verification link.',
-          providerRef: null,
-        };
-      }
+      actionUrl = linkResult.actionLink;
+    }
+    if (!actionUrl) {
+      return {
+        deliveryStatus: 'failed',
+        deliveryError: linkResult.error ?? 'Failed to generate Supabase verification link.',
+        providerRef: null,
+      };
     }
 
     const template = renderWorkspaceInvitationEmail({
@@ -141,7 +145,7 @@ export class TenantInvitationsService {
     }
 
     return {
-      deliveryStatus: isExistingConfirmed ? 'reconciled_existing_user' : 'sent',
+      deliveryStatus: 'sent',
       deliveryError: null,
       providerRef: sendResult.providerRef,
     };
@@ -311,6 +315,21 @@ export class TenantInvitationsService {
     });
   }
 
+  async checkTenantInvitationEmail(principal: AuthenticatedPrincipal, email: string) {
+    return this.scope.runInTenant(principal, async (db, auth) => {
+      const allowed = this.scope.getAuthorisedCompanyIdsFor(
+        auth,
+        'membership:invite',
+        'membership:manage',
+      );
+      if (allowed !== null && !allowed.length)
+        throw new ForbiddenException({
+          code: 'INSUFFICIENT_PERMISSION',
+          message: 'Invitation permission required.',
+        });
+      return { available: await dbInvitationEmailAvailable(db, email) };
+    });
+  }
   async createInvitation(
     principal: AuthenticatedPrincipal,
     input: CreateTenantInvitationInput,
@@ -477,7 +496,11 @@ export class TenantInvitationsService {
         }
       }
 
+      if (!(await dbInvitationEmailAvailable(db, input.email))) emailUnavailable();
       try {
+        await db.execute(sql`UPDATE app.invitations SET status='expired',updated_at=now()
+          WHERE tenant_id=${auth.tenantId}::uuid AND email_normalized=${input.email}::text
+          AND status='pending' AND expires_at<=now()`);
         const [created] = await db
           .insert(invitations)
           .values({
@@ -543,6 +566,7 @@ export class TenantInvitationsService {
           expiresAt: expiresAt.toISOString(),
         };
       } catch (err) {
+        checkInvitationConflict(err);
         translateTenantDbError(err, 'A pending invitation already exists for this email address.');
       }
     });
@@ -624,7 +648,11 @@ export class TenantInvitationsService {
           expiresAt: newExpiresAt,
           updatedAt: new Date(),
         })
-        .where(and(eq(invitations.tenantId, auth.tenantId), eq(invitations.id, invitationId)));
+        .where(and(eq(invitations.tenantId, auth.tenantId), eq(invitations.id, invitationId)))
+        .catch((error: unknown) => {
+          checkInvitationConflict(error);
+          throw error;
+        });
 
       await dbRecordTenantAuditEvent(db, {
         tenantId: auth.tenantId,
@@ -657,7 +685,7 @@ export class TenantInvitationsService {
       };
     });
 
-    const delivery = await this.dispatchBrandedInvitation(prepared);
+    const delivery = await this.dispatchBrandedInvitation({ ...prepared, resend: true });
     await this.scope.runInTenant(principal, async (db) => {
       await db
         .update(invitations)

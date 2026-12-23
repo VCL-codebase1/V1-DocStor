@@ -85,6 +85,13 @@
       "when": 1797868800000,
       "tag": "0011_operational_workspace",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797984000000,
+      "tag": "0012_invitation_email_guard",
+      "breakpoints": true
     }
   ]
 }

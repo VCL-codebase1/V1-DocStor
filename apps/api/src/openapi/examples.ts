@@ -19,6 +19,7 @@ export const examples: Record<string, Record<string, unknown>> = {
     firstName: 'Alex',
     lastName: 'Taylor',
   },
+  invitationEmailLookupSchema: { email: 'new.member@example.com' },
   workspaceSelectionSchema: {
     workspaceType: 'tenant',
     tenantId: '55555555-5555-4555-8555-555555555555',
