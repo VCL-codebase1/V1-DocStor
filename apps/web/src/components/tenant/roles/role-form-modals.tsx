@@ -31,16 +31,16 @@ export function CreateRoleModal({ open, loading, onCancel, onSubmit }: CreateRol
       destroyOnHidden
       okText="Create role"
       confirmLoading={loading}
+      closable={!loading}
+      cancelButtonProps={{ disabled: loading }}
       onOk={() => void form.submit()}
     >
       <Form
+        clearOnDestroy
         form={form}
         layout="vertical"
         initialValues={{ allowedScopes: ['tenant', 'company'] }}
-        onFinish={(values) => {
-          onSubmit(values);
-          form.resetFields();
-        }}
+        onFinish={onSubmit}
       >
         <Form.Item
           label="Role name"
@@ -109,15 +109,17 @@ export function DuplicateRoleModal({
       destroyOnHidden
       okText="Create copy"
       confirmLoading={loading}
+      closable={!loading}
+      cancelButtonProps={{ disabled: loading }}
       onOk={() => void form.submit()}
     >
       <Form
+        clearOnDestroy
         form={form}
         layout="vertical"
         onFinish={(values) => {
           if (!target) return;
           onSubmit(target.id, values);
-          form.resetFields();
         }}
       >
         <Form.Item label="New role name" name="name" rules={[{ required: true, min: 2 }]}>

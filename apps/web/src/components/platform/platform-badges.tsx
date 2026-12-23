@@ -132,7 +132,6 @@ export function ReasonConfirmModal({
     setSubmitting(true);
     try {
       await onConfirm(values.reason.trim());
-      form.resetFields();
     } finally {
       setSubmitting(false);
     }
@@ -152,7 +151,13 @@ export function ReasonConfirmModal({
     >
       <div className="space-y-4 pt-1">
         <p className="m-0 text-[13.5px] leading-relaxed text-[#5F5F5F]">{description}</p>
-        <Form form={form} layout="vertical" requiredMark={false} onFinish={handleFinish}>
+        <Form
+          clearOnDestroy
+          form={form}
+          layout="vertical"
+          requiredMark={false}
+          onFinish={handleFinish}
+        >
           <Form.Item
             label={<span className="text-[13px] font-semibold text-[#29251F]">Audit reason</span>}
             name="reason"

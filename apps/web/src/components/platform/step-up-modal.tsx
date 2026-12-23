@@ -18,6 +18,7 @@ export function StepUpMfaModal({ open, onCancel, onVerified }: StepUpMfaModalPro
   const [form] = Form.useForm<{ code: string }>();
 
   const handleVerify = async (values: { code: string }) => {
+    if (submitting) return;
     setSubmitting(true);
     setErrorMessage(null);
     try {
@@ -56,6 +57,8 @@ export function StepUpMfaModal({ open, onCancel, onVerified }: StepUpMfaModalPro
   return (
     <Modal
       open={open}
+      zIndex={2000}
+      closable={!submitting}
       onCancel={submitting ? undefined : onCancel}
       footer={null}
       centered

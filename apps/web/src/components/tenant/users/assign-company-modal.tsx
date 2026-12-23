@@ -28,16 +28,11 @@ export function AssignCompanyModal({
       keyboard={false}
       destroyOnHidden
       confirmLoading={loading}
+      closable={!loading}
+      cancelButtonProps={{ disabled: loading }}
       onOk={() => void form.submit()}
     >
-      <Form
-        form={form}
-        layout="vertical"
-        onFinish={(v) => {
-          onSubmit(v);
-          form.resetFields();
-        }}
-      >
+      <Form clearOnDestroy form={form} layout="vertical" onFinish={onSubmit}>
         <Form.Item label="Company" name="companyId" rules={[{ required: true }]}>
           <Select options={companies.map((c) => ({ value: c.id, label: c.displayName }))} />
         </Form.Item>

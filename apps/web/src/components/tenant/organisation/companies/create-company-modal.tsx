@@ -40,8 +40,11 @@ export function CreateCompanyModal({
       onOk={() => form.submit()}
       okText="Create company"
       confirmLoading={confirmLoading}
+      closable={!confirmLoading}
+      cancelButtonProps={{ disabled: confirmLoading }}
     >
       <Form
+        clearOnDestroy
         form={form}
         layout="vertical"
         initialValues={{
@@ -49,10 +52,7 @@ export function CreateCompanyModal({
           countryCode: 'NG',
           timezone: 'Africa/Lagos',
         }}
-        onFinish={(vals) => {
-          onSubmit(vals);
-          form.resetFields();
-        }}
+        onFinish={onSubmit}
       >
         <Form.Item name="displayName" label="Display name" rules={[{ required: true }]}>
           <Input placeholder="e.g. Acme Energy Limited" />

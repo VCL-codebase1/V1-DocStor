@@ -35,7 +35,7 @@ import type {
   UpdateLibraryInput,
   UploadSessionStatusResponse,
 } from '@v1-docstor/contracts';
-import { ApiRequestError } from './api-client';
+import { ApiRequestError, authenticatedFetch } from './api-client';
 import { isSessionExpiryError, notifySessionExpired } from './session-expiry';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001/api/v1';
@@ -46,7 +46,7 @@ async function docRequest<T>(
   tenantId: string,
   init: RequestInit = {},
 ): Promise<T> {
-  const res = await fetch(`${API_BASE}${path}`, {
+  const res = await authenticatedFetch(`${API_BASE}${path}`, accessToken, {
     ...init,
     headers: {
       'Content-Type': 'application/json',

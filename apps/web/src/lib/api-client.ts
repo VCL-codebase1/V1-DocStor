@@ -21,6 +21,7 @@ import type {
   UpdateTenantInput,
   WorkspacesResponse,
 } from '@v1-docstor/contracts';
+import { fetchWithStepUp } from './step-up';
 import { webEnv } from '@/config/env';
 import { isSessionExpiryError, notifySessionExpired } from '@/lib/session-expiry';
 
@@ -34,6 +35,15 @@ export class ApiRequestError extends Error {
     this.status = status;
     this.code = code;
   }
+}
+
+export function authenticatedFetch(url: string, token: string, init: RequestInit) {
+  return fetchWithStepUp(
+    url,
+    token,
+    init,
+    (message) => new ApiRequestError(message, 403, 'STEP_UP_INTERRUPTED'),
+  );
 }
 
 export async function apiFetch<T>(
@@ -61,7 +71,7 @@ export async function apiFetch<T>(
   const baseUrl = webEnv.NEXT_PUBLIC_API_URL.replace(/\/$/, '');
   const normalizedPath = path.startsWith('/') ? path : `/${path}`;
 
-  const response = await fetch(`${baseUrl}${normalizedPath}`, {
+  const response = await authenticatedFetch(`${baseUrl}${normalizedPath}`, accessToken, {
     method: options?.method ?? 'GET',
     headers,
     body: options?.body !== undefined ? JSON.stringify(options.body) : undefined,

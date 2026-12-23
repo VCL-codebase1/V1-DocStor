@@ -38,15 +38,10 @@ export function CreateDepartmentModal({
       onCancel={handleClose}
       onOk={() => form.submit()}
       confirmLoading={confirmLoading}
+      closable={!confirmLoading}
+      cancelButtonProps={{ disabled: confirmLoading }}
     >
-      <Form
-        form={form}
-        layout="vertical"
-        onFinish={(vals) => {
-          onSubmit(vals);
-          form.resetFields();
-        }}
-      >
+      <Form clearOnDestroy form={form} layout="vertical" onFinish={onSubmit}>
         <Form.Item name="companyId" label="Company" rules={[{ required: true }]}>
           <Select
             placeholder="Select company"

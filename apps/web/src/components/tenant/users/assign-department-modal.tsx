@@ -31,18 +31,15 @@ export function AssignDepartmentModal({
       maskClosable={false}
       keyboard={false}
       destroyOnHidden
+      afterClose={() => {
+        setCompanyId(undefined);
+      }}
       confirmLoading={loading}
+      closable={!loading}
+      cancelButtonProps={{ disabled: loading }}
       onOk={() => void form.submit()}
     >
-      <Form
-        form={form}
-        layout="vertical"
-        onFinish={(v) => {
-          onSubmit(v);
-          form.resetFields();
-          setCompanyId(undefined);
-        }}
-      >
+      <Form clearOnDestroy form={form} layout="vertical" onFinish={onSubmit}>
         <Form.Item label="Company" name="companyId" rules={[{ required: true }]}>
           <Select
             onChange={(val) => {

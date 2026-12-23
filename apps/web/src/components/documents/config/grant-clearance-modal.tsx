@@ -51,11 +51,13 @@ export function GrantClearanceModal({
       title="Grant confidentiality clearance"
       okText="Grant clearance"
       confirmLoading={submitting}
-      mask={{ closable: false }}
+      maskClosable={false}
+      closable={!submitting}
+      cancelButtonProps={{ disabled: submitting }}
       keyboard={false}
-      onCancel={() => {
+      onCancel={onCancel}
+      afterClose={() => {
         form.resetFields();
-        onCancel();
       }}
       onOk={async () => {
         const vals = await form.validateFields();
@@ -68,7 +70,6 @@ export function GrantClearanceModal({
           reason: vals.reason.trim(),
           expiresAt: vals.expiresAt ? vals.expiresAt.toISOString() : null,
         });
-        form.resetFields();
       }}
     >
       <Form form={form} layout="vertical" initialValues={{ scopeType: 'tenant' }} className="mt-3">

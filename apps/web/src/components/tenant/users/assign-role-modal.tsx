@@ -46,10 +46,17 @@ export function AssignRoleModal({
       maskClosable={false}
       keyboard={false}
       destroyOnHidden
+      afterClose={() => {
+        setScope('tenant');
+        setCompanyId(undefined);
+      }}
       confirmLoading={loading}
+      closable={!loading}
+      cancelButtonProps={{ disabled: loading }}
       onOk={() => void form.submit()}
     >
       <Form
+        clearOnDestroy
         form={form}
         layout="vertical"
         initialValues={{ scopeType: 'tenant' }}
@@ -60,9 +67,6 @@ export function AssignRoleModal({
             companyId: v.scopeType === 'tenant' ? null : (v.companyId ?? null),
             departmentId: v.scopeType === 'department' ? (v.departmentId ?? null) : null,
           });
-          form.resetFields();
-          setScope('tenant');
-          setCompanyId(undefined);
         }}
       >
         <Form.Item label="Role" name="roleId" rules={[{ required: true }]}>

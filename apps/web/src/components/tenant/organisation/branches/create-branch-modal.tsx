@@ -39,8 +39,11 @@ export function CreateBranchModal({
       onCancel={handleClose}
       onOk={() => form.submit()}
       confirmLoading={confirmLoading}
+      closable={!confirmLoading}
+      cancelButtonProps={{ disabled: confirmLoading }}
     >
       <Form
+        clearOnDestroy
         form={form}
         layout="vertical"
         initialValues={{
@@ -48,10 +51,7 @@ export function CreateBranchModal({
           timezone: 'Africa/Lagos',
           addressMetadata: {},
         }}
-        onFinish={(vals) => {
-          onSubmit(vals);
-          form.resetFields();
-        }}
+        onFinish={onSubmit}
       >
         <Form.Item name="companyId" label="Company" rules={[{ required: true }]}>
           <Select

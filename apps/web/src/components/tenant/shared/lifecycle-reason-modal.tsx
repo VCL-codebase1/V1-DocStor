@@ -38,7 +38,6 @@ export function LifecycleReasonModal({
     const trimmed = reason.trim();
     if (trimmed.length < 3) return;
     onConfirm(trimmed);
-    setReason('');
   };
 
   return (
@@ -53,6 +52,7 @@ export function LifecycleReasonModal({
       okButtonProps={{ danger, disabled: reason.trim().length < 3 }}
       confirmLoading={confirmLoading}
       onCancel={handleClose}
+      afterClose={() => setReason('')}
       onOk={handleOk}
     >
       {description ? (

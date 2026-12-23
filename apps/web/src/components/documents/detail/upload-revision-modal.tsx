@@ -34,12 +34,14 @@ export function UploadRevisionModal({
       title="Create new revision"
       okText="Create revision"
       confirmLoading={submitting}
-      mask={{ closable: false }}
+      maskClosable={false}
+      closable={!submitting}
+      cancelButtonProps={{ disabled: submitting }}
       keyboard={false}
-      onCancel={() => {
+      onCancel={onCancel}
+      afterClose={() => {
         setFile(null);
         form.resetFields();
-        onCancel();
       }}
       onOk={async () => {
         const values = await form.validateFields();
@@ -48,8 +50,6 @@ export function UploadRevisionModal({
           revisionReason: values.revisionReason.trim(),
           file,
         });
-        setFile(null);
-        form.resetFields();
       }}
     >
       <Form
