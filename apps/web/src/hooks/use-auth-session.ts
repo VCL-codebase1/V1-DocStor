@@ -10,8 +10,10 @@ import {
   fetchCurrentUserContext,
   recordLogoutAuditRequest,
 } from '@/lib/api-client';
+import { unregisterPushSubscription } from '@/lib/notifications-api-client';
 import { isSessionExpiryError, notifySessionExpired } from '@/lib/session-expiry';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
+import { unsubscribeBrowserPush } from '@/lib/web-push-client';
 
 export function useAuthSession() {
   const router = useRouter();
@@ -50,12 +52,19 @@ export function useAuthSession() {
   });
 
   const performSignOut = useCallback(async () => {
+    const endpoint = await unsubscribeBrowserPush().catch(() => undefined);
     const supabase = getSupabaseBrowserClient();
     if (supabase) {
       const {
         data: { session },
       } = await supabase.auth.getSession();
       if (session) {
+        const activeTenantId = query.data?.activeWorkspace?.tenantId;
+        if (activeTenantId) {
+          await unregisterPushSubscription(session.access_token, activeTenantId, endpoint).catch(
+            () => undefined,
+          );
+        }
         await recordLogoutAuditRequest(session.access_token).catch(() => undefined);
       }
       await supabase.auth.signOut();
@@ -63,7 +72,7 @@ export function useAuthSession() {
     queryClient.clear();
     router.replace('/login');
     router.refresh();
-  }, [queryClient, router]);
+  }, [query.data?.activeWorkspace?.tenantId, queryClient, router]);
 
   const signOut = useCallback(() => {
     modal.confirm({

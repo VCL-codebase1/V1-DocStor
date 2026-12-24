@@ -1,5 +1,6 @@
 import { ConflictException } from '@nestjs/common';
 import { sql, type DatabaseClient } from '@v1-docstor/database';
+import { enqueueApprovalNotification } from '../../notifications/notification-dispatch.js';
 
 export async function setRevisionState(
   db: DatabaseClient,
@@ -24,7 +25,7 @@ export async function publish(
   const locked = await db.execute(
     sql`SELECT effective_version_id FROM app.documents WHERE tenant_id=${t} AND id=${documentId} FOR UPDATE`,
   );
-  const current = await db.execute(sql`SELECT q.version_id,q.turn,q.assignee_id,
+  const current = await db.execute(sql`SELECT q.version_id,q.turn,q.assignee_id,q.submitter_id,
  (d.lifecycle_status NOT IN ('archived','withdrawn','expired') AND (d.expiry_date IS NULL OR d.expiry_date>now())
  AND v.status='approved' AND EXISTS(SELECT 1 FROM app.document_files f WHERE f.tenant_id=q.tenant_id AND f.version_id=v.id)
  AND NOT EXISTS(SELECT 1 FROM app.document_files f WHERE f.tenant_id=q.tenant_id AND f.version_id=v.id AND (NOT f.is_promoted OR f.scan_status<>'clean' OR f.processing_status<>'available'))
@@ -70,4 +71,12 @@ export async function publish(
   );
   await db.execute(sql`INSERT INTO audit.events (tenant_id,actor_type,event_type,target_entity_type,target_entity_id,outcome,metadata)
  VALUES(${t},'system','document.approval.published','document',${documentId},'success',jsonb_build_object('requestId',${requestId}::uuid,'versionId',${row.version_id}::uuid))`);
+  await enqueueApprovalNotification(db, {
+    tenantId: t,
+    recipientMembershipId: typeof row.submitter_id === 'string' ? row.submitter_id : null,
+    eventType: 'approval.published',
+    documentId,
+    approvalRequestId: requestId,
+    dedupeKey: `req:${requestId}:published`,
+  });
 }

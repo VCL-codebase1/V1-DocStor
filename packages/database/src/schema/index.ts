@@ -9,3 +9,4 @@ export * from './platform.js';
 export * from './audit.js';
 export * from './documents.js';
 export * from './approvals.js';
+export * from './notifications.js';

@@ -148,4 +148,20 @@ export const examples: Record<string, Record<string, unknown>> = {
     companyId,
     reason,
   },
+  updateNotificationPreferencesSchema: {
+    inAppEnabled: true,
+    emailEnabled: true,
+    pushEnabled: false,
+  },
+  registerPushSubscriptionSchema: {
+    endpoint: 'https://fcm.googleapis.com/fcm/send/example-subscription-id',
+    keys: {
+      p256dh: 'BOr7rExamplePublicKeyValueForOpenApiSchema1234567890',
+      auth: 'ExampleAuthSecret123',
+    },
+    userAgent: 'Example Browser',
+  },
+  unregisterPushSubscriptionSchema: {
+    endpoint: 'https://fcm.googleapis.com/fcm/send/example-subscription-id',
+  },
 };

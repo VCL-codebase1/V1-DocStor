@@ -110,6 +110,9 @@ export const apiEnvSchema = z
       .trim()
       .min(3)
       .default('Docstor Notifications <notifications@docstor.vctl.ng>'),
+    WEB_PUSH_VAPID_PUBLIC_KEY: optionalTrimmedString,
+    WEB_PUSH_VAPID_PRIVATE_KEY: optionalTrimmedString,
+    WEB_PUSH_SUBJECT: z.string().trim().min(3).default('mailto:security@docstor.vctl.ng'),
     PRIVILEGED_SESSION_IDLE_MINUTES: z.coerce.number().int().min(5).max(1440).default(30),
     PRIVILEGED_SESSION_MAX_HOURS: z.coerce.number().int().min(1).max(72).default(12),
     STEP_UP_MAX_AGE_MINUTES: z.coerce.number().int().min(1).max(60).default(15),

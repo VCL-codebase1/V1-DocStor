@@ -11,6 +11,7 @@ import { DatabaseModule } from './modules/database/database.module.js';
 import { DocumentsModule } from './modules/documents/documents.module.js';
 import { EmailModule } from './modules/email/email.module.js';
 import { HealthModule } from './modules/health/health.module.js';
+import { NotificationsModule } from './modules/notifications/notifications.module.js';
 import { PlatformModule } from './modules/platform/platform.module.js';
 import { TenantAdminModule } from './modules/tenant-admin/tenant-admin.module.js';
 
@@ -56,6 +57,7 @@ import { TenantAdminModule } from './modules/tenant-admin/tenant-admin.module.js
     PlatformModule,
     TenantAdminModule,
     DocumentsModule,
+    NotificationsModule,
   ],
   providers: [
     {

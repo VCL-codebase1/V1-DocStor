@@ -613,6 +613,12 @@ export class MembershipsService {
               eq(tenantMemberships.id, membershipId),
             ),
           );
+        if (targetStatus === 'suspended' || targetStatus === 'revoked') {
+          await db.execute(sql`
+            DELETE FROM app.push_subscriptions
+            WHERE tenant_id = ${auth.tenantId}::uuid AND membership_id = ${membershipId}::uuid
+          `);
+        }
 
         await dbRecordTenantAuditEvent(db, {
           tenantId: auth.tenantId,
