@@ -20754,6 +20754,10 @@
             "type": "string",
             "maxLength": 2000
           },
+          "documentType": {
+            "type": "string",
+            "enum": ["controlled", "general"]
+          },
           "folderId": {
             "nullable": true,
             "type": "string",

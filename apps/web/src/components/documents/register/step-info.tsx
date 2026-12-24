@@ -6,9 +6,10 @@ import type { DocumentCategoryItem, DocumentMemberOption } from '@v1-docstor/con
 interface StepInfoProps {
   categories: DocumentCategoryItem[];
   members: DocumentMemberOption[];
+  onCategoryChange?: (categoryId: string) => void;
 }
 
-export function StepInfo({ categories, members }: StepInfoProps) {
+export function StepInfo({ categories, members, onCategoryChange }: StepInfoProps) {
   return (
     <div className="space-y-3">
       <Form.Item
@@ -33,6 +34,7 @@ export function StepInfo({ categories, members }: StepInfoProps) {
             showSearch
             optionFilterProp="label"
             placeholder="Select category"
+            onChange={onCategoryChange}
             options={categories
               .filter((c) => c.status === 'active')
               .map((c) => ({ value: c.id, label: `${c.code} — ${c.name}` }))}
@@ -59,10 +61,19 @@ export function StepInfo({ categories, members }: StepInfoProps) {
       </div>
 
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-        <Form.Item name="documentType" label="Document type" rules={[{ required: true }]}>
+        <Form.Item
+          name="documentType"
+          label="Document type"
+          rules={[{ required: true }]}
+          extra="Controlled documents require formal approval before becoming effective. General documents become effective automatically once scanned clean."
+        >
           <Radio.Group>
-            <Radio.Button value="controlled">Controlled (starts v0.1 Draft)</Radio.Button>
-            <Radio.Button value="general">General (starts v1.0 Draft)</Radio.Button>
+            <Radio.Button value="controlled">
+              Controlled (v0.1 Draft · Requires approval)
+            </Radio.Button>
+            <Radio.Button value="general">
+              General (v1.0 · Auto-effective once scanned)
+            </Radio.Button>
           </Radio.Group>
         </Form.Item>
 

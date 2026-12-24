@@ -23,7 +23,7 @@ Self-approval is disabled by default. A separate administrator can enable an exc
 - The header bell shows assigned work. **My Tasks** links to the document's Approval tab. The submitter can follow open, returned and rejected work under **Sent by me**. A return, rejection or withdrawal closes that attempt. Create a new draft revision before submitting again.
 - Decisions require fresh MFA. Forwarding, reassignment, return, rejection and withdrawal require reasons. A stale request ID or turn cannot advance a task twice. An authorised administrator or oversight executive with access can withdraw or reassign eligible tasks. Loss of authority can require intervention by the submitter.
 - Submitted revisions are locked. The existing effective revision stays current for readers. Release atomically replaces it and records publication. Future releases use the document worker and require `DOCUMENT_WORKER_ENABLED` on a running worker. If publication eligibility is lost, withdraw the approved request and resubmit a new revision after resolving the issue.
-- General documents keep their existing behaviour. The bell is a task list. Email delivery, unread notifications and review or expiry reminders are separate phases.
+- General documents automatically become `effective` once all files on the revision pass malware scanning and promotion (no approval workflow required). Draft or unsubmitted general documents without approval history can be switched to `controlled` under **Edit metadata** to unlock the **Approval** tab. The bell is a task list. Email delivery, unread notifications and review or expiry reminders are separate phases.
 
 ## Deployment and checks
 

@@ -195,7 +195,16 @@ export function DocumentRegistrationView() {
             />
           </div>
           <div className={step === 2 ? '' : 'hidden'}>
-            <StepInfo categories={categoriesQ.data ?? []} members={membersQ.data?.items ?? []} />
+            <StepInfo
+              categories={categoriesQ.data ?? []}
+              members={membersQ.data?.items ?? []}
+              onCategoryChange={(categoryId) => {
+                const matched = (categoriesQ.data ?? []).find((c) => c.id === categoryId);
+                if (matched) {
+                  form.setFieldValue('documentType', matched.defaultDocumentType);
+                }
+              }}
+            />
           </div>
           <div className={step === 3 ? '' : 'hidden'}>
             <StepClassification
@@ -267,7 +276,14 @@ export function DocumentRegistrationView() {
             subTitle={
               <div className="space-y-2 text-[13px]">
                 <div>
-                  Document saved in <strong>{outcome.doc.lifecycleStatus}</strong> status.
+                  Document saved in{' '}
+                  <strong>
+                    {outcome.doc.documentType === 'general' &&
+                    outcome.uploadStatus?.processingStatus === 'available'
+                      ? 'effective'
+                      : outcome.doc.lifecycleStatus}
+                  </strong>{' '}
+                  status.
                 </div>
                 {outcome.uploadStatus ? (
                   <div>

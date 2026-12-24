@@ -368,4 +368,179 @@ describe('DocumentProcessingService (PROMPT-007 fail-closed quarantine)', () => 
     expect(decision.code).toBe('CLEARANCE_INSUFFICIENT');
     expect(decision.reason).not.toMatch(/Highly Restricted/i);
   });
+
+  it('auto-publishes general documents to effective once clean file promotion completes', async () => {
+    const h = createInMemoryHarness('clean');
+    const validPdf = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\n%%EOF\n', 'utf8');
+    h.fileRow.declared_size_bytes = String(validPdf.length);
+    h.quarantine.set(h.sessionRow.object_key, validPdf);
+
+    let generalPublished = false;
+    let docUpdatedEffective = false;
+    let verUpdatedEffective = false;
+    const generalDb = {
+      execute: async (query: { queryChunks?: unknown[] }) => {
+        const text = JSON.stringify(query);
+        if (text.includes('FROM app.upload_sessions')) return { rows: [h.sessionRow] };
+        if (text.includes('FROM app.document_files') && text.includes('all_ready')) {
+          return { rows: [{ all_ready: true }] };
+        }
+        if (text.includes('FROM app.document_files')) return { rows: [h.fileRow] };
+        if (text.includes('FROM app.documents')) {
+          return {
+            rows: [
+              {
+                document_type: 'general',
+                lifecycle_status: 'draft',
+                effective_version_id: null,
+              },
+            ],
+          };
+        }
+        if (text.includes('INSERT INTO app.document_processing_jobs')) {
+          return { rows: [{ id: h.jobState.id }] };
+        }
+        if (text.includes('attempts = attempts + 1')) {
+          return { rows: [{ attempts: 1, max_attempts: 3 }] };
+        }
+        if (
+          text.includes('UPDATE app.document_versions') &&
+          text.includes("status = 'effective'")
+        ) {
+          verUpdatedEffective = true;
+        }
+        if (
+          text.includes('UPDATE app.documents') &&
+          text.includes("lifecycle_status = 'effective'")
+        ) {
+          docUpdatedEffective = true;
+        }
+        if (text.includes('document.general.published')) {
+          generalPublished = true;
+        }
+        return { rows: [] };
+      },
+    };
+    const cfg = createMockConfig();
+    const service = new DocumentProcessingService(
+      {
+        withTenantContext: async (_tid: string, fn: (c: typeof generalDb) => Promise<unknown>) =>
+          fn(generalDb),
+      } as unknown as DatabaseService,
+      new SupabaseStorageService(cfg, {
+        isConfigured: () => true,
+        getQuarantineBucket: () => 'document-quarantine',
+        getPermanentBucket: () => 'document-files',
+        createSignedUploadUrl: async () => ({ signedUrl: '', token: '', path: '' }),
+        downloadObjectBuffer: async (b, k) =>
+          (b === 'document-quarantine' ? h.quarantine : h.permanent).get(k) ?? null,
+        uploadObjectBuffer: async (b, k, buf) => {
+          (b === 'document-quarantine' ? h.quarantine : h.permanent).set(k, buf);
+        },
+        deleteObject: async (b, k) => {
+          (b === 'document-quarantine' ? h.quarantine : h.permanent).delete(k);
+        },
+        createSignedDownloadUrl: async () => '',
+      }),
+      new FileValidationService(),
+      new MalwareScannerService(cfg, {
+        isConfigured: () => true,
+        scanBuffer: async () => ({ outcome: 'clean', engine: 'mock-clamav', message: 'Clean' }),
+      }),
+    );
+
+    const out = await service.processUploadSession({
+      tenantId: h.fileRow.tenant_id,
+      actorUserId: '00000000-0000-4000-8000-000000000099',
+      uploadSessionId: h.sessionRow.id,
+      correlationId: 'corr-general-pub',
+    });
+
+    expect(out.processingStatus).toBe('available');
+    expect(verUpdatedEffective).toBe(true);
+    expect(docUpdatedEffective).toBe(true);
+    expect(generalPublished).toBe(true);
+  });
+
+  it('keeps controlled documents in draft after clean file promotion', async () => {
+    const h = createInMemoryHarness('clean');
+    const validPdf = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\n%%EOF\n', 'utf8');
+    h.fileRow.declared_size_bytes = String(validPdf.length);
+    h.quarantine.set(h.sessionRow.object_key, validPdf);
+
+    let generalPublished = false;
+    let docUpdatedEffective = false;
+    const controlledDb = {
+      execute: async (query: { queryChunks?: unknown[] }) => {
+        const text = JSON.stringify(query);
+        if (text.includes('FROM app.upload_sessions')) return { rows: [h.sessionRow] };
+        if (text.includes('FROM app.document_files')) return { rows: [h.fileRow] };
+        if (text.includes('FROM app.documents')) {
+          return {
+            rows: [
+              {
+                document_type: 'controlled',
+                lifecycle_status: 'draft',
+                effective_version_id: null,
+              },
+            ],
+          };
+        }
+        if (text.includes('INSERT INTO app.document_processing_jobs')) {
+          return { rows: [{ id: h.jobState.id }] };
+        }
+        if (text.includes('attempts = attempts + 1')) {
+          return { rows: [{ attempts: 1, max_attempts: 3 }] };
+        }
+        if (
+          text.includes('UPDATE app.documents') &&
+          text.includes("lifecycle_status = 'effective'")
+        ) {
+          docUpdatedEffective = true;
+        }
+        if (text.includes('document.general.published')) {
+          generalPublished = true;
+        }
+        return { rows: [] };
+      },
+    };
+    const cfg = createMockConfig();
+    const service = new DocumentProcessingService(
+      {
+        withTenantContext: async (_tid: string, fn: (c: typeof controlledDb) => Promise<unknown>) =>
+          fn(controlledDb),
+      } as unknown as DatabaseService,
+      new SupabaseStorageService(cfg, {
+        isConfigured: () => true,
+        getQuarantineBucket: () => 'document-quarantine',
+        getPermanentBucket: () => 'document-files',
+        createSignedUploadUrl: async () => ({ signedUrl: '', token: '', path: '' }),
+        downloadObjectBuffer: async (b, k) =>
+          (b === 'document-quarantine' ? h.quarantine : h.permanent).get(k) ?? null,
+        uploadObjectBuffer: async (b, k, buf) => {
+          (b === 'document-quarantine' ? h.quarantine : h.permanent).set(k, buf);
+        },
+        deleteObject: async (b, k) => {
+          (b === 'document-quarantine' ? h.quarantine : h.permanent).delete(k);
+        },
+        createSignedDownloadUrl: async () => '',
+      }),
+      new FileValidationService(),
+      new MalwareScannerService(cfg, {
+        isConfigured: () => true,
+        scanBuffer: async () => ({ outcome: 'clean', engine: 'mock-clamav', message: 'Clean' }),
+      }),
+    );
+
+    const out = await service.processUploadSession({
+      tenantId: h.fileRow.tenant_id,
+      actorUserId: '00000000-0000-4000-8000-000000000099',
+      uploadSessionId: h.sessionRow.id,
+      correlationId: 'corr-controlled-draft',
+    });
+
+    expect(out.processingStatus).toBe('available');
+    expect(docUpdatedEffective).toBe(false);
+    expect(generalPublished).toBe(false);
+  });
 });
