@@ -15,6 +15,7 @@
     "test:unit": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --testPathPatterns=src/",
     "test:e2e": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --testPathPatterns=test/",
     "test:clamav": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --runInBand --testMatch=\"**/test/clamav-live.integration.spec.ts\"",
+    "test:approvals": "node --env-file=../../.env --experimental-vm-modules ./node_modules/jest/bin/jest.js --runInBand --testMatch=\"**/test/approval-live.integration.spec.ts\"",
     "openapi:models": "node scripts/generate-openapi-models.mjs",
     "openapi:check": "node scripts/generate-openapi-models.mjs --check",
     "openapi:export": "pnpm openapi:models && pnpm build && node dist/scripts/export-openapi.js && pnpm exec prettier --write ../../docs/api/openapi.v1.json"

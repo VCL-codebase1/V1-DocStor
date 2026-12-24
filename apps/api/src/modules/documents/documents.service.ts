@@ -663,7 +663,7 @@ export class DocumentsService {
         throw new NotFoundException({ code: 'NOT_FOUND', message: 'Document not found.' });
       }
       await this.access.assertDocumentAccess(db, auth, doc, 'read', membershipId);
-      return this.loadVersionsWithFiles(db, auth.tenantId, documentId);
+      return this.loadVersionsWithFiles(db, auth.tenantId, documentId, membershipId);
     });
   }
 
@@ -779,8 +779,9 @@ export class DocumentsService {
     db: Parameters<typeof dbListDocumentVersions>[0],
     tenantId: string,
     documentId: string,
+    membershipId: string,
   ): Promise<DocumentVersionItem[]> {
-    const versions = await dbListDocumentVersions(db, tenantId, documentId);
+    const versions = await dbListDocumentVersions(db, tenantId, documentId, membershipId);
     const files = await dbListDocumentFiles(db, tenantId, documentId);
     return versions.map((v) => ({
       id: v.id,
@@ -804,7 +805,7 @@ export class DocumentsService {
     evaluate = this.access.forDocument(db, auth, doc, membershipId),
   ): Promise<DocumentDetailItem> {
     const summary = mapDocumentRow(doc);
-    const versions = await this.loadVersionsWithFiles(db, auth.tenantId, doc.id);
+    const versions = await this.loadVersionsWithFiles(db, auth.tenantId, doc.id, membershipId);
     const evalCap = async (action: Parameters<typeof evaluate>[0]) =>
       (await evaluate(action)).allowed;
     return {

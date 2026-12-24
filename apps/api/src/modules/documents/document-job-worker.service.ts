@@ -11,6 +11,7 @@ import {
   dbListTenantsWithExpiredUploads,
   sql,
 } from '@v1-docstor/database';
+import { publish } from './approvals/publication.js';
 import { hostname } from 'node:os';
 import { randomUUID } from 'node:crypto';
 import type { ApiEnv } from '../../config/env.schema.js';
@@ -102,6 +103,29 @@ export class DocumentJobWorkerService implements OnModuleInit, OnModuleDestroy {
     );
     if (!job) return false;
 
+    if (job.job_type === 'publish_revision') {
+      try {
+        const requestId = job.payload?.requestId;
+        const documentId = job.payload?.documentId;
+        if (typeof requestId !== 'string' || typeof documentId !== 'string')
+          throw new Error('Invalid publication payload');
+        await this.databaseService.withTenantContext(job.tenant_id, async (db) => {
+          await publish(db, job.tenant_id, documentId, requestId);
+          await db.execute(
+            sql`UPDATE app.document_processing_jobs SET status='completed',completed_at=now(),locked_at=NULL,locked_by=NULL WHERE tenant_id=${job.tenant_id} AND id=${job.id}`,
+          );
+        });
+      } catch (error) {
+        await this.rescheduleOrFailJob(
+          job.tenant_id,
+          job.id,
+          Number(job.attempts),
+          Number(job.max_attempts),
+          (error as Error).message,
+        );
+      }
+      return true;
+    }
     if (job.job_type !== 'process_upload') {
       await this.markJobFailed(
         job.tenant_id,
