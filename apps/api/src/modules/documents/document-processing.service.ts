@@ -362,6 +362,7 @@ export class DocumentProcessingService {
       actorUserId: params.actorUserId,
       sessionId: session.id,
       fileId: file.id,
+      versionId: file.version_id,
       documentId: file.document_id,
       jobId,
       permanentBucket,
@@ -418,6 +419,7 @@ export class DocumentProcessingService {
       actorUserId: params.actorUserId,
       sessionId: params.session.id,
       fileId: params.file.id,
+      versionId: params.file.version_id,
       documentId: params.file.document_id,
       jobId: params.jobId,
       permanentBucket: params.permanentBucket,
@@ -444,6 +446,7 @@ export class DocumentProcessingService {
     actorUserId: string;
     sessionId: string;
     fileId: string;
+    versionId: string;
     documentId: string;
     jobId: string | null;
     permanentBucket: string;
@@ -510,6 +513,75 @@ export class DocumentProcessingService {
               sha256: params.sha256Checksum,
             },
           });
+
+          const docRes = await db.execute(sql`
+            SELECT document_type, lifecycle_status, effective_version_id
+            FROM app.documents
+            WHERE tenant_id = ${params.tenantId}::uuid AND id = ${params.documentId}::uuid
+            FOR UPDATE
+          `);
+          const docRow = docRes.rows[0] as
+            | {
+                document_type: string;
+                lifecycle_status: string;
+                effective_version_id: string | null;
+              }
+            | undefined;
+          if (
+            docRow?.document_type === 'general' &&
+            !['archived', 'withdrawn', 'expired'].includes(docRow.lifecycle_status)
+          ) {
+            const readyRes = await db.execute(sql`
+              SELECT NOT EXISTS (
+                SELECT 1
+                FROM app.document_files
+                WHERE tenant_id = ${params.tenantId}::uuid
+                  AND version_id = ${params.versionId}::uuid
+                  AND (NOT is_promoted OR processing_status <> 'available')
+              ) AS all_ready
+            `);
+            const allReady = (readyRes.rows[0] as { all_ready?: boolean } | undefined)?.all_ready;
+            if (allReady) {
+              if (docRow.effective_version_id && docRow.effective_version_id !== params.versionId) {
+                await db.execute(sql`
+                  UPDATE app.document_versions
+                  SET status = 'superseded'
+                  WHERE tenant_id = ${params.tenantId}::uuid
+                    AND id = ${docRow.effective_version_id}::uuid
+                `);
+              }
+              await db.execute(sql`
+                UPDATE app.document_versions
+                SET status = 'effective'
+                WHERE tenant_id = ${params.tenantId}::uuid
+                  AND document_id = ${params.documentId}::uuid
+                  AND id = ${params.versionId}::uuid
+              `);
+              await db.execute(sql`
+                UPDATE app.documents
+                SET lifecycle_status = 'effective',
+                    effective_version_id = ${params.versionId}::uuid,
+                    version = version + 1,
+                    updated_at = now()
+                WHERE tenant_id = ${params.tenantId}::uuid
+                  AND id = ${params.documentId}::uuid
+              `);
+              await dbRecordTenantAuditEvent(db, {
+                tenantId: params.tenantId,
+                actorUserId: params.actorUserId,
+                eventType: 'document.general.published',
+                targetEntityType: 'document',
+                targetEntityId: params.documentId,
+                outcome: 'success',
+                correlationId: params.correlationId,
+                metadata: {
+                  version_id: params.versionId,
+                  file_id: params.fileId,
+                  auto_published: true,
+                },
+              });
+            }
+          }
         },
         params.actorUserId,
       );

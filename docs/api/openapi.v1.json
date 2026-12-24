@@ -8161,6 +8161,670 @@
         "description": "Relevant scoped permissions include `invitation:manage` or `membership:invite`. Fresh MFA verification (AAL2) is required."
       }
     },
+    "/api/v1/approvals/configuration": {
+      "get": {
+        "operationId": "ApprovalsController_approvalConfiguration",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Workspace tenantId from GET /api/v1/me/workspaces. Required when more than one tenant is available. Omit only when you have exactly one."
+          },
+          {
+            "name": "X-Workspace-Scope",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["tenant"]
+            },
+            "description": "Optional workspace context for this operation."
+          },
+          {
+            "in": "header",
+            "name": "X-Correlation-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional request tracking UUID. Leave blank to use a server-generated ID."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operation completed successfully.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalConfiguration"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "View workspace approval rules and appointments",
+        "tags": ["Document approvals"],
+        "description": "Requires workspace rbac:manage and tenant:configure. Administrators cannot appoint themselves. Workspace policy and privileged permissions may require MFA."
+      }
+    },
+    "/api/v1/approvals/tasks": {
+      "get": {
+        "operationId": "ApprovalsController_approvalInbox",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Workspace tenantId from GET /api/v1/me/workspaces. Required when more than one tenant is available. Omit only when you have exactly one."
+          },
+          {
+            "name": "X-Workspace-Scope",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["tenant"]
+            },
+            "description": "Optional workspace context for this operation."
+          },
+          {
+            "in": "header",
+            "name": "X-Correlation-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional request tracking UUID. Leave blank to use a server-generated ID."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operation completed successfully.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalInbox"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List assigned tasks, sent submissions and executive oversight",
+        "tags": ["Document approvals"],
+        "description": "Requires task:read. Oversight is limited to appointed executives with document access. Workspace policy and privileged permissions may require MFA."
+      }
+    },
+    "/api/v1/documents/{documentId}/approval": {
+      "get": {
+        "operationId": "ApprovalsController_approvalPanel",
+        "parameters": [
+          {
+            "name": "documentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "UUID of the document."
+          },
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Workspace tenantId from GET /api/v1/me/workspaces. Required when more than one tenant is available. Omit only when you have exactly one."
+          },
+          {
+            "name": "X-Workspace-Scope",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["tenant"]
+            },
+            "description": "Optional workspace context for this operation."
+          },
+          {
+            "in": "header",
+            "name": "X-Correlation-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional request tracking UUID. Leave blank to use a server-generated ID."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operation completed successfully.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalPanel"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get a revision, eligible participants, actions and workflow history",
+        "tags": ["Document approvals"],
+        "description": "Requires document access and clearance. Submission requires document:update. Approval requires scoped document:approve and explicit authority. Workspace policy and privileged permissions may require MFA."
+      }
+    },
+    "/api/v1/approvals/authorities": {
+      "post": {
+        "operationId": "ApprovalsController_appointAuthority",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Workspace tenantId from GET /api/v1/me/workspaces. Required when more than one tenant is available. Omit only when you have exactly one."
+          },
+          {
+            "name": "X-Workspace-Scope",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["tenant"]
+            },
+            "description": "Optional workspace context for this operation."
+          },
+          {
+            "in": "header",
+            "name": "X-Correlation-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional request tracking UUID. Leave blank to use a server-generated ID."
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Operation completed successfully.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Approvals_appointAuthorityResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Set or revoke scoped approval authority",
+        "tags": ["Document approvals"],
+        "requestBody": {
+          "required": true,
+          "description": "Supply the fields shown in the schema. Replace example values with your own data.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApprovalAuthorityRequest"
+              },
+              "example": {
+                "membershipId": "33333333-3333-4333-8333-333333333333",
+                "level": 50,
+                "companyId": "11111111-1111-4111-8111-111111111111",
+                "departmentId": null,
+                "categoryId": null,
+                "canPublish": true,
+                "oversight": false,
+                "active": true,
+                "reason": "Approved following the quarterly access review."
+              }
+            }
+          }
+        },
+        "description": "Requires workspace rbac:manage and tenant:configure. Administrators cannot appoint themselves. Fresh MFA verification (AAL2) is required."
+      }
+    },
+    "/api/v1/approvals/rules": {
+      "post": {
+        "operationId": "ApprovalsController_publishApprovalRule",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Workspace tenantId from GET /api/v1/me/workspaces. Required when more than one tenant is available. Omit only when you have exactly one."
+          },
+          {
+            "name": "X-Workspace-Scope",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["tenant"]
+            },
+            "description": "Optional workspace context for this operation."
+          },
+          {
+            "in": "header",
+            "name": "X-Correlation-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional request tracking UUID. Leave blank to use a server-generated ID."
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Operation completed successfully.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Approvals_publishApprovalRuleResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Publish a workspace or category approval process",
+        "tags": ["Document approvals"],
+        "requestBody": {
+          "required": true,
+          "description": "Supply the fields shown in the schema. Replace example values with your own data.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApprovalRuleRequest"
+              },
+              "example": {
+                "companyId": null,
+                "categoryId": null,
+                "mode": "flexible",
+                "policy": "strict",
+                "steps": []
+              }
+            }
+          }
+        },
+        "description": "Requires workspace rbac:manage and tenant:configure. Administrators cannot appoint themselves. Fresh MFA verification (AAL2) is required."
+      }
+    },
+    "/api/v1/documents/{documentId}/approval/submit": {
+      "post": {
+        "operationId": "ApprovalsController_submitApproval",
+        "parameters": [
+          {
+            "name": "documentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "UUID of the document."
+          },
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Workspace tenantId from GET /api/v1/me/workspaces. Required when more than one tenant is available. Omit only when you have exactly one."
+          },
+          {
+            "name": "X-Workspace-Scope",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["tenant"]
+            },
+            "description": "Optional workspace context for this operation."
+          },
+          {
+            "in": "header",
+            "name": "X-Correlation-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional request tracking UUID. Leave blank to use a server-generated ID."
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Operation completed successfully.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Approvals_submitApprovalResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Submit the latest scanned revision for approval",
+        "tags": ["Document approvals"],
+        "requestBody": {
+          "required": true,
+          "description": "Supply the fields shown in the schema. Replace example values with your own data.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApprovalSubmissionRequest"
+              },
+              "example": {
+                "versionId": "44444444-4444-4444-8444-444444444444",
+                "ruleId": null,
+                "participants": ["33333333-3333-4333-8333-333333333333"],
+                "message": "Please review the proposed revision.",
+                "dueAt": null,
+                "effectiveAt": null
+              }
+            }
+          }
+        },
+        "description": "Requires document access and clearance. Submission requires document:update. Approval requires scoped document:approve and explicit authority. Workspace policy and privileged permissions may require MFA."
+      }
+    },
+    "/api/v1/documents/{documentId}/approval/decision": {
+      "post": {
+        "operationId": "ApprovalsController_decideApproval",
+        "parameters": [
+          {
+            "name": "documentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "UUID of the document."
+          },
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Workspace tenantId from GET /api/v1/me/workspaces. Required when more than one tenant is available. Omit only when you have exactly one."
+          },
+          {
+            "name": "X-Workspace-Scope",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["tenant"]
+            },
+            "description": "Optional workspace context for this operation."
+          },
+          {
+            "in": "header",
+            "name": "X-Correlation-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional request tracking UUID. Leave blank to use a server-generated ID."
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Operation completed successfully.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Approvals_decideApprovalResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Decide, escalate, return or withdraw the current task",
+        "tags": ["Document approvals"],
+        "requestBody": {
+          "required": true,
+          "description": "Supply the fields shown in the schema. Replace example values with your own data.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApprovalDecisionRequest"
+              },
+              "example": {
+                "requestId": "44444444-4444-4444-8444-444444444444",
+                "turn": 1,
+                "action": "approve",
+                "reason": "Reviewed against the approved standard."
+              }
+            }
+          }
+        },
+        "description": "Requires document access and clearance. Submission requires document:update. Approval requires scoped document:approve and explicit authority. Fresh MFA verification (AAL2) is required."
+      }
+    },
     "/api/v1/libraries": {
       "get": {
         "operationId": "LibrariesFoldersController_listLibraries",
@@ -12767,6 +13431,432 @@
       }
     },
     "schemas": {
+      "ApprovalAuthority": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "membershipId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "companyId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "departmentId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "categoryId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "level": {
+            "type": "number"
+          },
+          "canPublish": {
+            "type": "boolean"
+          },
+          "oversight": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "active",
+          "membershipId",
+          "companyId",
+          "departmentId",
+          "categoryId",
+          "level",
+          "canPublish",
+          "oversight"
+        ]
+      },
+      "ApprovalConfiguration": {
+        "type": "object",
+        "properties": {
+          "rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApprovalRule"
+            }
+          },
+          "authorities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApprovalAuthority"
+            }
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": ["id", "name"]
+            }
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": ["id", "name"]
+            }
+          }
+        },
+        "required": ["rules", "authorities", "members", "roles"]
+      },
+      "ApprovalInbox": {
+        "type": "object",
+        "properties": {
+          "assigned": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApprovalTask"
+            }
+          },
+          "sent": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApprovalTask"
+            }
+          },
+          "oversight": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApprovalTask"
+            }
+          },
+          "executiveDecisions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApprovalTask"
+            }
+          }
+        },
+        "required": ["assigned", "sent", "oversight", "executiveDecisions"]
+      },
+      "ApprovalPanel": {
+        "type": "object",
+        "properties": {
+          "rule": {
+            "$ref": "#/components/schemas/ApprovalRule"
+          },
+          "canSubmit": {
+            "type": "boolean"
+          },
+          "blocker": {
+            "type": "string",
+            "nullable": true
+          },
+          "ownId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "versionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "string"
+          },
+          "participants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Participant"
+            }
+          },
+          "reviewers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Participant"
+            }
+          },
+          "myLevel": {
+            "type": "number"
+          },
+          "task": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ApprovalTask"
+              },
+              {
+                "type": "string",
+                "nullable": true,
+                "enum": [null]
+              }
+            ]
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "approve",
+                "forward",
+                "reassign",
+                "recommend",
+                "reject",
+                "return",
+                "withdraw"
+              ]
+            }
+          },
+          "targets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Participant"
+            }
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApprovalRecord"
+            }
+          }
+        },
+        "required": [
+          "rule",
+          "canSubmit",
+          "blocker",
+          "ownId",
+          "versionId",
+          "version",
+          "participants",
+          "reviewers",
+          "myLevel",
+          "task",
+          "actions",
+          "targets",
+          "history"
+        ]
+      },
+      "ApprovalRecord": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "actor": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "recipient": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": ["action", "actor", "reason", "at", "version", "recipient"]
+      },
+      "ApprovalRule": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "companyId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "categoryId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "mode": {
+            "type": "string",
+            "enum": ["direct", "flexible", "mandatory"]
+          },
+          "policy": {
+            "type": "string",
+            "enum": ["executive", "independent", "strict"]
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": ["approve", "review"]
+                },
+                "roleId": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "required": ["kind", "roleId"]
+            }
+          }
+        },
+        "required": ["id", "companyId", "categoryId", "mode", "policy", "steps"]
+      },
+      "ApprovalTask": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "documentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "versionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "assigneeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "assignee": {
+            "type": "string"
+          },
+          "submitterId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "submitter": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string",
+            "enum": ["direct", "flexible", "mandatory"]
+          },
+          "kind": {
+            "type": "string",
+            "enum": ["approve", "review"]
+          },
+          "turn": {
+            "type": "number"
+          },
+          "dueAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "effectiveAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "message": {
+            "type": "string"
+          },
+          "selfApproval": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "documentId",
+          "versionId",
+          "title",
+          "reference",
+          "version",
+          "assigneeId",
+          "assignee",
+          "submitterId",
+          "submitter",
+          "state",
+          "mode",
+          "kind",
+          "turn",
+          "dueAt",
+          "effectiveAt",
+          "message",
+          "selfApproval"
+        ]
+      },
+      "Approvals_appointAuthorityResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": ["id"]
+      },
+      "Approvals_decideApprovalResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": ["id"]
+      },
+      "Approvals_publishApprovalRuleResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": ["id"]
+      },
+      "Approvals_submitApprovalResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": ["id"]
+      },
       "Auth_acceptInvitationResponse": {
         "anyOf": [
           {
@@ -15633,6 +16723,31 @@
           }
         },
         "required": ["id", "status"]
+      },
+      "Participant": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "level": {
+            "type": "number"
+          },
+          "canPublish": {
+            "type": "boolean"
+          },
+          "roleIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": ["id", "name", "level", "canPublish", "roleIds"]
       },
       "PermissionCatalogueItem": {
         "type": "object",
@@ -19007,6 +20122,193 @@
         "additionalProperties": false,
         "description": "Supply at least one role assignment. For tenant scope omit both IDs. Company scope needs companyId. Department scope needs both companyId and departmentId."
       },
+      "ApprovalAuthorityRequest": {
+        "type": "object",
+        "properties": {
+          "membershipId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "level": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "companyId": {
+            "nullable": true,
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "departmentId": {
+            "nullable": true,
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "categoryId": {
+            "nullable": true,
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "canPublish": {
+            "type": "boolean"
+          },
+          "oversight": {
+            "type": "boolean"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 4,
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "membershipId",
+          "level",
+          "companyId",
+          "departmentId",
+          "categoryId",
+          "canPublish",
+          "oversight",
+          "active",
+          "reason"
+        ],
+        "additionalProperties": false,
+        "description": "Supply the fields shown in the schema. Replace example values with your own data."
+      },
+      "ApprovalRuleRequest": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "nullable": true,
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "categoryId": {
+            "nullable": true,
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "mode": {
+            "type": "string",
+            "enum": ["direct", "flexible", "mandatory"]
+          },
+          "policy": {
+            "type": "string",
+            "enum": ["strict", "executive", "independent"]
+          },
+          "steps": {
+            "maxItems": 12,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": ["review", "approve"]
+                },
+                "roleId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                }
+              },
+              "required": ["kind", "roleId"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["companyId", "categoryId", "mode", "policy", "steps"],
+        "additionalProperties": false,
+        "description": "Supply the fields shown in the schema. Replace example values with your own data."
+      },
+      "ApprovalSubmissionRequest": {
+        "type": "object",
+        "properties": {
+          "versionId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "ruleId": {
+            "nullable": true,
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "participants": {
+            "minItems": 1,
+            "maxItems": 12,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          "message": {
+            "default": "",
+            "type": "string",
+            "maxLength": 1000
+          },
+          "dueAt": {
+            "nullable": true,
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "effectiveAt": {
+            "nullable": true,
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          }
+        },
+        "required": ["versionId", "ruleId", "participants", "dueAt", "effectiveAt"],
+        "additionalProperties": false,
+        "description": "Supply the fields shown in the schema. Replace example values with your own data."
+      },
+      "ApprovalDecisionRequest": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "turn": {
+            "type": "integer",
+            "minimum": 0,
+            "exclusiveMinimum": true,
+            "maximum": 9007199254740991
+          },
+          "action": {
+            "type": "string",
+            "enum": ["approve", "recommend", "forward", "return", "reject", "withdraw", "reassign"]
+          },
+          "reason": {
+            "default": "",
+            "type": "string",
+            "maxLength": 1000
+          },
+          "targetId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          }
+        },
+        "required": ["requestId", "turn", "action"],
+        "additionalProperties": false,
+        "description": "Supply the fields shown in the schema. Replace example values with your own data."
+      },
       "CreateLibraryRequest": {
         "type": "object",
         "properties": {
@@ -19451,6 +20753,10 @@
             "nullable": true,
             "type": "string",
             "maxLength": 2000
+          },
+          "documentType": {
+            "type": "string",
+            "enum": ["controlled", "general"]
           },
           "folderId": {
             "nullable": true,

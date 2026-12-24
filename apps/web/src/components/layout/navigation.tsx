@@ -63,11 +63,10 @@ export const NAV_ITEMS: NavItemWithMeta[] = [
     label: 'My Tasks',
     href: '/tasks',
     group: 'workspace',
-    implemented: false,
+    implemented: true,
     requiredPermission: 'task:read',
     icon: <CheckSquareOutlined />,
-    description: 'Assigned document reviews, approvals and acknowledgements.',
-    plannedPhase: 'Task approvals and review queues are coming soon.',
+    description: 'Assigned reviews and approval requests.',
   },
   {
     key: '/favourites',

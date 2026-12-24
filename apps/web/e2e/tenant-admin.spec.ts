@@ -25,6 +25,8 @@ test.describe('V1-DocStor Tenant Administration Route Protection & UI Hygiene (P
       '/administration/roles',
       '/administration/invitations',
       '/administration/audit',
+      '/administration/approvals',
+      '/tasks',
       '/governance/audit',
       '/settings',
     ];

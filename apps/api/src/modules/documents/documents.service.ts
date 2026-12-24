@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Inject,
   Injectable,
@@ -582,12 +583,84 @@ export class DocumentsService {
         });
       }
 
+      const typeChanging =
+        input.documentType !== undefined && input.documentType !== doc.document_type;
+      let nextLifecycleStatus: string | null = null;
+      let updateEffectiveVersion = false;
+      let nextEffectiveVersionId: string | null = null;
+      let autoPublishVersionId: string | null = null;
+      let resetLatestVersionToDraftId: string | null = null;
+
+      if (typeChanging) {
+        if (['archived', 'withdrawn', 'expired'].includes(doc.lifecycle_status)) {
+          throw new ConflictException({
+            code: 'INVALID_LIFECYCLE',
+            message: 'Document type cannot be changed for archived, withdrawn, or expired records.',
+          });
+        }
+        const historyRes = await db.execute(sql`
+          SELECT 1 FROM app.approval_requests
+          WHERE tenant_id = ${auth.tenantId}::uuid AND document_id = ${documentId}::uuid
+          LIMIT 1
+        `);
+        if (historyRes.rows.length > 0) {
+          throw new ConflictException({
+            code: 'APPROVAL_HISTORY_EXISTS',
+            message: 'Document type cannot be changed once approval workflow history exists.',
+          });
+        }
+
+        const latestRes = await db.execute(sql`
+          SELECT id,
+            (
+              SELECT count(*) > 0 AND bool_and(f.is_promoted AND f.scan_status = 'clean' AND f.processing_status = 'available')
+              FROM app.document_files f
+              WHERE f.tenant_id = v.tenant_id AND f.version_id = v.id
+            ) AS all_ready
+          FROM app.document_versions v
+          WHERE v.tenant_id = ${auth.tenantId}::uuid AND v.document_id = ${documentId}::uuid
+          ORDER BY v.major_version DESC, v.minor_version DESC
+          LIMIT 1
+        `);
+        const latestVer = latestRes.rows[0] as { id: string; all_ready: boolean } | undefined;
+
+        if (input.documentType === 'general') {
+          if (doc.lifecycle_status !== 'draft') {
+            throw new ConflictException({
+              code: 'INVALID_LIFECYCLE',
+              message: 'Only draft controlled documents can be switched to general.',
+            });
+          }
+          if (latestVer?.all_ready) {
+            nextLifecycleStatus = 'effective';
+            updateEffectiveVersion = true;
+            nextEffectiveVersionId = latestVer.id;
+            autoPublishVersionId = latestVer.id;
+          }
+        } else if (input.documentType === 'controlled') {
+          if (!['draft', 'effective'].includes(doc.lifecycle_status)) {
+            throw new ConflictException({
+              code: 'INVALID_LIFECYCLE',
+              message: 'Only draft or unsubmitted general documents can be switched to controlled.',
+            });
+          }
+          nextLifecycleStatus = 'draft';
+          updateEffectiveVersion = true;
+          nextEffectiveVersionId = null;
+          if (latestVer) {
+            resetLatestVersionToDraftId = latestVer.id;
+          }
+        }
+      }
+
       try {
         await db.execute(sql`
           UPDATE app.documents
           SET title = COALESCE(${input.title ?? null}::text, title),
               description = CASE WHEN ${input.description !== undefined}::boolean THEN ${input.description ?? null}::text ELSE description END,
-
+              document_type = COALESCE(${input.documentType ?? null}::text, document_type),
+              lifecycle_status = COALESCE(${nextLifecycleStatus}::text, lifecycle_status),
+              effective_version_id = CASE WHEN ${updateEffectiveVersion}::boolean THEN ${nextEffectiveVersionId}::uuid ELSE effective_version_id END,
               category_id = COALESCE(${input.categoryId ?? null}::uuid, category_id),
               classification_id = COALESCE(${input.classificationId ?? null}::uuid, classification_id),
               owner_membership_id = COALESCE(${input.ownerMembershipId ?? null}::uuid, owner_membership_id),
@@ -599,6 +672,53 @@ export class DocumentsService {
               updated_at = now()
           WHERE tenant_id = ${auth.tenantId}::uuid AND id = ${documentId}::uuid
         `);
+        if (autoPublishVersionId) {
+          await db.execute(sql`
+            UPDATE app.document_versions
+            SET status = 'effective'
+            WHERE tenant_id = ${auth.tenantId}::uuid
+              AND document_id = ${documentId}::uuid
+              AND id = ${autoPublishVersionId}::uuid
+          `);
+          await dbRecordTenantAuditEvent(db, {
+            tenantId: auth.tenantId,
+            actorUserId: auth.actorUserId,
+            eventType: 'document.general.published',
+            targetEntityType: 'document',
+            targetEntityId: documentId,
+            outcome: 'success',
+            correlationId: auth.correlationId,
+            metadata: { version_id: autoPublishVersionId, auto_published: true },
+          });
+        }
+        if (resetLatestVersionToDraftId) {
+          await db.execute(sql`
+            UPDATE app.document_versions
+            SET status = 'draft'
+            WHERE tenant_id = ${auth.tenantId}::uuid
+              AND document_id = ${documentId}::uuid
+              AND id = ${resetLatestVersionToDraftId}::uuid
+          `);
+        }
+        if (typeChanging) {
+          await dbRecordTenantAuditEvent(db, {
+            tenantId: auth.tenantId,
+            actorUserId: auth.actorUserId,
+            eventType: 'document.type.changed',
+            targetEntityType: 'document',
+            targetEntityId: documentId,
+            outcome: 'success',
+            correlationId: auth.correlationId,
+            beforeState: {
+              document_type: doc.document_type,
+              lifecycle_status: doc.lifecycle_status,
+            },
+            afterState: {
+              document_type: input.documentType,
+              lifecycle_status: nextLifecycleStatus ?? doc.lifecycle_status,
+            },
+          });
+        }
         await dbRecordTenantAuditEvent(db, {
           tenantId: auth.tenantId,
           actorUserId: auth.actorUserId,
@@ -663,7 +783,7 @@ export class DocumentsService {
         throw new NotFoundException({ code: 'NOT_FOUND', message: 'Document not found.' });
       }
       await this.access.assertDocumentAccess(db, auth, doc, 'read', membershipId);
-      return this.loadVersionsWithFiles(db, auth.tenantId, documentId);
+      return this.loadVersionsWithFiles(db, auth.tenantId, documentId, membershipId);
     });
   }
 
@@ -779,8 +899,9 @@ export class DocumentsService {
     db: Parameters<typeof dbListDocumentVersions>[0],
     tenantId: string,
     documentId: string,
+    membershipId: string,
   ): Promise<DocumentVersionItem[]> {
-    const versions = await dbListDocumentVersions(db, tenantId, documentId);
+    const versions = await dbListDocumentVersions(db, tenantId, documentId, membershipId);
     const files = await dbListDocumentFiles(db, tenantId, documentId);
     return versions.map((v) => ({
       id: v.id,
@@ -804,7 +925,7 @@ export class DocumentsService {
     evaluate = this.access.forDocument(db, auth, doc, membershipId),
   ): Promise<DocumentDetailItem> {
     const summary = mapDocumentRow(doc);
-    const versions = await this.loadVersionsWithFiles(db, auth.tenantId, doc.id);
+    const versions = await this.loadVersionsWithFiles(db, auth.tenantId, doc.id, membershipId);
     const evalCap = async (action: Parameters<typeof evaluate>[0]) =>
       (await evaluate(action)).allowed;
     return {

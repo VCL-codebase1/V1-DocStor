@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
-import { Alert, Form, Input, Modal, Select } from 'antd';
+import { Alert, Form, Input, Modal, Radio, Select } from 'antd';
 import type {
   DocumentCategoryItem,
   DocumentClassificationItem,
@@ -32,12 +32,16 @@ export function EditMetadataModal({
   const watchedClassId = Form.useWatch('classificationId', form);
   const targetCls = classifications.find((c) => c.id === watchedClassId);
   const isDowngrade = targetCls ? targetCls.securityRank < doc.classificationRank : false;
+  const canChangeType =
+    doc.lifecycleStatus === 'draft' ||
+    (doc.documentType === 'general' && doc.lifecycleStatus === 'effective');
 
   useEffect(() => {
     if (open) {
       form.setFieldsValue({
         title: doc.title,
         description: doc.description ?? '',
+        documentType: doc.documentType,
         categoryId: doc.categoryId,
         classificationId: doc.classificationId,
         keywords: doc.keywords,
@@ -60,6 +64,9 @@ export function EditMetadataModal({
         await onSubmit({
           title: vals.title?.trim(),
           description: vals.description?.trim() ?? null,
+          ...(canChangeType && vals.documentType && vals.documentType !== doc.documentType
+            ? { documentType: vals.documentType }
+            : {}),
           categoryId: vals.categoryId,
           classificationId: vals.classificationId,
           classificationReason: vals.classificationReason?.trim() || undefined,
@@ -81,6 +88,18 @@ export function EditMetadataModal({
               .map((c) => ({ value: c.id, label: `${c.code} — ${c.name}` }))}
           />
         </Form.Item>
+        {canChangeType ? (
+          <Form.Item
+            name="documentType"
+            label="Document type"
+            extra="Switching to Controlled resets the document to Draft and unlocks the Approval tab (available only before any approval history exists)."
+          >
+            <Radio.Group>
+              <Radio.Button value="controlled">Controlled (requires approval)</Radio.Button>
+              <Radio.Button value="general">General (auto-effective once scanned)</Radio.Button>
+            </Radio.Group>
+          </Form.Item>
+        ) : null}
         {doc.capabilities.canManageClassification ? (
           <Form.Item name="classificationId" label="Classification">
             <Select

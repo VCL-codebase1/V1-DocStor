@@ -12,7 +12,7 @@ import type { DocumentAccessService } from './document-access.service.js';
 
 type Scope = Pick<
   DbDocumentRow,
-  'ownership_scope' | 'company_id' | 'department_id' | 'lifecycle_status'
+  'approval_locked' | 'ownership_scope' | 'company_id' | 'department_id' | 'lifecycle_status'
 >;
 function scoped(
   access: DocumentAccessService,
@@ -34,7 +34,11 @@ function canChange(
   doc: Scope,
   code: 'document:access_grant' | 'document:archive',
 ) {
-  return doc.lifecycle_status !== 'archived' && scoped(access, auth, doc, code);
+  return (
+    !(code === 'document:archive' && doc.approval_locked) &&
+    doc.lifecycle_status !== 'archived' &&
+    scoped(access, auth, doc, code)
+  );
 }
 export function documentActions(
   access: DocumentAccessService,

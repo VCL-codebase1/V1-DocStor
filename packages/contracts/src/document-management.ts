@@ -403,6 +403,7 @@ export const updateDocumentSchema = z
   .object({
     title: z.string().trim().min(2).max(200).optional(),
     description: z.string().trim().max(2000).nullable().optional(),
+    documentType: z.enum(DOCUMENT_TYPES).optional(),
     folderId: z.string().uuid().nullable().optional(),
     categoryId: z.string().uuid().optional(),
     classificationId: z.string().uuid().optional(),

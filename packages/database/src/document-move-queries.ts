@@ -13,6 +13,7 @@ type Source = Ownership & {
   library_id: string;
   folder_id: string | null;
   lifecycle_status: string;
+  approval_locked?: boolean;
 };
 type Destination = Ownership & { library_name: string; folder_name: string | null };
 
@@ -24,7 +25,8 @@ export async function dbLockDocumentSelection(
 ) {
   // Lock in a stable order. Match the exact update clearance even for explicit ranks below Internal.
   const result = await db.execute(sql`
- SELECT d.id,d.department_id,d.ownership_scope,d.company_id,d.library_id,d.folder_id,d.lifecycle_status
+ SELECT d.id,d.department_id,d.ownership_scope,d.company_id,d.library_id,d.folder_id,d.lifecycle_status,
+ EXISTS(SELECT 1 FROM app.approval_requests ar WHERE ar.tenant_id=d.tenant_id AND ar.document_id=d.id AND ar.state IN ('pending_approval','under_review','approved')) AS approval_locked
  FROM app.documents d
  JOIN app.document_classifications cls ON cls.tenant_id=d.tenant_id AND cls.id=d.classification_id
  JOIN app.document_libraries src ON src.tenant_id=d.tenant_id AND src.id=d.library_id
