@@ -782,6 +782,34 @@ export const DEFAULT_ROLE_TEMPLATES: readonly RoleTemplateDefinition[] = [
       'report:read',
     ],
   },
+  {
+    code: 'executive_approver',
+    name: 'Executive Approver',
+    description:
+      'Senior executive authority for group or company document oversight, review, approval and reporting.',
+    allowedScopes: ['tenant', 'company'],
+    permissions: [
+      'tenant:read',
+      'dashboard:read',
+      'organisation:read',
+      'membership:read',
+      'library:read',
+      'folder:read',
+      'document:read',
+      'document:create',
+      'document:update',
+      'document:upload',
+      'document:preview',
+      'document:download',
+      'document:version_create',
+      'document:approve',
+      'document:audit_read',
+      'governance:review',
+      'task:read',
+      'audit:read',
+      'report:read',
+    ],
+  },
 ] as const;
 
 export interface DocumentCategoryTemplate {

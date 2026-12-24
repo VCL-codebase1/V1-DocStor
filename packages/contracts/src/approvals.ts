@@ -7,6 +7,55 @@ const uuid = z
 const reason = z.string().trim().min(4).max(1000);
 export const executivePolicies = ['strict', 'executive', 'independent'] as const;
 export const approvalModes = ['direct', 'flexible', 'mandatory'] as const;
+
+export interface ApprovalAuthorityTier {
+  level: number;
+  label: string;
+  summary: string;
+  defaultCanPublish: boolean;
+}
+
+export const APPROVAL_AUTHORITY_TIERS: readonly ApprovalAuthorityTier[] = [
+  {
+    level: 20,
+    label: 'Team Lead / Supervisor',
+    summary: 'Reviews and recommends revisions, then forwards to a higher approver.',
+    defaultCanPublish: false,
+  },
+  {
+    level: 40,
+    label: 'Department / Functional Head',
+    summary: 'Group or company functional head (e.g., Head of HR, Finance, or QA).',
+    defaultCanPublish: true,
+  },
+  {
+    level: 60,
+    label: 'Company / Subsidiary Director',
+    summary: 'Executive head of an individual company or subsidiary.',
+    defaultCanPublish: true,
+  },
+  {
+    level: 80,
+    label: 'Senior Group Director',
+    summary: 'Group-level director reporting to the highest workspace executive.',
+    defaultCanPublish: true,
+  },
+  {
+    level: 100,
+    label: 'Workspace Executive',
+    summary: 'Highest authority (e.g., Group MD / CEO) covering all companies and categories.',
+    defaultCanPublish: true,
+  },
+] as const;
+
+export function getAuthorityTier(level: number): ApprovalAuthorityTier | undefined {
+  return APPROVAL_AUTHORITY_TIERS.find((tier) => tier.level === level);
+}
+
+export function formatAuthorityLevel(level: number): string {
+  const tier = getAuthorityTier(level);
+  return tier ? `${tier.label} (${level})` : `Custom Level (${level})`;
+}
 export const approvalStepSchema = z
   .object({ kind: z.enum(['review', 'approve']), roleId: uuid })
   .strict();

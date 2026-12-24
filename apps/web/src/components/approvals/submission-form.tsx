@@ -1,7 +1,12 @@
 'use client';
 import { Alert, Button, DatePicker, Form, Input, Select } from 'antd';
 type DateValue = { toISOString(): string };
-import type { ApprovalPanel, ApprovalSubmission, Participant } from '@v1-docstor/contracts';
+import {
+  formatAuthorityLevel,
+  type ApprovalPanel,
+  type ApprovalSubmission,
+  type Participant,
+} from '@v1-docstor/contracts';
 interface Values {
   recipient?: string;
   reviewer?: string;
@@ -15,8 +20,8 @@ const options = (people: Participant[], me: string) =>
     value: p.id,
     label:
       p.name +
-      ' · Level ' +
-      p.level +
+      ' · ' +
+      formatAuthorityLevel(p.level) +
       (p.id === me
         ? ' · Executive self-approval'
         : p.canPublish

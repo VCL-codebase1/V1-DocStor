@@ -1,7 +1,11 @@
 'use client';
 import { useState } from 'react';
 import { Alert, Button, Form, Input, Modal, Select, Space, Tag } from 'antd';
-import type { ApprovalAction, ApprovalPanel } from '@v1-docstor/contracts';
+import {
+  formatAuthorityLevel,
+  type ApprovalAction,
+  type ApprovalPanel,
+} from '@v1-docstor/contracts';
 import { useApprovalChange } from '@/hooks/documents/use-approvals';
 const labels: Record<ApprovalAction, string> = {
   approve: 'Approve',
@@ -93,7 +97,7 @@ export function CurrentDecision({ panel: p, id }: { panel: ApprovalPanel; id: st
                 showSearch={{ optionFilterProp: 'label' }}
                 options={p.targets.map((t) => ({
                   value: t.id,
-                  label: t.name + ' · Level ' + t.level,
+                  label: t.name + ' · ' + formatAuthorityLevel(t.level),
                 }))}
               />
             </Form.Item>

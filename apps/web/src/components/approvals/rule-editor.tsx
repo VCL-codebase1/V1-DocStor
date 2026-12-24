@@ -2,7 +2,7 @@
 import { Alert, Button, Form, Modal, Select, Space } from 'antd';
 import type { ApprovalRule, ApprovalRuleInput } from '@v1-docstor/contracts';
 import { useApprovalChange } from '@/hooks/documents/use-approvals';
-import { ScopeFields, named, type Options } from './approval-settings-editors';
+import { ScopeFields, named, type Options } from './approval-editor-fields';
 export function RuleEditor(props: Options & { initial: ApprovalRule | null }) {
   const { initial, close } = props;
   const [form] = Form.useForm<ApprovalRuleInput>();

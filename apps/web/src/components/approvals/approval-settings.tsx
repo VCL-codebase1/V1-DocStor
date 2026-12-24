@@ -2,7 +2,11 @@
 import { useState } from 'react';
 import { Alert, Button, Card, Table, Tabs, Tag } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
-import type { ApprovalAuthority, ApprovalRule } from '@v1-docstor/contracts';
+import {
+  formatAuthorityLevel,
+  type ApprovalAuthority,
+  type ApprovalRule,
+} from '@v1-docstor/contracts';
 import { useTenantApi } from '@/hooks/tenant/use-tenant-api';
 import { useApprovalSettings } from '@/hooks/documents/use-approvals';
 import { PageHeader } from '@/components/shared/page-header';
@@ -62,7 +66,7 @@ export function ApprovalSettings() {
         type="info"
         showIcon
         title="Self-approval is disabled by default."
-        description="Assign an authority level and the appropriate scoped role and clearance separately. Level 100 is reserved for workspace executives. A second administrator must manage your own appointment."
+        description="Assign an authority tier and the appropriate scoped role and clearance separately. Workspace Executive (100) covers all companies and categories. A second administrator must manage your own appointment."
       />
       <Card>
         <Tabs
@@ -86,7 +90,11 @@ export function ApprovalSettings() {
                     scroll={{ x: 770 }}
                     columns={[
                       { title: 'Member', dataIndex: 'name' },
-                      { title: 'Level', dataIndex: 'level' },
+                      {
+                        title: 'Authority tier',
+                        dataIndex: 'level',
+                        render: (level: number) => formatAuthorityLevel(level),
+                      },
                       { title: 'Scope', render: (_, row) => scope(row) },
                       {
                         title: 'Authority',
