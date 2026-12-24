@@ -29,7 +29,7 @@ export class AuthAuditService {
     }
 
     try {
-      await this.databaseService.withTransaction(async (db) => {
+      await this.databaseService.singleStatement(async (db) => {
         await recordSecurityAuditEvent(db, input);
       });
     } catch (error) {

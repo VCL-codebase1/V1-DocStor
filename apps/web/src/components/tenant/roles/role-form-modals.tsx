@@ -18,6 +18,13 @@ interface CreateRoleModalProps {
 
 export function CreateRoleModal({ open, loading, onCancel, onSubmit }: CreateRoleModalProps) {
   const [form] = Form.useForm<CreateRoleInput>();
+
+  useEffect(() => {
+    if (!open) return;
+    form.resetFields();
+    form.setFieldsValue({ allowedScopes: ['tenant', 'company'] });
+  }, [open, form]);
+
   return (
     <Modal
       open={open}
@@ -26,22 +33,16 @@ export function CreateRoleModal({ open, loading, onCancel, onSubmit }: CreateRol
         onCancel();
       }}
       title="Create custom role"
-      maskClosable={false}
+      mask={{ closable: false }}
       keyboard={false}
       destroyOnHidden
       okText="Create role"
       confirmLoading={loading}
+      closable={!loading}
+      cancelButtonProps={{ disabled: loading }}
       onOk={() => void form.submit()}
     >
-      <Form
-        form={form}
-        layout="vertical"
-        initialValues={{ allowedScopes: ['tenant', 'company'] }}
-        onFinish={(values) => {
-          onSubmit(values);
-          form.resetFields();
-        }}
-      >
+      <Form form={form} layout="vertical" onFinish={onSubmit}>
         <Form.Item
           label="Role name"
           name="name"
@@ -87,13 +88,13 @@ export function DuplicateRoleModal({
   const [form] = Form.useForm<DuplicateRoleInput>();
 
   useEffect(() => {
-    if (target) {
-      form.setFieldsValue({
-        name: `${target.name} Copy`,
-        code: `${target.code}_copy`,
-        description: target.description ?? undefined,
-      });
-    }
+    if (!target) return;
+    form.resetFields();
+    form.setFieldsValue({
+      name: `${target.name} Copy`,
+      code: `${target.code}_copy`,
+      description: target.description ?? undefined,
+    });
   }, [target, form]);
 
   return (
@@ -104,11 +105,13 @@ export function DuplicateRoleModal({
         onCancel();
       }}
       title={target ? `Duplicate "${target.name}"` : 'Duplicate role'}
-      maskClosable={false}
+      mask={{ closable: false }}
       keyboard={false}
       destroyOnHidden
       okText="Create copy"
       confirmLoading={loading}
+      closable={!loading}
+      cancelButtonProps={{ disabled: loading }}
       onOk={() => void form.submit()}
     >
       <Form
@@ -117,7 +120,6 @@ export function DuplicateRoleModal({
         onFinish={(values) => {
           if (!target) return;
           onSubmit(target.id, values);
-          form.resetFields();
         }}
       >
         <Form.Item label="New role name" name="name" rules={[{ required: true, min: 2 }]}>

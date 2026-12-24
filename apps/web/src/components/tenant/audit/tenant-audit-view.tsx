@@ -1,7 +1,7 @@
 'use client';
 
 import { SearchOutlined } from '@ant-design/icons';
-import { Card, Input, Select } from 'antd';
+import { Card, Input, Select, DatePicker } from 'antd';
 import { PageHeader } from '@/components/shared/page-header';
 import { ErrorState } from '@/components/shared/state-feedback';
 import { TenantAuditDetailModal } from '@/components/tenant/audit/tenant-audit-detail-modal';
@@ -16,6 +16,7 @@ export function TenantAuditView({ showAdminTabs = true }: { showAdminTabs?: bool
   return (
     <div className="space-y-4">
       <PageHeader
+        refresh={[vm.query]}
         title="Audit Log"
         description="Immutable security and administrative event trail scoped to your authorised tenant access."
       />
@@ -62,6 +63,48 @@ export function TenantAuditView({ showAdminTabs = true }: { showAdminTabs?: bool
           />
         </div>
 
+        <div className="mb-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          {(['actor', 'category', 'resource'] as const).map((key) => (
+            <Input
+              key={key}
+              allowClear
+              aria-label={key}
+              maxLength={80}
+              placeholder={
+                {
+                  actor: 'Actor name',
+                  category: 'Event category (e.g. document)',
+                  resource: 'Resource type',
+                }[key]
+              }
+              onChange={(e) => {
+                vm.setFilters({ ...vm.filters, [key]: e.target.value || undefined });
+                vm.setPage(1);
+              }}
+            />
+          ))}
+          <Select
+            allowClear
+            placeholder="All authorised companies"
+            aria-label="Company"
+            options={vm.companies}
+            onChange={(companyId) => {
+              vm.setFilters({ ...vm.filters, companyId });
+              vm.setPage(1);
+            }}
+          />
+          <DatePicker.RangePicker
+            className="w-full"
+            onChange={(dates) => {
+              vm.setFilters({
+                ...vm.filters,
+                fromDate: dates?.[0]?.startOf('day').toISOString(),
+                toDate: dates?.[1]?.endOf('day').toISOString(),
+              });
+              vm.setPage(1);
+            }}
+          />
+        </div>
         {vm.query.isError ? (
           <ErrorState
             title="Unable to load audit events"

@@ -8,6 +8,7 @@ import {
   Optional,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import { checkInvitationConflict, emailUnavailable } from '../auth/invitation-email.js';
 import { ConfigService } from '@nestjs/config';
 import type {
   AdminListQuery,
@@ -46,6 +47,7 @@ import {
   dbPlatformCreateTenantAdminInvitation,
   dbPlatformGetAdministrator,
   dbPlatformGetOverview,
+  dbInvitationEmailAvailable,
   dbPlatformGetSettings,
   dbPlatformGetTenant,
   dbPlatformListAdministrators,
@@ -75,6 +77,7 @@ import { SupabaseAdminService } from './supabase-admin.service.js';
 export const PLATFORM_STORE_PORT = Symbol('PLATFORM_STORE_PORT');
 
 export interface PlatformStorePort {
+  invitationEmailAvailable(email: string): Promise<boolean>;
   getOverview(actorUserId: string): Promise<DbPlatformOverviewRow>;
   listTenants(params: {
     actorUserId: string;
@@ -264,6 +267,7 @@ export class PlatformService {
     try {
       return await this.databaseService.withTransaction(async (db) => {
         const dbStore: PlatformStorePort = {
+          invitationEmailAvailable: (email) => dbInvitationEmailAvailable(db, email),
           getOverview: (actorUserId) => dbPlatformGetOverview(db, actorUserId),
           listTenants: (p) => dbPlatformListTenants(db, p),
           getTenant: (actorUserId, tenantId) => dbPlatformGetTenant(db, actorUserId, tenantId),
@@ -292,6 +296,7 @@ export class PlatformService {
   }
 
   private rethrowMappedDatabaseError(error: unknown): never {
+    checkInvitationConflict(error);
     if (
       error instanceof BadRequestException ||
       error instanceof ConflictException ||
@@ -403,7 +408,7 @@ export class PlatformService {
       targetEntityId: row.target_entity_id,
       outcome: row.outcome,
       correlationId: row.correlation_id,
-      metadata: row.metadata ?? {},
+      metadata: {},
       occurredAt: toIsoString(row.occurred_at),
     };
   }
@@ -576,6 +581,7 @@ export class PlatformService {
     expiresHours: number;
     correlationId: string;
     attemptNumber: number;
+    resend?: boolean;
   }): Promise<{ deliveryStatus: EmailDeliveryStatus; deliveryError: string | null }> {
     const appBaseUrl = this.configService.get('APP_BASE_URL', { infer: true }).replace(/\/$/, '');
     const normalizedEmail = params.recipientEmail.trim().toLowerCase();
@@ -595,46 +601,46 @@ export class PlatformService {
       return { deliveryStatus: 'not_configured', deliveryError: message };
     }
 
-    const existingAuthUser = await this.supabaseAdmin.findUserByEmail(normalizedEmail);
+    const existingAuthUser = params.resend
+      ? await this.supabaseAdmin.findUserByEmail(normalizedEmail)
+      : null;
     let actionUrl: string | null = null;
-    let isReconciledExisting = false;
-
     const activatePath = `/auth/activate?invitation=${encodeURIComponent(params.invitationId)}&scope=${params.scope}`;
+    const redirectTo = `${appBaseUrl}${activatePath}`;
+    const generated = existingAuthUser?.isConfirmed
+      ? {
+          error: 'This email is already associated with an account.',
+          actionLink: null,
+          hashedToken: null,
+        }
+      : await this.supabaseAdmin.generateInviteLink({
+          email: normalizedEmail,
+          redirectTo,
+          metadata: {
+            docstor_invitation_id: params.invitationId,
+            docstor_scope: params.scope,
+          },
+          existingUnconfirmed: Boolean(existingAuthUser),
+        });
 
-    if (existingAuthUser?.isConfirmed) {
-      isReconciledExisting = true;
-      actionUrl = `${appBaseUrl}/login?next=${encodeURIComponent(activatePath)}`;
+    if (generated.hashedToken) {
+      const verificationType = generated.verificationType ?? 'invite';
+      actionUrl = `${appBaseUrl}/auth/activate?token_hash=${encodeURIComponent(generated.hashedToken)}&type=${verificationType}&invitation=${encodeURIComponent(params.invitationId)}&scope=${params.scope}`;
+    } else if (generated.actionLink) {
+      actionUrl = generated.actionLink;
     } else {
-      const redirectTo = `${appBaseUrl}${activatePath}`;
-      const generated = await this.supabaseAdmin.generateInviteLink({
-        email: normalizedEmail,
-        redirectTo,
-        metadata: {
-          docstor_invitation_id: params.invitationId,
-          docstor_scope: params.scope,
-        },
-        existingUnconfirmed: Boolean(existingAuthUser),
-      });
-
-      if (generated.hashedToken) {
-        const verificationType = generated.verificationType ?? 'invite';
-        actionUrl = `${appBaseUrl}/auth/activate?token_hash=${encodeURIComponent(generated.hashedToken)}&type=${verificationType}&invitation=${encodeURIComponent(params.invitationId)}&scope=${params.scope}`;
-      } else if (generated.actionLink) {
-        actionUrl = generated.actionLink;
-      } else {
-        const errMsg = generated.error ?? 'Unable to generate Supabase Auth onboarding link.';
-        await this.runStore((store) =>
-          store.updateInvitationDelivery({
-            actorUserId: params.actorUserId,
-            scope: params.scope,
-            invitationId: params.invitationId,
-            deliveryStatus: 'failed',
-            deliveryError: errMsg,
-            correlationId: params.correlationId,
-          }),
-        );
-        return { deliveryStatus: 'failed', deliveryError: errMsg };
-      }
+      const errMsg = generated.error ?? 'Unable to generate Supabase Auth onboarding link.';
+      await this.runStore((store) =>
+        store.updateInvitationDelivery({
+          actorUserId: params.actorUserId,
+          scope: params.scope,
+          invitationId: params.invitationId,
+          deliveryStatus: 'failed',
+          deliveryError: errMsg,
+          correlationId: params.correlationId,
+        }),
+      );
+      return { deliveryStatus: 'failed', deliveryError: errMsg };
     }
 
     const template =
@@ -663,20 +669,17 @@ export class PlatformService {
     });
 
     if (sendResult.status === 'sent') {
-      const finalStatus: EmailDeliveryStatus = isReconciledExisting
-        ? 'reconciled_existing_user'
-        : 'sent';
       await this.runStore((store) =>
         store.updateInvitationDelivery({
           actorUserId: params.actorUserId,
           scope: params.scope,
           invitationId: params.invitationId,
-          deliveryStatus: finalStatus,
+          deliveryStatus: 'sent',
           providerRef: sendResult.providerRef ?? undefined,
           correlationId: params.correlationId,
         }),
       );
-      return { deliveryStatus: finalStatus, deliveryError: null };
+      return { deliveryStatus: 'sent', deliveryError: null };
     }
 
     const errStatus: EmailDeliveryStatus =
@@ -694,6 +697,14 @@ export class PlatformService {
     return { deliveryStatus: errStatus, deliveryError: sendResult.error };
   }
 
+  async checkPlatformInvitationEmail(email: string) {
+    return this.runStore(async (store) => ({
+      available: await store.invitationEmailAvailable(email),
+    }));
+  }
+  private async assertEmailAvailable(store: PlatformStorePort, email: string) {
+    if (!(await store.invitationEmailAvailable(email.trim().toLowerCase()))) emailUnavailable();
+  }
   async createTenant(
     principal: AuthenticatedPrincipal,
     input: CreateTenantInput,
@@ -710,6 +721,7 @@ export class PlatformService {
     const expiryHours = await this.getConfiguredExpiryHours(actorUserId);
 
     const created = await this.runStore(async (store) => {
+      if (input.initialAdmin) await this.assertEmailAvailable(store, input.initialAdmin.email);
       const tenantId = await store.createTenant({
         actorUserId,
         displayName: input.displayName,
@@ -838,8 +850,9 @@ export class PlatformService {
     const tenant = await this.getTenant(principal, tenantId);
     const expiryHours = await this.getConfiguredExpiryHours(actorUserId);
 
-    const invitationId = await this.runStore((store) =>
-      store.createTenantAdminInvitation({
+    const invitationId = await this.runStore(async (store) => {
+      await this.assertEmailAvailable(store, input.email);
+      return store.createTenantAdminInvitation({
         actorUserId,
         tenantId,
         emailNormalized: input.email.trim().toLowerCase(),
@@ -848,8 +861,8 @@ export class PlatformService {
         message: input.message,
         expiresAt: new Date(Date.now() + expiryHours * 3_600_000),
         correlationId: principal.correlationId,
-      }),
-    );
+      });
+    });
 
     const delivery = await this.dispatchInvitationEmail({
       actorUserId,
@@ -963,8 +976,9 @@ export class PlatformService {
     const actorUserId = principal.identity.userProfileId;
     const expiryHours = await this.getConfiguredExpiryHours(actorUserId);
 
-    const invitationId = await this.runStore((store) =>
-      store.createAdminInvitation({
+    const invitationId = await this.runStore(async (store) => {
+      await this.assertEmailAvailable(store, input.email);
+      return store.createAdminInvitation({
         actorUserId,
         emailNormalized: input.email.trim().toLowerCase(),
         displayName: input.displayName,
@@ -974,8 +988,8 @@ export class PlatformService {
         message: input.message,
         expiresAt: new Date(Date.now() + expiryHours * 3_600_000),
         correlationId: principal.correlationId,
-      }),
-    );
+      });
+    });
 
     const delivery = await this.dispatchInvitationEmail({
       actorUserId,
@@ -1081,6 +1095,7 @@ export class PlatformService {
       expiresHours: expiryHours,
       correlationId: principal.correlationId,
       attemptNumber: Date.now(),
+      resend: true,
     });
 
     return {

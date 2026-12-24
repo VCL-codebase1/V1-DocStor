@@ -17,6 +17,7 @@ export function BranchesView() {
   return (
     <div>
       <PageHeader
+        refresh={[vm.query]}
         title="Branches"
         description="Operational offices, laboratories, warehouses and site locations."
         actions={

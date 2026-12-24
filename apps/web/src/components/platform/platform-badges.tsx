@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button, Form, Input, Modal, Tag } from 'antd';
 import { BRAND_COLORS } from '@/theme/brand-theme';
 
@@ -128,11 +128,15 @@ export function ReasonConfirmModal({
   const [form] = Form.useForm<{ reason: string }>();
   const [submitting, setSubmitting] = useState(false);
 
+  useEffect(() => {
+    if (!open) return;
+    form.resetFields();
+  }, [open, form]);
+
   const handleFinish = async (values: { reason: string }) => {
     setSubmitting(true);
     try {
       await onConfirm(values.reason.trim());
-      form.resetFields();
     } finally {
       setSubmitting(false);
     }
@@ -145,7 +149,7 @@ export function ReasonConfirmModal({
       footer={null}
       centered
       destroyOnHidden
-      maskClosable={false}
+      mask={{ closable: false }}
       keyboard={false}
       width={460}
       title={title}

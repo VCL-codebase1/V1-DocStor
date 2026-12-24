@@ -6,13 +6,17 @@ import type {
   TenantAuditQuery,
   TenantDashboardOverview,
   TenantOnboardingChecklist,
-  TenantOnboardingMilestone,
   TenantSettingsItem,
   UpdateTenantSettingsInput,
 } from '@v1-docstor/contracts';
 import {
+  buildDocumentVisibilityContextFromScoped,
+  visibleAuditDocument,
+  dbGetDocumentDashboardStats,
+  dbGetMembershipClearanceMap,
   dbGetTenantCounts,
   dbGetTenantSettings,
+  dbListAuthorisedDocumentAuditEvents,
   dbListTenantAuditEvents,
   dbRecordTenantAuditEvent,
   eq,
@@ -35,100 +39,14 @@ function mapAuditRow(row: DbAuditEventRow): TenantAuditEventItem {
     targetEntityId: row.target_entity_id,
     outcome: row.outcome,
     correlationId: row.correlation_id,
-    metadata: row.metadata ?? {},
-    beforeState: row.before_state ?? null,
-    afterState: row.after_state ?? null,
+    metadata: {},
+    beforeState: null,
+    afterState: null,
     occurredAt: new Date(row.occurred_at).toISOString(),
   };
 }
 
-function buildOnboardingChecklist(params: {
-  settingsReviewedAt: Date | string | null;
-  totalCompanies: number;
-  totalDepartments: number;
-  totalBranches: number;
-  customRoles: number;
-  totalInvitations: number;
-  activeMembers: number;
-}): TenantOnboardingChecklist {
-  const milestones: TenantOnboardingMilestone[] = [
-    {
-      key: 'admin_activated',
-      title: 'Tenant Administrator account activated',
-      description: 'Initial administrator identity verified with mandatory MFA.',
-      status: 'completed',
-      href: '/auth/mfa/enrol',
-    },
-    {
-      key: 'settings_reviewed',
-      title: 'Tenant settings reviewed',
-      description: 'Confirm workspace timezone, locale, MFA policy and invitation expiry.',
-      status: params.settingsReviewedAt ? 'completed' : 'pending',
-      href: '/settings',
-    },
-    {
-      key: 'first_company_created',
-      title: 'First company created',
-      description: 'Create your primary operating entity or corporate subsidiary.',
-      status: params.totalCompanies > 0 ? 'completed' : 'pending',
-      href: '/organisation/companies',
-    },
-    {
-      key: 'first_department_created',
-      title: 'First department created',
-      description: 'Configure at least one department inside a company.',
-      status: params.totalDepartments > 0 ? 'completed' : 'pending',
-      href: '/organisation/departments',
-    },
-    {
-      key: 'structure_configured',
-      title: 'Organisational structure configured',
-      description: 'Add at least one operational branch or office location.',
-      status: params.totalBranches > 0 ? 'completed' : 'pending',
-      href: '/organisation/branches',
-    },
-    {
-      key: 'roles_reviewed',
-      title: 'Roles reviewed or configured',
-      description: 'Create a custom role or tailor permissions for your organisation.',
-      status: params.customRoles > 0 ? 'completed' : 'pending',
-      href: '/administration/roles',
-    },
-    {
-      key: 'first_employee_invited',
-      title: 'First employee invited',
-      description: 'Send a scoped invitation to a colleague via Docstor branded email.',
-      status: params.totalInvitations > 0 ? 'completed' : 'pending',
-      href: '/administration/invitations',
-    },
-    {
-      key: 'employee_activated',
-      title: 'Employee membership activated',
-      description: 'At least two active members collaborating inside this tenant.',
-      status: params.activeMembers > 1 ? 'completed' : 'pending',
-      href: '/administration/users',
-    },
-    {
-      key: 'document_library_setup',
-      title: 'Document Library setup',
-      description:
-        'Private object storage, folder governance and document uploads (upcoming phase).',
-      status: 'upcoming',
-      href: null,
-    },
-  ];
-
-  const actionable = milestones.filter((m) => m.status !== 'upcoming');
-  const completedCount = actionable.filter((m) => m.status === 'completed').length;
-  return {
-    completedCount,
-    totalActionableCount: actionable.length,
-    percentComplete:
-      actionable.length > 0 ? Math.round((completedCount / actionable.length) * 100) : 0,
-    milestones,
-  };
-}
-
+import { workspaceSetup } from './workspace-setup.js';
 @Injectable()
 export class TenantAdminService {
   constructor(
@@ -150,7 +68,14 @@ export class TenantAdminService {
         'organisation:read',
         'organisation:manage',
       );
-      const allowedCompanyIds = isTenantScope ? null : auth.authorisedCompanyIds;
+      const allowedCompanyIds = this.scope.getAuthorisedCompanyIdsFor(
+        auth,
+        'tenant:configure',
+        'tenant:read',
+        'organisation:read',
+        'organisation:manage',
+      );
+      const accounting = this.scope.hasTenantPermission(auth, 'tenant:configure', 'tenant:read');
       const counts = await dbGetTenantCounts(db, auth.tenantId, allowedCompanyIds);
 
       const canReadAudit =
@@ -181,20 +106,25 @@ export class TenantAdminService {
         activeCompanies: Number(counts.active_companies),
         totalDepartments,
         totalBranches,
-        activeMembers,
-        pendingInvitations: isTenantScope ? Number(counts.pending_invitations) : 0,
-        configuredRoles: isTenantScope ? Number(counts.configured_roles) : 0,
-        allocatedQuotaBytes: isTenantScope ? settings.allocated_quota_bytes : '0',
-        usedBytes: isTenantScope ? settings.used_bytes : '0',
-        onboarding: buildOnboardingChecklist({
-          settingsReviewedAt: settings.settings_reviewed_at,
-          totalCompanies,
-          totalDepartments,
-          totalBranches,
-          customRoles: Number(counts.custom_roles),
-          totalInvitations: Number(counts.total_invitations),
-          activeMembers,
-        }),
+        canViewOrganisation: allowedCompanyIds === null || allowedCompanyIds.length > 0,
+        activeMembers: this.scope.hasTenantPermission(auth, 'membership:read', 'tenant:configure')
+          ? activeMembers
+          : null,
+        pendingInvitations: this.scope.hasTenantPermission(
+          auth,
+          'invitation:read',
+          'tenant:configure',
+        )
+          ? Number(counts.pending_invitations)
+          : null,
+        configuredRoles: this.scope.hasTenantPermission(auth, 'rbac:read', 'rbac:manage')
+          ? Number(counts.configured_roles)
+          : null,
+        allocatedQuotaBytes: accounting ? settings.allocated_quota_bytes : null,
+        usedBytes: accounting ? settings.used_bytes : null,
+        onboarding: this.scope.hasTenantPermission(auth, 'tenant:configure')
+          ? await workspaceSetup(db, auth.tenantId, counts)
+          : null,
         recentActivity: recentRows.map(mapAuditRow),
       };
     });
@@ -340,40 +270,50 @@ export class TenantAdminService {
     });
   }
 
-  async getOnboarding(principal: AuthenticatedPrincipal): Promise<TenantOnboardingChecklist> {
+  async getOnboarding(
+    principal: AuthenticatedPrincipal,
+    dismiss = false,
+  ): Promise<TenantOnboardingChecklist> {
     return this.scope.runInTenant(principal, async (db, auth) => {
       await this.scope.assertTenantPermission(
         db,
         auth,
         'tenant_onboarding',
         auth.tenantId,
-        'tenant:read',
         'tenant:configure',
-        'dashboard:read',
       );
-      const settings = await dbGetTenantSettings(db, auth.tenantId);
-      const counts = await dbGetTenantCounts(db, auth.tenantId, null);
-      return buildOnboardingChecklist({
-        settingsReviewedAt: settings?.settings_reviewed_at ?? null,
-        totalCompanies: Number(counts.total_companies),
-        totalDepartments: Number(counts.total_departments),
-        totalBranches: Number(counts.total_branches),
-        customRoles: Number(counts.custom_roles),
-        totalInvitations: Number(counts.total_invitations),
-        activeMembers: Number(counts.active_members),
-      });
+      return workspaceSetup(
+        db,
+        auth.tenantId,
+        await dbGetTenantCounts(db, auth.tenantId, null),
+        dismiss,
+      );
     });
   }
-
-  async getDashboardOverview(principal: AuthenticatedPrincipal): Promise<TenantDashboardOverview> {
+  async getDashboardOverview(
+    principal: AuthenticatedPrincipal,
+    report = false,
+    companyId?: string,
+  ): Promise<TenantDashboardOverview> {
     return this.scope.runInTenant(principal, async (db, auth) => {
-      const hasTenantDashboard = this.scope.hasTenantPermission(
+      const reportScope = report ? await this.scope.reportScope(db, auth) : undefined;
+      const hasTenantDashboard =
+        !reportScope && this.scope.hasTenantPermission(auth, 'tenant:read', 'tenant:configure');
+      const orgIds = this.scope.getAuthorisedCompanyIdsFor(
         auth,
-        'dashboard:read',
-        'tenant:read',
+        'organisation:read',
+        'organisation:manage',
         'tenant:configure',
+        'tenant:read',
       );
-      const companyIds = hasTenantDashboard ? null : auth.authorisedCompanyIds;
+      const companyIds = reportScope
+        ? reportScope.companies.filter((id) => !orgIds || orgIds.includes(id))
+        : orgIds;
+      const canViewOrganisation = companyIds === null || companyIds.length > 0;
+      const canViewMembers =
+        !reportScope && this.scope.hasTenantPermission(auth, 'membership:read', 'tenant:configure');
+      const canViewInvitations =
+        !reportScope && this.scope.hasTenantPermission(auth, 'invitation:read', 'tenant:configure');
       const settings = await dbGetTenantSettings(db, auth.tenantId);
       if (!settings) {
         throw new NotFoundException({ code: 'NOT_FOUND', message: 'Tenant not found.' });
@@ -384,27 +324,64 @@ export class TenantAdminService {
         this.scope.hasTenantPermission(auth, 'audit:read') ||
         (this.scope.getAuthorisedCompanyIdsFor(auth, 'audit:read')?.length ?? 0) > 0;
       const auditCompanyIds = this.scope.getAuthorisedCompanyIdsFor(auth, 'audit:read');
-      const recentRows = canReadAudit
-        ? await dbListTenantAuditEvents(db, {
-            tenantId: auth.tenantId,
-            allowedCompanyIds: auditCompanyIds,
-            limit: 6,
-            offset: 0,
-          })
-        : [];
+      const recentRows =
+        !report && canReadAudit
+          ? await dbListTenantAuditEvents(db, {
+              tenantId: auth.tenantId,
+              allowedCompanyIds: auditCompanyIds,
+              limit: 6,
+              offset: 0,
+            })
+          : [];
 
       const totalCompanies = Number(counts.total_companies);
-      const totalDepartments = Number(counts.total_departments);
-      const totalBranches = Number(counts.total_branches);
       const activeMembers = Number(counts.active_members);
 
-      const canManageTenantOnboarding = this.scope.hasTenantPermission(
+      const canManageTenantOnboarding =
+        !report && this.scope.hasTenantPermission(auth, 'tenant:configure');
+      // Authoritative live document & storage stats scoped to caller's permissions and clearance.
+      const { membershipId } = auth;
+      const clearance = await dbGetMembershipClearanceMap(db, auth.tenantId, membershipId);
+      const visibility = buildDocumentVisibilityContextFromScoped({
+        ...auth.scoped,
+        membershipId,
+        clearance,
+      });
+      const includeTenantLibs = this.scope.hasTenantPermission(
         auth,
-        'tenant:configure',
-        'company:create',
-        'rbac:manage',
+        'library:read',
+        'library:create',
       );
-
+      const allowedLibCompanyIds = includeTenantLibs
+        ? null
+        : (this.scope.getAuthorisedCompanyIdsFor(auth, 'library:read', 'library:create') ?? []);
+      const docStats = await dbGetDocumentDashboardStats(db, {
+        tenantId: auth.tenantId,
+        membershipId,
+        hasTenantRead: visibility.hasTenantRead,
+        allowedCompanyIds: visibility.allowedCompanyIds,
+        allowedDepartmentIds: visibility.allowedDepartmentIds,
+        canUseExplicitGrants: visibility.canUseExplicitGrants,
+        tenantClearanceRank: visibility.tenantClearanceRank,
+        companyClearanceRanks: visibility.companyClearanceRanks,
+        departmentClearanceRanks: visibility.departmentClearanceRanks,
+        includeTenantLibraries: includeTenantLibs,
+        report,
+        reportScope,
+        companyId,
+        allowedLibraryCompanyIds: allowedLibCompanyIds,
+      });
+      const reservedBytes = hasTenantDashboard ? settings.reserved_bytes : null;
+      const recentDocumentRows =
+        !report && visibility.canUseExplicitGrants
+          ? ((await dbListAuthorisedDocumentAuditEvents(db, {
+              tenantId: auth.tenantId,
+              visibility,
+              companyId,
+              includeLibraryEvents:
+                !companyId && this.scope.hasTenantPermission(auth, 'library:read'),
+            })) as unknown as DbAuditEventRow[])
+          : [];
       return {
         tenantId: settings.tenant_id,
         tenantName: settings.display_name,
@@ -412,24 +389,35 @@ export class TenantAdminService {
         scopeType: hasTenantDashboard ? 'tenant' : 'company',
         companiesCount: totalCompanies,
         activeCompaniesCount: Number(counts.active_companies),
-        departmentsCount: totalDepartments,
-        branchesCount: totalBranches,
-        activeMembersCount: activeMembers,
-        pendingInvitationsCount: hasTenantDashboard ? Number(counts.pending_invitations) : 0,
-        configuredRolesCount: hasTenantDashboard ? Number(counts.configured_roles) : 0,
+        departmentsCount: Number(counts.active_departments),
+        branchesCount: Number(counts.active_branches),
+        activeMembersCount: canViewMembers ? activeMembers : 0,
+        pendingInvitationsCount: canViewInvitations ? Number(counts.pending_invitations) : 0,
+        configuredRolesCount:
+          !reportScope && this.scope.hasTenantPermission(auth, 'rbac:read', 'rbac:manage')
+            ? Number(counts.configured_roles)
+            : null,
         allocatedQuotaBytes: hasTenantDashboard ? settings.allocated_quota_bytes : null,
         usedBytes: hasTenantDashboard ? settings.used_bytes : null,
-        documentsStatus: 'upcoming',
+        reservedBytes,
+        generatedAt: new Date().toISOString(),
+        canViewOrganisation,
+        canViewMembers,
+        canViewInvitations,
+        canReadAudit,
+        canViewDocuments: Boolean(visibility.canUseExplicitGrants),
+        metrics: docStats.metrics,
+        recentDocuments: docStats.recentDocuments,
+        documentsStatus: 'live',
+        totalDocuments: docStats.totalDocuments,
+        totalLibraries: reportScope ? 0 : docStats.totalLibraries,
+        filesAwaitingProcessing: canManageTenantOnboarding ? docStats.filesAwaitingProcessing : 0,
+        quarantinedOrFailedFiles: canManageTenantOnboarding ? docStats.quarantinedOrFailedFiles : 0,
+        documentsByCompany: docStats.documentsByCompany,
+        documentsByCategory: docStats.documentsByCategory,
+        recentDocumentActivity: recentDocumentRows.map(mapAuditRow),
         onboarding: canManageTenantOnboarding
-          ? buildOnboardingChecklist({
-              settingsReviewedAt: settings.settings_reviewed_at,
-              totalCompanies,
-              totalDepartments,
-              totalBranches,
-              customRoles: Number(counts.custom_roles),
-              totalInvitations: Number(counts.total_invitations),
-              activeMembers,
-            })
+          ? await workspaceSetup(db, auth.tenantId, counts)
           : null,
         recentActivity: recentRows.map(mapAuditRow),
       };
@@ -447,9 +435,21 @@ export class TenantAdminService {
       }
 
       const offset = (query.page - 1) * query.pageSize;
+      const { membershipId } = auth;
+      const clearance = await dbGetMembershipClearanceMap(db, auth.tenantId, membershipId);
+      const visibility = buildDocumentVisibilityContextFromScoped({
+        ...auth.scoped,
+        membershipId,
+        clearance,
+      });
       const rows = await dbListTenantAuditEvents(db, {
         tenantId: auth.tenantId,
         allowedCompanyIds,
+        actor: query.actor,
+        category: query.category,
+        resource: query.resource,
+        companyId: query.companyId,
+        documentPredicate: visibleAuditDocument(visibility),
         eventType: query.eventType,
         outcome: query.outcome,
         fromDate: query.fromDate,

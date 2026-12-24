@@ -181,7 +181,14 @@ export class SupabaseAdminService implements SupabaseAdminPort {
         };
       }
 
-      if (!error.message.toLowerCase().includes('already')) {
+      // Never turn a conflicting new invitation into a sign-in link.
+      if (error.message.toLowerCase().includes('already')) {
+        return {
+          authUserId: null,
+          actionLink: null,
+          error: 'This email is already associated with an account.',
+        };
+      } else {
         this.logger.warn(`Failed to generate Supabase invite link: ${error.message}`);
         return {
           authUserId: null,

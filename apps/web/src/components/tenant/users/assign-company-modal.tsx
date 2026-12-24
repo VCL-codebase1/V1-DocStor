@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect } from 'react';
 import { Form, Input, Modal, Select } from 'antd';
 import type { CompanySummaryItem } from '@v1-docstor/contracts';
 
@@ -19,25 +20,26 @@ export function AssignCompanyModal({
   onSubmit,
 }: AssignCompanyModalProps) {
   const [form] = Form.useForm<{ companyId: string; jobTitle?: string }>();
+
+  useEffect(() => {
+    if (!open) return;
+    form.resetFields();
+  }, [open, form]);
+
   return (
     <Modal
       open={open}
       onCancel={onCancel}
       title="Assign company membership"
-      maskClosable={false}
+      mask={{ closable: false }}
       keyboard={false}
       destroyOnHidden
       confirmLoading={loading}
+      closable={!loading}
+      cancelButtonProps={{ disabled: loading }}
       onOk={() => void form.submit()}
     >
-      <Form
-        form={form}
-        layout="vertical"
-        onFinish={(v) => {
-          onSubmit(v);
-          form.resetFields();
-        }}
-      >
+      <Form form={form} layout="vertical" onFinish={onSubmit}>
         <Form.Item label="Company" name="companyId" rules={[{ required: true }]}>
           <Select options={companies.map((c) => ({ value: c.id, label: c.displayName }))} />
         </Form.Item>

@@ -170,7 +170,7 @@ export class OrganisationController {
   // --- Departments ---
 
   @Get('departments')
-  @ApiOperation({ summary: 'List authorised company-scoped departments' })
+  @ApiOperation({ summary: 'List authorised group and company departments' })
   listDepartments(
     @CurrentPrincipal() principal: AuthenticatedPrincipal,
     @Query() rawQuery: Record<string, unknown>,
@@ -195,7 +195,10 @@ export class OrganisationController {
   }
 
   @Post('departments')
-  @ApiOperation({ summary: 'Create a department inside an authorised company' })
+  @ApiOperation({
+    summary:
+      'Create a company department or group department with all or selected company coverage',
+  })
   createDepartment(
     @CurrentPrincipal() principal: AuthenticatedPrincipal,
     @Body() rawBody: unknown,
@@ -211,7 +214,9 @@ export class OrganisationController {
   }
 
   @Patch('departments/:departmentId')
-  @ApiOperation({ summary: 'Update department metadata or parent department (cycle-checked)' })
+  @ApiOperation({
+    summary: 'Update department details, group coverage or parent within the same scope',
+  })
   updateDepartment(
     @CurrentPrincipal() principal: AuthenticatedPrincipal,
     @Param('departmentId', new ParseUUIDPipe()) departmentId: string,

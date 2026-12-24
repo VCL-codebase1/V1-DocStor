@@ -1,4 +1,4 @@
-import { sql } from 'drizzle-orm';
+import { sql, type SQL } from 'drizzle-orm';
 import type { DatabaseClient } from './client.js';
 
 /**
@@ -47,11 +47,16 @@ export interface DbTenantSettingsRow {
   allow_company_review_override: boolean;
   allocated_quota_bytes: string;
   used_bytes: string;
+  reserved_bytes: string;
   settings_reviewed_at: Date | string | null;
   updated_at: Date | string;
 }
 
 export interface DbTenantCountsRow {
+  setup_reviewed: Date | string | null;
+  libraries: string;
+  active_departments: string;
+  active_branches: string;
   total_companies: string;
   active_companies: string;
   total_departments: string;
@@ -89,8 +94,10 @@ export interface DbCompanyRow {
 export interface DbDepartmentRow {
   id: string;
   tenant_id: string;
-  company_id: string;
-  company_name: string;
+  company_id: string | null;
+  coverage: 'all' | 'selected' | null;
+  covered_companies: Array<{ id: string; name: string }>;
+  company_name: string | null;
   parent_department_id: string | null;
   parent_department_name: string | null;
   name: string;
@@ -230,7 +237,7 @@ export async function dbGetTenantSettings(
       ts.allow_company_branding_override,
       ts.allow_company_review_override,
       tsu.allocated_quota_bytes::text AS allocated_quota_bytes,
-      tsu.used_bytes::text AS used_bytes,
+      tsu.used_bytes::text AS used_bytes,tsu.reserved_bytes::text AS reserved_bytes,
       ts.settings_reviewed_at,
       ts.updated_at
     FROM app.tenants t
@@ -278,6 +285,10 @@ export async function dbGetTenantCounts(
   const res = await db.execute(sql`
     SELECT
       (SELECT count(*)::text FROM app.companies WHERE tenant_id = ${tenantId}::uuid AND status <> 'archived' AND ${companyFilter}) AS total_companies,
+ (SELECT settings_reviewed_at FROM app.tenant_settings WHERE tenant_id=${tenantId}::uuid) AS setup_reviewed,
+ (SELECT count(*)::text FROM app.document_libraries WHERE tenant_id=${tenantId}::uuid AND status='active') AS libraries,
+ (SELECT count(*)::text FROM app.departments WHERE tenant_id=${tenantId}::uuid AND status='active' AND ${childCompanyFilter}) AS active_departments,
+ (SELECT count(*)::text FROM app.branches WHERE tenant_id=${tenantId}::uuid AND status='active' AND ${childCompanyFilter}) AS active_branches,
       (SELECT count(*)::text FROM app.companies WHERE tenant_id = ${tenantId}::uuid AND status = 'active' AND ${companyFilter}) AS active_companies,
       (SELECT count(*)::text FROM app.departments WHERE tenant_id = ${tenantId}::uuid AND status <> 'archived' AND ${childCompanyFilter}) AS total_departments,
       (SELECT count(*)::text FROM app.branches WHERE tenant_id = ${tenantId}::uuid AND status <> 'archived' AND ${childCompanyFilter}) AS total_branches,
@@ -423,6 +434,8 @@ export async function dbListDepartments(
     tenantId: string;
     allowedCompanyIds: string[] | null;
     allowedDepartmentIds?: string[] | null;
+    departmentId?: string;
+    scope?: 'company' | 'group';
     companyId?: string;
     status?: string;
     search?: string;
@@ -444,7 +457,11 @@ export async function dbListDepartments(
       d.id,
       d.tenant_id,
       d.company_id,
-      c.display_name AS company_name,
+      c.display_name AS company_name,d.coverage,
+      COALESCE((SELECT jsonb_agg(jsonb_build_object('id',co.id,'name',co.display_name) ORDER BY co.display_name)
+        FROM app.department_coverage dc JOIN app.companies co ON co.tenant_id=dc.tenant_id AND co.id=dc.company_id
+        WHERE dc.tenant_id=d.tenant_id AND dc.department_id=d.id AND ${params.allowedCompanyIds === null ? sql`true` : sql`dc.company_id=ANY(${sqlUuidArray(params.allowedCompanyIds)})`}
+      ),'[]'::jsonb) AS covered_companies,
       d.parent_department_id,
       pd.name AS parent_department_name,
       d.name,
@@ -456,14 +473,16 @@ export async function dbListDepartments(
       d.updated_at,
       count(*) OVER()::text AS total_count
     FROM app.departments d
-    INNER JOIN app.companies c ON c.tenant_id = d.tenant_id AND c.id = d.company_id
-    LEFT JOIN app.departments pd ON pd.tenant_id = d.tenant_id AND pd.company_id = d.company_id AND pd.id = d.parent_department_id
+    LEFT JOIN app.companies c ON c.tenant_id = d.tenant_id AND c.id = d.company_id
+    LEFT JOIN app.departments pd ON pd.tenant_id = d.tenant_id AND pd.company_id IS NOT DISTINCT FROM d.company_id AND pd.id = d.parent_department_id
     WHERE d.tenant_id = ${params.tenantId}::uuid
       AND ${scopeFilter}
+      AND (${params.departmentId ?? null}::uuid IS NULL OR d.id=${params.departmentId ?? null}::uuid)
+      AND (${params.scope ?? null}::text IS NULL OR (d.company_id IS NULL)=(${params.scope ?? null}::text='group'))
       AND (${params.companyId ?? null}::uuid IS NULL OR d.company_id = ${params.companyId ?? null}::uuid)
       AND (${params.status ?? null}::text IS NULL OR d.status = ${params.status ?? null}::text)
       AND (${pattern}::text IS NULL OR d.name ILIKE ${pattern} OR d.code ILIKE ${pattern})
-    ORDER BY c.display_name ASC, d.name ASC
+    ORDER BY c.display_name ASC NULLS FIRST, d.name ASC,d.id
     LIMIT ${params.limit}::integer
     OFFSET ${params.offset}::integer
   `);
@@ -588,6 +607,11 @@ export async function dbListTenantAuditEvents(
   params: {
     tenantId: string;
     allowedCompanyIds: string[] | null;
+    documentPredicate?: SQL;
+    actor?: string;
+    resource?: string;
+    category?: string;
+    companyId?: string;
     eventType?: string;
     outcome?: string;
     fromDate?: string;
@@ -620,21 +644,24 @@ export async function dbListTenantAuditEvents(
       e.target_entity_id,
       e.outcome,
       e.correlation_id,
-      e.metadata,
-      e.before_state,
-      e.after_state,
+'{}'::jsonb AS metadata,NULL AS before_state,NULL AS after_state,
       e.occurred_at,
       count(*) OVER()::text AS total_count
     FROM audit.events e
     LEFT JOIN app.user_profiles up ON up.id = e.actor_user_id
     WHERE e.tenant_id = ${params.tenantId}::uuid
-      AND ${scopeFilter}
+ AND ${scopeFilter}
+ AND ( (e.event_type NOT LIKE 'document.%' AND e.target_entity_type NOT IN ('document','document_file','document_version','document_access_grant') AND NOT (e.metadata ? 'document_id')) OR ${params.documentPredicate ?? sql`false`} )
+ AND (${params.actor ?? null}::text IS NULL OR strpos(lower(up.display_name),lower(${params.actor ?? null}::text))>0)
+ AND (${params.category ?? null}::text IS NULL OR split_part(e.event_type,'.',1)=${params.category ?? null}::text)
+ AND (${params.resource ?? null}::text IS NULL OR e.target_entity_type=${params.resource ?? null}::text)
+ AND (${params.companyId ?? null}::text IS NULL OR e.metadata->>'company_id'=${params.companyId ?? null}::text OR (e.target_entity_type='company' AND e.target_entity_id=${params.companyId ?? null}::text))
       AND (${params.eventType ?? null}::text IS NULL OR e.event_type = ${params.eventType ?? null}::text)
       AND (${params.outcome ?? null}::text IS NULL OR e.outcome = ${params.outcome ?? null}::text)
       AND (${params.fromDate ?? null}::timestamptz IS NULL OR e.occurred_at >= ${params.fromDate ?? null}::timestamptz)
       AND (${params.toDate ?? null}::timestamptz IS NULL OR e.occurred_at <= ${params.toDate ?? null}::timestamptz)
       AND (${pattern}::text IS NULL OR e.event_type ILIKE ${pattern} OR e.target_entity_type ILIKE ${pattern} OR COALESCE(up.display_name, '') ILIKE ${pattern})
-    ORDER BY e.occurred_at DESC
+    ORDER BY e.occurred_at DESC,e.id DESC
     LIMIT ${params.limit}::integer
     OFFSET ${params.offset}::integer
   `);

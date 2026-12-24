@@ -84,13 +84,25 @@ export const invitationCompanyAssignments = appSchema.table(
     id: uuid('id').defaultRandom().primaryKey(),
     tenantId: uuid('tenant_id').notNull(),
     invitationId: uuid('invitation_id').notNull(),
-    companyId: uuid('company_id').notNull(),
+    companyId: uuid('company_id'),
     departmentId: uuid('department_id'),
     jobTitle: text('job_title'),
     isPrimary: boolean('is_primary').notNull().default(false),
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
   },
   (t) => [
+    foreignKey({
+      name: 'invitation_company_assignments_dept_tenant_fk',
+      columns: [t.tenantId, t.departmentId],
+      foreignColumns: [departments.tenantId, departments.id],
+    }).onDelete('restrict'),
+    uniqueIndex('inv_group_assignment_uq')
+      .on(t.tenantId, t.invitationId, t.departmentId)
+      .where(sql`${t.companyId} IS NULL`),
+    check(
+      'inv_group_assignment_chk',
+      sql`${t.companyId} IS NOT NULL OR (${t.departmentId} IS NOT NULL AND NOT ${t.isPrimary} AND ${t.jobTitle} IS NULL)`,
+    ),
     uniqueIndex('invitation_company_assignments_uq').on(
       t.tenantId,
       t.invitationId,
@@ -129,6 +141,11 @@ export const invitationRoleAssignments = appSchema.table(
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
   },
   (t) => [
+    foreignKey({
+      name: 'invitation_role_assignments_dept_tenant_fk',
+      columns: [t.tenantId, t.departmentId],
+      foreignColumns: [departments.tenantId, departments.id],
+    }).onDelete('restrict'),
     uniqueIndex('invitation_role_assignments_uq').on(
       t.tenantId,
       t.invitationId,
@@ -166,7 +183,7 @@ export const invitationRoleAssignments = appSchema.table(
       sql`(
         (${t.scopeType} = 'tenant' AND ${t.companyId} IS NULL AND ${t.departmentId} IS NULL) OR
         (${t.scopeType} = 'company' AND ${t.companyId} IS NOT NULL AND ${t.departmentId} IS NULL) OR
-        (${t.scopeType} = 'department' AND ${t.companyId} IS NOT NULL AND ${t.departmentId} IS NOT NULL)
+        (${t.scopeType} = 'department' AND ${t.departmentId} IS NOT NULL)
       )`,
     ),
   ],

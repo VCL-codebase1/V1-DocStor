@@ -19,7 +19,7 @@ export function InvitationDetailModal({ invitation, onClose }: InvitationDetailM
       open={invitation !== null}
       onCancel={onClose}
       footer={null}
-      maskClosable={false}
+      mask={{ closable: false }}
       keyboard={false}
       width={620}
       title="Invitation details"
@@ -49,13 +49,21 @@ export function InvitationDetailModal({ invitation, onClose }: InvitationDetailM
             <Descriptions.Item label="Expires">
               {formatDateShort(invitation.expiresAt)}
             </Descriptions.Item>
+            {invitation.groupDepartments.length > 0 && (
+              <Descriptions.Item label="Group departments">
+                {invitation.groupDepartments.map((d) => d.name).join(', ')}
+              </Descriptions.Item>
+            )}
           </Descriptions>
 
           <div>
             <div className="mb-1.5 text-[12px] font-semibold">Assigned roles</div>
             <Space wrap>
               {invitation.roleAssignments.map((ra) => (
-                <Tag key={`${ra.roleId}-${ra.scopeType}-${ra.companyId ?? 'all'}`} color="gold">
+                <Tag
+                  key={`${ra.roleId}-${ra.scopeType}-${ra.departmentId ?? ra.companyId ?? 'all'}`}
+                  color="gold"
+                >
                   {ra.roleName} ({ra.scopeType}
                   {ra.companyName ? `: ${ra.companyName}` : ''}
                   {ra.departmentName ? ` / ${ra.departmentName}` : ''})

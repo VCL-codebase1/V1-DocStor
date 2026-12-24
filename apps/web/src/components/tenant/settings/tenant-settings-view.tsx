@@ -1,5 +1,6 @@
 'use client';
 
+import { SetupHistory } from '@/components/dashboard/setup-status';
 import { useEffect } from 'react';
 import { SaveOutlined } from '@ant-design/icons';
 import { Alert, App, Button, Form, Skeleton } from 'antd';
@@ -82,6 +83,7 @@ export function TenantSettingsView() {
         }
       />
 
+      {vm.canEdit && <SetupHistory />}
       <PlatformControlledCard settings={vm.query.data} />
 
       <Alert

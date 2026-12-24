@@ -18,6 +18,7 @@ import type {
   MembershipListQuery,
   PaginatedResponse,
   PermissionCatalogueItem,
+  PermissionCatalogueQuery,
   RoleAssignmentItem,
   RoleDetailItem,
   RoleListQuery,
@@ -76,9 +77,14 @@ export function fetchTenantOnboarding(token: string, tenantId: string) {
   return apiFetch<TenantOnboardingChecklist>('/tenant/onboarding', token, { tenantId });
 }
 
-export function fetchDashboardOverview(token: string, tenantId: string, companyId?: string) {
+export function fetchDashboardOverview(
+  token: string,
+  tenantId: string,
+  companyId?: string,
+  report = false,
+) {
   return apiFetch<TenantDashboardOverview>(
-    `/dashboard/overview${buildQs({ companyId: companyId && companyId !== 'all' ? companyId : undefined })}`,
+    `/dashboard/overview${buildQs({ report: report ? 'true' : undefined, companyId: companyId && companyId !== 'all' ? companyId : undefined })}`,
     token,
     { tenantId },
   );
@@ -337,8 +343,12 @@ export function revokeDepartmentMembership(
 }
 
 // Permissions & Roles
-export function fetchPermissionsCatalogue(token: string, tenantId: string) {
-  return apiFetch<PermissionCatalogueItem[]>('/permissions', token, { tenantId });
+export function fetchPermissionsCatalogue(
+  token: string,
+  tenantId: string,
+  query: PermissionCatalogueQuery = {},
+) {
+  return apiFetch<PermissionCatalogueItem[]>('/permissions' + buildQs(query), token, { tenantId });
 }
 
 export function fetchRoles(token: string, tenantId: string, query: Partial<RoleListQuery> = {}) {

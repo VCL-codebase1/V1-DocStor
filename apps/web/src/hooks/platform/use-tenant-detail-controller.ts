@@ -159,7 +159,7 @@ export function useTenantDetailController() {
     tenant: tenantQuery.data,
     isLoading: tenantQuery.isLoading,
     error: tenantQuery.error,
-    invitations: invitationsQuery.data?.items ?? [],
+    invitationsQuery,
     savingEdit: updateTenant.isPending,
     lifecycleModal,
     setLifecycleModal,

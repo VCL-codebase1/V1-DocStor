@@ -1,6 +1,7 @@
 'use client';
+import { ownerOptions, departmentOwner } from '@/lib/department-options';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Form, Modal, Select } from 'antd';
 import type {
   AssignRoleInput,
@@ -38,31 +39,44 @@ export function AssignRoleModal({
   const [scope, setScope] = useState<RoleScopeType>('tenant');
   const [companyId, setCompanyId] = useState<string | undefined>(undefined);
 
+  useEffect(() => {
+    if (!open) return;
+    form.resetFields();
+    form.setFieldsValue({
+      scopeType: 'tenant',
+      roleId: undefined,
+      companyId: undefined,
+      departmentId: undefined,
+    });
+  }, [open, form]);
+
   return (
     <Modal
       open={open}
       onCancel={onCancel}
       title="Assign scoped role"
-      maskClosable={false}
+      mask={{ closable: false }}
       keyboard={false}
       destroyOnHidden
+      afterClose={() => {
+        setScope('tenant');
+        setCompanyId(undefined);
+      }}
       confirmLoading={loading}
+      closable={!loading}
+      cancelButtonProps={{ disabled: loading }}
       onOk={() => void form.submit()}
     >
       <Form
         form={form}
         layout="vertical"
-        initialValues={{ scopeType: 'tenant' }}
         onFinish={(v) => {
           onSubmit({
             roleId: v.roleId,
             scopeType: v.scopeType,
-            companyId: v.scopeType === 'tenant' ? null : (v.companyId ?? null),
+            companyId: v.scopeType === 'tenant' ? null : (departmentOwner(v.companyId) ?? null),
             departmentId: v.scopeType === 'department' ? (v.departmentId ?? null) : null,
           });
-          form.resetFields();
-          setScope('tenant');
-          setCompanyId(undefined);
         }}
       >
         <Form.Item label="Role" name="roleId" rules={[{ required: true }]}>
@@ -77,6 +91,7 @@ export function AssignRoleModal({
           <Select
             onChange={(val: RoleScopeType) => {
               setScope(val);
+              setCompanyId(undefined);
               form.setFieldsValue({ companyId: undefined, departmentId: undefined });
             }}
             options={[
@@ -87,13 +102,13 @@ export function AssignRoleModal({
           />
         </Form.Item>
         {scope !== 'tenant' ? (
-          <Form.Item label="Company" name="companyId" rules={[{ required: true }]}>
+          <Form.Item label="Organisation" name="companyId" rules={[{ required: true }]}>
             <Select
               onChange={(val) => {
                 setCompanyId(val);
                 form.setFieldValue('departmentId', undefined);
               }}
-              options={companies.map((c) => ({ value: c.id, label: c.displayName }))}
+              options={ownerOptions(companies, scope === 'department')}
             />
           </Form.Item>
         ) : null}
@@ -102,7 +117,7 @@ export function AssignRoleModal({
             <Select
               disabled={!companyId}
               options={departments
-                .filter((d) => d.companyId === companyId)
+                .filter((d) => d.companyId === departmentOwner(companyId))
                 .map((d) => ({ value: d.id, label: d.name }))}
             />
           </Form.Item>

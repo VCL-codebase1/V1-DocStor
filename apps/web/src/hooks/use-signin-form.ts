@@ -20,6 +20,13 @@ export function useSignInForm() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const nextTarget = sanitizeRedirectPath(searchParams.get('next'), '/dashboard');
+  const reasonParam = searchParams.get('reason');
+  const sessionTimeoutNotice =
+    reasonParam === 'session_idle'
+      ? 'Your session timed out due to inactivity. Please sign in again to continue.'
+      : reasonParam === 'session_expired'
+        ? 'Your session has expired. Please sign in again to continue.'
+        : null;
 
   const handleSubmit = async (values: SignInFormValues) => {
     setSubmitting(true);
@@ -126,6 +133,7 @@ export function useSignInForm() {
   return {
     submitting,
     errorMessage,
+    sessionTimeoutNotice,
     dismissError: () => setErrorMessage(null),
     handleSubmit,
   };

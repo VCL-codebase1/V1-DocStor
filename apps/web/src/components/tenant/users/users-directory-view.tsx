@@ -17,6 +17,7 @@ export function UsersDirectoryView() {
   return (
     <div className="space-y-4">
       <PageHeader
+        refresh={[vm.query]}
         title="Users & Memberships"
         description="Manage tenant members, organisational placements, lifecycle status, and scoped role assignments."
         actions={

@@ -70,6 +70,8 @@ export function EmployeeInvitationWizard({
       subtitle: 'Optionally assign the user to one or more companies and departments.',
       content: (
         <WizardOrgStep
+          groupIds={vm.groupDepartmentIds}
+          setGroupIds={vm.setGroupDepartmentIds}
           drafts={vm.companyDrafts}
           companies={vm.companies}
           departments={vm.departments}

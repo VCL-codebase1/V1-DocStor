@@ -1,4 +1,5 @@
 'use client';
+import { InvitationEmailField } from '@/components/shared/invitation-email-field';
 
 import { Alert, Col, Form, Input, InputNumber, Row, Select, Switch } from 'antd';
 import { TENANT_TYPES } from '@v1-docstor/contracts';
@@ -241,16 +242,12 @@ export function CreateTenantWizard({ wizard }: CreateTenantWizardProps) {
                           </Form.Item>
                         </Col>
                         <Col xs={24} sm={12}>
-                          <Form.Item
+                          <InvitationEmailField
+                            scope="platform"
                             label="Administrator Email"
                             name="initialAdminEmail"
-                            rules={[
-                              { required: true, message: 'Enter email address.' },
-                              { type: 'email', message: 'Enter valid email.' },
-                            ]}
-                          >
-                            <Input placeholder="admin@organisation.com" />
-                          </Form.Item>
+                            placeholder="admin@organisation.com"
+                          />
                         </Col>
                       </Row>
                       <Form.Item

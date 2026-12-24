@@ -33,6 +33,12 @@ const webEnvSchema = z.object({
   NEXT_PUBLIC_API_URL: z.string().url().default('http://localhost:3001/api/v1'),
   NEXT_PUBLIC_SUPABASE_URL: optionalHttpUrl,
   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: optionalPublishableKey,
+  NEXT_PUBLIC_MAX_UPLOAD_FILE_BYTES: z.coerce
+    .number()
+    .int()
+    .min(1024)
+    .max(104_857_600)
+    .default(52_428_800),
 });
 
 export type WebEnv = z.infer<typeof webEnvSchema>;
@@ -43,6 +49,7 @@ function parseWebEnv(): WebEnv {
     NEXT_PUBLIC_API_URL: process.env.NEXT_PUBLIC_API_URL || undefined,
     NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,
     NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
+    NEXT_PUBLIC_MAX_UPLOAD_FILE_BYTES: process.env.NEXT_PUBLIC_MAX_UPLOAD_FILE_BYTES || undefined,
   });
 
   if (!parsed.success) {

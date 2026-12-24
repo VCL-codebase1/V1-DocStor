@@ -1,14 +1,16 @@
 import { type INestApplication, ValidationPipe } from '@nestjs/common';
+import type { Request, Response, NextFunction } from 'express';
 import { ConfigService } from '@nestjs/config';
 import { DocumentBuilder, type OpenAPIObject, SwaggerModule } from '@nestjs/swagger';
 import { GlobalHttpExceptionFilter } from './common/filters/http-exception.filter.js';
+import { documentOperations } from './openapi/document.js';
 import type { ApiEnv } from './config/env.schema.js';
 
 export function createSwaggerDocument(app: INestApplication, appVersion: string): OpenAPIObject {
   const swaggerConfig = new DocumentBuilder()
     .setTitle('V1-DocStor API')
     .setDescription(
-      'Enterprise document management, document control, records governance, and multi-tenant Platform Administration REST API (/api/v1).',
+      'Start with GET /api/v1/health. For protected calls, sign in to Docstor and enter your Supabase access token in Authorize without the Bearer prefix. Use GET /api/v1/me/workspaces to find X-Tenant-Id. Replace all demonstration IDs and email addresses before executing. Writes affect the connected environment.',
     )
     .setVersion(appVersion)
     .addTag('Health', 'Service liveness and restricted PostgreSQL runtime readiness probes')
@@ -35,10 +37,14 @@ export function createSwaggerDocument(app: INestApplication, appVersion: string)
     })
     .build();
 
-  return SwaggerModule.createDocument(app, swaggerConfig);
+  return documentOperations(SwaggerModule.createDocument(app, swaggerConfig));
 }
 
 export function configureApp(app: INestApplication): Pick<ApiEnv, 'PORT' | 'NODE_ENV'> {
+  app.use((_request: Request, response: Response, next: NextFunction) => {
+    response.setHeader('Cache-Control', 'private, no-store');
+    next();
+  });
   const configService = app.get<ConfigService<ApiEnv, true>>(ConfigService);
 
   const nodeEnv = configService.get('NODE_ENV', { infer: true });
@@ -76,6 +82,12 @@ export function configureApp(app: INestApplication): Pick<ApiEnv, 'PORT' | 'NODE
     const document = createSwaggerDocument(app, appVersion);
     SwaggerModule.setup('api/docs', app, document, {
       jsonDocumentUrl: 'api/docs-json',
+      swaggerOptions: {
+        filter: true,
+        displayRequestDuration: true,
+        persistAuthorization: false,
+        validatorUrl: null,
+      },
     });
   }
 

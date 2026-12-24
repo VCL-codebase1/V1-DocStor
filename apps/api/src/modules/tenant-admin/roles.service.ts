@@ -12,6 +12,7 @@ import type {
   DuplicateRoleInput,
   PaginatedResponse,
   PermissionCatalogueItem,
+  PermissionCatalogueQuery,
   RoleAssignmentItem,
   RoleDetailItem,
   RoleListQuery,
@@ -37,6 +38,7 @@ import {
   type DbRoleRow,
 } from '@v1-docstor/database';
 import type { AuthenticatedPrincipal } from '../auth/auth.types.js';
+import { permissionComparison } from './permission-comparison.js';
 import { TenantScopeService, translateTenantDbError } from './tenant-scope.service.js';
 
 function mapRoleRow(row: DbRoleRow): RoleSummaryItem {
@@ -62,7 +64,10 @@ export class RolesService {
     private readonly scope: TenantScopeService,
   ) {}
 
-  async listPermissions(principal: AuthenticatedPrincipal): Promise<PermissionCatalogueItem[]> {
+  async listPermissions(
+    principal: AuthenticatedPrincipal,
+    query: PermissionCatalogueQuery = {},
+  ): Promise<PermissionCatalogueItem[]> {
     return this.scope.runInTenant(principal, async (db, auth) => {
       const canRead =
         this.scope.hasTenantPermission(auth, 'rbac:read', 'rbac:manage', 'rbac:role_create') ||
@@ -72,7 +77,7 @@ export class RolesService {
         await this.scope.assertTenantPermission(db, auth, 'permissions', null, 'rbac:read');
       }
 
-      const delegable = this.scope.getDelegablePermissionSet(auth, 'tenant');
+      const compare = permissionComparison(this.scope, auth, query);
       const rows = await dbListPermissionsCatalogue(db);
       return rows.map((row) => ({
         code: row.code,
@@ -88,7 +93,7 @@ export class RolesService {
           'department',
         ]) as RoleScopeType[],
         status: row.status,
-        canDelegate: row.is_delegable && delegable.has(row.code),
+        ...compare(row.code, row.is_delegable),
       }));
     });
   }
@@ -620,7 +625,7 @@ export class RolesService {
         FROM app.role_assignments ra
         INNER JOIN app.roles r ON r.tenant_id = ra.tenant_id AND r.id = ra.role_id
         LEFT JOIN app.companies c ON c.tenant_id = ra.tenant_id AND c.id = ra.company_id
-        LEFT JOIN app.departments d ON d.tenant_id = ra.tenant_id AND d.company_id = ra.company_id AND d.id = ra.department_id
+        LEFT JOIN app.departments d ON d.tenant_id = ra.tenant_id AND d.company_id IS NOT DISTINCT FROM ra.company_id AND d.id = ra.department_id
         WHERE ra.tenant_id = ${auth.tenantId}::uuid
           AND ra.tenant_membership_id = ${membershipId}::uuid
         ORDER BY ra.status ASC, ra.granted_at DESC
@@ -668,7 +673,7 @@ export class RolesService {
     input: AssignRoleInput,
   ) {
     return this.scope.runInTenant(principal, async (db, auth) => {
-      if (input.scopeType === 'tenant') {
+      if (!input.companyId) {
         await this.scope.assertTenantPermission(
           db,
           auth,
@@ -755,14 +760,14 @@ export class RolesService {
           });
         }
       }
-      if (input.departmentId && input.companyId) {
+      if (input.departmentId) {
         const [dept] = await db
           .select()
           .from(departments)
           .where(
             and(
               eq(departments.tenantId, auth.tenantId),
-              eq(departments.companyId, input.companyId),
+              sql`${departments.companyId} IS NOT DISTINCT FROM ${input.companyId ?? null}::uuid`,
               eq(departments.id, input.departmentId),
             ),
           )
@@ -770,7 +775,7 @@ export class RolesService {
         if (!dept || dept.status !== 'active') {
           throw new BadRequestException({
             code: 'INVALID_REFERENCE',
-            message: 'Assigned department must exist and be active inside the selected company.',
+            message: 'Select an active department in the chosen scope.',
           });
         }
       }
@@ -856,7 +861,7 @@ export class RolesService {
         throw new NotFoundException({ code: 'NOT_FOUND', message: 'Role assignment not found.' });
       }
 
-      if (existing.scopeType === 'tenant') {
+      if (!existing.companyId) {
         await this.scope.assertTenantPermission(
           db,
           auth,

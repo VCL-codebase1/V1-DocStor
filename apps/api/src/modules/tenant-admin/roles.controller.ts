@@ -22,6 +22,7 @@ import {
   assignRoleSchema,
   createRoleSchema,
   duplicateRoleSchema,
+  permissionCatalogueQuerySchema,
   roleListQuerySchema,
   tenantLifecycleReasonSchema,
   updateRoleSchema,
@@ -43,10 +44,22 @@ export class RolesController {
 
   @Get('permissions')
   @ApiOperation({
-    summary: 'List authoritative system permission catalogue with caller delegation eligibility',
+    summary: 'Compare held permissions and delegation eligibility',
+    description:
+      'Defaults to the workspace. Supply either companyId or departmentId for one of your assigned scopes. Only workspace authority permits edits to shared role definitions.',
   })
-  listPermissions(@CurrentPrincipal() principal: AuthenticatedPrincipal) {
-    return this.service.listPermissions(principal);
+  listPermissions(
+    @CurrentPrincipal() principal: AuthenticatedPrincipal,
+    @Query() rawQuery: Record<string, unknown>,
+  ) {
+    const parsed = permissionCatalogueQuerySchema.safeParse(rawQuery);
+    if (!parsed.success) {
+      throw new BadRequestException({
+        code: 'VALIDATION_FAILED',
+        message: parsed.error.issues[0]?.message ?? 'Invalid permission scope.',
+      });
+    }
+    return this.service.listPermissions(principal, parsed.data);
   }
 
   @Get('roles')

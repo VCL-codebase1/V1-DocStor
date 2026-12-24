@@ -110,11 +110,11 @@ export class MembershipsService {
               WHERE dm2.tenant_id = tm.tenant_id
                 AND dm2.department_id = ${query.departmentId ?? null}::uuid
                 AND dm2.status = 'active'
-                AND EXISTS (
+                AND ((dm2.tenant_membership_id=tm.id AND ${allowedCompanyIds === null}::boolean) OR EXISTS (
                   SELECT 1 FROM app.company_memberships cm3
                   WHERE cm3.id = dm2.company_membership_id
                     AND cm3.tenant_membership_id = tm.id
-                )
+                ))
             )
           )
           AND (${pattern}::text IS NULL OR up.display_name ILIKE ${pattern} OR COALESCE(tm.employee_reference, '') ILIKE ${pattern} OR COALESCE(tm.job_title, '') ILIKE ${pattern})
@@ -149,7 +149,7 @@ export class MembershipsService {
       >();
       const deptAssignmentsMap = new Map<
         string,
-        Array<{ id: string; name: string; companyId: string }>
+        Array<{ id: string; name: string; companyId: string | null }>
       >();
       const roleAssignmentsMap = new Map<
         string,
@@ -177,19 +177,19 @@ export class MembershipsService {
         }
 
         const dmRes = await db.execute(sql`
-          SELECT cm.tenant_membership_id, d.id, d.name, d.company_id
+          SELECT coalesce(dm.tenant_membership_id,cm.tenant_membership_id) AS tenant_membership_id, d.id,d.name,d.company_id
           FROM app.department_memberships dm
-          INNER JOIN app.company_memberships cm ON cm.tenant_id = dm.tenant_id AND cm.id = dm.company_membership_id
-          INNER JOIN app.departments d ON d.tenant_id = dm.tenant_id AND d.company_id = dm.company_id AND d.id = dm.department_id
+          LEFT JOIN app.company_memberships cm ON cm.tenant_id = dm.tenant_id AND cm.id = dm.company_membership_id
+          INNER JOIN app.departments d ON d.tenant_id = dm.tenant_id AND d.company_id IS NOT DISTINCT FROM dm.company_id AND d.id = dm.department_id
           WHERE dm.tenant_id = ${auth.tenantId}::uuid
-            AND dm.status = 'active'
-            AND cm.tenant_membership_id = ANY(${sqlUuidArray(memberIds)})
+            AND dm.status = 'active' AND (dm.company_id IS NOT NULL OR ${allowedCompanyIds === null}::boolean)
+            AND coalesce(dm.tenant_membership_id,cm.tenant_membership_id) = ANY(${sqlUuidArray(memberIds)})
         `);
         for (const r of dmRes.rows as Array<{
           tenant_membership_id: string;
           id: string;
           name: string;
-          company_id: string;
+          company_id: string | null;
         }>) {
           const list = deptAssignmentsMap.get(r.tenant_membership_id) ?? [];
           list.push({ id: r.id, name: r.name, companyId: r.company_id });
@@ -347,18 +347,18 @@ export class MembershipsService {
       const dmRes = await db.execute(sql`
         SELECT dm.id, dm.company_membership_id, dm.department_id, d.name, d.code, dm.company_id, dm.status
         FROM app.department_memberships dm
-        INNER JOIN app.departments d ON d.tenant_id = dm.tenant_id AND d.company_id = dm.company_id AND d.id = dm.department_id
-        INNER JOIN app.company_memberships cm ON cm.tenant_id = dm.tenant_id AND cm.id = dm.company_membership_id
+        INNER JOIN app.departments d ON d.tenant_id = dm.tenant_id AND d.company_id IS NOT DISTINCT FROM dm.company_id AND d.id = dm.department_id
+        LEFT JOIN app.company_memberships cm ON cm.tenant_id = dm.tenant_id AND cm.id = dm.company_membership_id
         WHERE dm.tenant_id = ${auth.tenantId}::uuid
-          AND cm.tenant_membership_id = ${membershipId}::uuid
+          AND coalesce(dm.tenant_membership_id,cm.tenant_membership_id) = ${membershipId}::uuid AND (dm.company_id IS NOT NULL OR ${allowedCompanyIds === null}::boolean)
       `);
       const dmRows = dmRes.rows as Array<{
         id: string;
-        company_membership_id: string;
+        company_membership_id: string | null;
         department_id: string;
         name: string;
         code: string;
-        company_id: string;
+        company_id: string | null;
         status: string;
       }>;
 
@@ -381,7 +381,7 @@ export class MembershipsService {
         FROM app.role_assignments ra
         INNER JOIN app.roles r ON r.tenant_id = ra.tenant_id AND r.id = ra.role_id
         LEFT JOIN app.companies c ON c.tenant_id = ra.tenant_id AND c.id = ra.company_id
-        LEFT JOIN app.departments d ON d.tenant_id = ra.tenant_id AND d.company_id = ra.company_id AND d.id = ra.department_id
+        LEFT JOIN app.departments d ON d.tenant_id = ra.tenant_id AND d.company_id IS NOT DISTINCT FROM ra.company_id AND d.id = ra.department_id
         WHERE ra.tenant_id = ${auth.tenantId}::uuid
           AND ra.tenant_membership_id = ${membershipId}::uuid
         ORDER BY ra.status ASC, ra.granted_at DESC
@@ -437,6 +437,15 @@ export class MembershipsService {
             scopeType: ra.scope_type as RoleScopeType,
           })),
         createdAt: new Date(row.created_at).toISOString(),
+        groupDepartments: dmRows
+          .filter((dm) => !dm.company_id && dm.status === 'active')
+          .map((dm) => ({
+            id: dm.id,
+            departmentId: dm.department_id,
+            departmentName: dm.name,
+            departmentCode: dm.code,
+            status: dm.status,
+          })),
         companyMemberships: cmRows.map((cm) => ({
           id: cm.id,
           companyId: cm.company_id,
@@ -795,7 +804,7 @@ export class MembershipsService {
     input: AssignDepartmentMembershipInput,
   ) {
     return this.scope.runInTenant(principal, async (db, auth) => {
-      await this.scope.assertCompanyPermission(
+      await this.scope.assertOwnerPermission(
         db,
         auth,
         input.companyId,
@@ -805,32 +814,42 @@ export class MembershipsService {
         'membership:manage',
       );
 
-      const [cm] = await db
-        .select()
-        .from(companyMemberships)
-        .where(
-          and(
-            eq(companyMemberships.tenantId, auth.tenantId),
-            eq(companyMemberships.tenantMembershipId, membershipId),
-            eq(companyMemberships.companyId, input.companyId),
-            eq(companyMemberships.status, 'active'),
-          ),
-        )
-        .limit(1);
-      if (!cm) {
-        throw new BadRequestException({
-          code: 'INVALID_REFERENCE',
-          message: 'Assign the member to this company before adding a department.',
-        });
-      }
+      let placementId: string | null = null;
+      if (input.companyId) {
+        const [cm] = await db
+          .select()
+          .from(companyMemberships)
+          .where(
+            and(
+              eq(companyMemberships.tenantId, auth.tenantId),
+              eq(companyMemberships.tenantMembershipId, membershipId),
+              eq(companyMemberships.companyId, input.companyId),
+              eq(companyMemberships.status, 'active'),
+            ),
+          )
+          .limit(1);
+        if (!cm) {
+          throw new BadRequestException({
+            code: 'INVALID_REFERENCE',
+            message: 'Assign the member to this company before adding a department.',
+          });
+        }
 
+        placementId = cm.id;
+      } else {
+        const member = await db.execute(
+          sql`SELECT 1 FROM app.tenant_memberships WHERE tenant_id=${auth.tenantId}::uuid AND id=${membershipId}::uuid AND status='active'`,
+        );
+        if (!member.rows.length)
+          throw new BadRequestException('Select an active member of this workspace.');
+      }
       const [dept] = await db
         .select()
         .from(departments)
         .where(
           and(
             eq(departments.tenantId, auth.tenantId),
-            eq(departments.companyId, input.companyId),
+            sql`${departments.companyId} IS NOT DISTINCT FROM ${input.companyId}::uuid`,
             eq(departments.id, input.departmentId),
             eq(departments.status, 'active'),
           ),
@@ -839,7 +858,7 @@ export class MembershipsService {
       if (!dept) {
         throw new BadRequestException({
           code: 'INVALID_REFERENCE',
-          message: 'Department must belong to the selected company and be active.',
+          message: 'Select an active department in the chosen scope.',
         });
       }
 
@@ -849,17 +868,24 @@ export class MembershipsService {
           .values({
             tenantId: auth.tenantId,
             companyId: input.companyId,
-            companyMembershipId: cm.id,
+            companyMembershipId: placementId,
+            tenantMembershipId: placementId ? null : membershipId,
             departmentId: input.departmentId,
             status: 'active',
           })
           .onConflictDoUpdate({
-            target: [
-              departmentMemberships.tenantId,
-              departmentMemberships.companyId,
-              departmentMemberships.companyMembershipId,
-              departmentMemberships.departmentId,
-            ],
+            target: !placementId
+              ? [
+                  departmentMemberships.tenantId,
+                  departmentMemberships.tenantMembershipId,
+                  departmentMemberships.departmentId,
+                ]
+              : [
+                  departmentMemberships.tenantId,
+                  departmentMemberships.companyId,
+                  departmentMemberships.companyMembershipId,
+                  departmentMemberships.departmentId,
+                ],
             set: { status: 'active', revokedAt: null, updatedAt: new Date() },
           })
           .returning();
@@ -899,6 +925,7 @@ export class MembershipsService {
           and(
             eq(departmentMemberships.tenantId, auth.tenantId),
             eq(departmentMemberships.id, departmentMembershipId),
+            sql`(${departmentMemberships.tenantMembershipId}=${membershipId}::uuid OR EXISTS (SELECT 1 FROM app.company_memberships cm WHERE cm.tenant_id=${auth.tenantId}::uuid AND cm.id=${departmentMemberships.companyMembershipId} AND cm.tenant_membership_id=${membershipId}::uuid))`,
           ),
         )
         .limit(1);
@@ -909,7 +936,7 @@ export class MembershipsService {
         });
       }
 
-      await this.scope.assertCompanyPermission(
+      await this.scope.assertOwnerPermission(
         db,
         auth,
         existing.companyId,

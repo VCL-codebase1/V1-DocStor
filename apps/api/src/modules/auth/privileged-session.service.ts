@@ -72,7 +72,7 @@ export class PrivilegedSessionService implements PrivilegedSessionStorePort {
     }
 
     if (this.databaseService.isConfigured()) {
-      const row = await this.databaseService.withTransaction((db) =>
+      const row = await this.databaseService.singleStatement((db) =>
         dbTouchPrivilegedSession(db, params),
       );
       return {
@@ -183,7 +183,7 @@ export class PrivilegedSessionService implements PrivilegedSessionStorePort {
     }
 
     if (this.databaseService.isConfigured()) {
-      await this.databaseService.withTransaction((db) => dbRevokePrivilegedSession(db, params));
+      await this.databaseService.singleStatement((db) => dbRevokePrivilegedSession(db, params));
       return;
     }
 

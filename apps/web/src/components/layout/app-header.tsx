@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { GlobalSearch } from './global-search';
 import {
   BellOutlined,
   HomeOutlined,
@@ -10,7 +10,6 @@ import {
   MenuUnfoldOutlined,
   QuestionCircleOutlined,
   SafetyCertificateOutlined,
-  SearchOutlined,
   SwapOutlined,
 } from '@ant-design/icons';
 import {
@@ -19,14 +18,13 @@ import {
   Breadcrumb,
   Button,
   Dropdown,
-  Input,
   Layout,
   Popover,
   Space,
   Tag,
   type MenuProps,
 } from 'antd';
-import { useState } from 'react';
+
 import { NAV_GROUP_LABELS, type NavItemWithMeta } from '@/components/layout/navigation';
 import { useAuthSession } from '@/hooks/use-auth-session';
 import { useWorkspaceScope } from '@/hooks/use-sidebar-state';
@@ -42,10 +40,8 @@ interface AppHeaderProps {
 }
 
 export function AppHeader({ isDesktop, collapsed, onToggleSidebar, activeItem }: AppHeaderProps) {
-  const router = useRouter();
   const { isDemoTenant, userProfile } = useWorkspaceScope();
   const { userContext, signOut } = useAuthSession();
-  const [quickSearch, setQuickSearch] = useState('');
 
   const displayName = userContext?.displayName ?? userProfile.displayName;
   const scopeSubtitle =
@@ -151,24 +147,9 @@ export function AppHeader({ isDesktop, collapsed, onToggleSidebar, activeItem }:
       </div>
 
       <Space size="small" wrap={false}>
-        <div className="hidden md:block">
-          <Input
-            size="small"
-            value={quickSearch}
-            onChange={(e) => setQuickSearch(e.target.value)}
-            onPressEnter={() => router.push('/documents')}
-            placeholder="Search documents, folders, references..."
-            aria-label="Global document search"
-            prefix={<SearchOutlined className="text-[#5C564E]" />}
-            suffix={
-              <span className="rounded border border-[#E8E4DD] bg-[#F8F7F4] px-1.5 text-[10px] text-[#5F5F5F]">
-                ⌘K
-              </span>
-            }
-            style={{ width: 270, backgroundColor: UI_COLORS.background }}
-          />
-        </div>
-
+        {!isDemoTenant && userContext?.activeWorkspace?.workspaceType === 'tenant' && (
+          <GlobalSearch key={userContext.activeWorkspace.tenantId} />
+        )}
         {isDemoTenant ? (
           <Tag
             className="hidden sm:inline-block"

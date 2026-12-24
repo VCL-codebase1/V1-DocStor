@@ -105,8 +105,9 @@ export const departmentMemberships = appSchema.table(
   {
     id: uuid('id').defaultRandom().primaryKey(),
     tenantId: uuid('tenant_id').notNull(),
-    companyId: uuid('company_id').notNull(),
-    companyMembershipId: uuid('company_membership_id').notNull(),
+    companyId: uuid('company_id'),
+    tenantMembershipId: uuid('tenant_membership_id'),
+    companyMembershipId: uuid('company_membership_id'),
     departmentId: uuid('department_id').notNull(),
     status: text('status').notNull().default('active'),
     assignedAt: timestamp('assigned_at', { withTimezone: true, mode: 'date' })
@@ -117,6 +118,21 @@ export const departmentMemberships = appSchema.table(
     updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
   },
   (t) => [
+    foreignKey({
+      name: 'department_memberships_dept_tenant_fk',
+      columns: [t.tenantId, t.departmentId],
+      foreignColumns: [departments.tenantId, departments.id],
+    }).onDelete('restrict'),
+    unique('department_memberships_group_uq').on(t.tenantId, t.tenantMembershipId, t.departmentId),
+    foreignKey({
+      name: 'department_memberships_tenant_member_fk',
+      columns: [t.tenantId, t.tenantMembershipId],
+      foreignColumns: [tenantMemberships.tenantId, tenantMemberships.id],
+    }).onDelete('restrict'),
+    check(
+      'department_memberships_scope_chk',
+      sql`(${t.companyId} IS NULL AND ${t.companyMembershipId} IS NULL AND ${t.tenantMembershipId} IS NOT NULL) OR (${t.companyId} IS NOT NULL AND ${t.companyMembershipId} IS NOT NULL AND ${t.tenantMembershipId} IS NULL)`,
+    ),
     uniqueIndex('department_memberships_member_dept_uq').on(
       t.tenantId,
       t.companyId,

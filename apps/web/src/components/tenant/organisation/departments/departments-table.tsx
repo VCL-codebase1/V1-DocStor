@@ -10,6 +10,7 @@ interface DepartmentsTableProps {
   page: number;
   total: number;
   canManageLifecycle: boolean;
+  onEdit?: (row: DepartmentSummaryItem) => void;
   onPageChange: (page: number) => void;
   onLifecycleAction: (
     department: DepartmentSummaryItem,
@@ -23,6 +24,7 @@ export function DepartmentsTable({
   page,
   total,
   canManageLifecycle,
+  onEdit,
   onPageChange,
   onLifecycleAction,
 }: DepartmentsTableProps) {
@@ -37,7 +39,17 @@ export function DepartmentsTable({
         </div>
       ),
     },
-    { title: 'Company', dataIndex: 'companyName' },
+    { title: 'Department owner', key: 'owner', render: (_, row) => row.companyName ?? 'Group' },
+    {
+      title: 'Companies covered',
+      key: 'coverage',
+      render: (_, row) =>
+        row.scope === 'company'
+          ? 'Owning company'
+          : row.coverage === 'all'
+            ? 'All companies'
+            : row.coveredCompanies.map((c) => c.name).join(', ') || 'Selected companies',
+    },
     {
       title: 'Parent Department',
       dataIndex: 'parentDepartmentName',
@@ -54,6 +66,11 @@ export function DepartmentsTable({
       key: 'actions',
       render: (_, row) => (
         <Space size="small">
+          {onEdit && row.status !== 'archived' ? (
+            <Button size="small" onClick={() => onEdit(row)}>
+              Edit
+            </Button>
+          ) : null}
           {canManageLifecycle && row.status === 'active' ? (
             <Button size="small" onClick={() => onLifecycleAction(row, 'suspend')}>
               Suspend

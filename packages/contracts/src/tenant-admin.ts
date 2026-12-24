@@ -140,6 +140,9 @@ export interface TenantOnboardingMilestone {
 }
 
 export interface TenantOnboardingChecklist {
+  completedAt?: string;
+  dismissed?: boolean;
+  version?: number;
   completedCount: number;
   totalActionableCount: number;
   percentComplete: number;
@@ -156,16 +159,33 @@ export interface TenantAdminOverview {
   activeCompanies: number;
   totalDepartments: number;
   totalBranches: number;
-  activeMembers: number;
-  pendingInvitations: number;
-  configuredRoles: number;
-  allocatedQuotaBytes: string;
-  usedBytes: string;
-  onboarding: TenantOnboardingChecklist;
+  activeMembers: number | null;
+  canViewOrganisation: boolean;
+  pendingInvitations: number | null;
+  configuredRoles: number | null;
+  allocatedQuotaBytes: string | null;
+  usedBytes: string | null;
+  onboarding: TenantOnboardingChecklist | null;
   recentActivity: TenantAuditEventItem[];
 }
 
 export interface TenantDashboardOverview {
+  generatedAt: string;
+  canViewOrganisation: boolean;
+  canViewMembers: boolean;
+  canViewInvitations: boolean;
+  canViewDocuments: boolean;
+  canReadAudit: boolean;
+  metrics: {
+    drafts: number;
+    archived: number;
+    available: number;
+    owned: number;
+    favourites: number;
+    recent: number;
+    lifecycle: Record<string, number>;
+    trend: Record<string, number>;
+  };
   tenantId: string;
   tenantName: string;
   tenantStatus: string;
@@ -176,10 +196,28 @@ export interface TenantDashboardOverview {
   branchesCount: number;
   activeMembersCount: number;
   pendingInvitationsCount: number;
-  configuredRolesCount: number;
+  configuredRolesCount: number | null;
   allocatedQuotaBytes: string | null;
   usedBytes: string | null;
-  documentsStatus: 'upcoming';
+  reservedBytes: string | null;
+  documentsStatus: 'live';
+  totalDocuments: number;
+  totalLibraries: number;
+  filesAwaitingProcessing: number;
+  quarantinedOrFailedFiles: number;
+  recentDocuments: Array<{ id: string; reference: string; title: string }>;
+  documentsByCompany: Array<{
+    companyId: string | null;
+    companyName: string;
+    count: number;
+  }>;
+  documentsByCategory: Array<{
+    categoryId: string;
+    categoryCode: string;
+    categoryName: string;
+    count: number;
+  }>;
+  recentDocumentActivity: TenantAuditEventItem[];
   onboarding: TenantOnboardingChecklist | null;
   recentActivity: TenantAuditEventItem[];
 }
@@ -259,37 +297,67 @@ export interface CompanySummaryItem {
 // =============================================================================
 
 export const departmentListQuerySchema = tenantPaginationSchema.extend({
+  scope: z.enum(['company', 'group']).optional(),
   companyId: z.string().uuid().optional(),
   status: z.enum(ORGANISATION_STATUSES).optional(),
 });
 export type DepartmentListQuery = z.infer<typeof departmentListQuerySchema>;
 
+const coveredCompanies = z
+  .array(z.string().uuid().toLowerCase())
+  .refine((ids) => new Set(ids).size === ids.length, 'Select each company once.');
+const coverageFields = {
+  coverage: z.enum(['all', 'selected']).optional(),
+  coveredCompanyIds: coveredCompanies.optional(),
+};
+function validCoverage(input: { coverage?: 'all' | 'selected'; coveredCompanyIds?: string[] }) {
+  return input.coverage === 'selected'
+    ? Boolean(input.coveredCompanyIds?.length)
+    : !input.coveredCompanyIds?.length;
+}
 export const createDepartmentSchema = z
   .object({
-    companyId: z.string().uuid(),
+    scope: z.enum(['company', 'group']).optional(),
+    companyId: z.string().uuid().nullable().optional(),
+    ...coverageFields,
     parentDepartmentId: z.string().uuid().nullable().optional(),
     name: z.string().trim().min(2).max(160),
     code: normalisedOrgCodeSchema,
     description: z.string().trim().max(500).optional(),
   })
-  .strict();
+  .strict()
+  .refine(
+    (v) =>
+      v.scope === 'group'
+        ? !v.companyId && !!v.coverage && validCoverage(v)
+        : !!v.companyId && !v.coverage && !v.coveredCompanyIds,
+    'Choose one company or a group department with all or selected companies.',
+  );
 export type CreateDepartmentInput = z.infer<typeof createDepartmentSchema>;
 
 export const updateDepartmentSchema = z
   .object({
+    ...coverageFields,
     parentDepartmentId: z.string().uuid().nullable().optional(),
     name: z.string().trim().min(2).max(160).optional(),
     code: normalisedOrgCodeSchema.optional(),
     description: z.string().trim().max(500).nullable().optional(),
   })
-  .strict();
+  .strict()
+  .refine(
+    (v) => (!v.coveredCompanyIds || !!v.coverage) && validCoverage(v),
+    'Choose all companies or select at least one company.',
+  );
 export type UpdateDepartmentInput = z.infer<typeof updateDepartmentSchema>;
 
 export interface DepartmentSummaryItem {
   id: string;
   tenantId: string;
-  companyId: string;
-  companyName: string;
+  scope: 'company' | 'group';
+  coverage: 'all' | 'selected' | null;
+  coveredCompanies: Array<{ id: string; name: string }>;
+  companyId: string | null;
+  companyName: string | null;
   parentDepartmentId: string | null;
   parentDepartmentName: string | null;
   name: string;
@@ -382,7 +450,7 @@ export type AssignCompanyMembershipInput = z.infer<typeof assignCompanyMembershi
 
 export const assignDepartmentMembershipSchema = z
   .object({
-    companyId: z.string().uuid(),
+    companyId: z.string().uuid().nullable(),
     departmentId: z.string().uuid(),
   })
   .strict();
@@ -437,12 +505,13 @@ export interface TenantMembershipSummaryItem {
   lastLoginAt: string | null;
   expiresAt: string | null;
   companies: Array<{ id: string; name: string; isPrimary: boolean }>;
-  departments: Array<{ id: string; name: string; companyId: string }>;
+  departments: Array<{ id: string; name: string; companyId: string | null }>;
   roles: Array<{ id: string; name: string; code: string; scopeType: RoleScopeType }>;
   createdAt: string;
 }
 
 export interface TenantMembershipDetailItem extends TenantMembershipSummaryItem {
+  groupDepartments: CompanyMembershipView['departments'];
   companyMemberships: CompanyMembershipView[];
   roleAssignments: RoleAssignmentItem[];
 }
@@ -450,6 +519,17 @@ export interface TenantMembershipDetailItem extends TenantMembershipSummaryItem 
 // =============================================================================
 // Permissions & Dynamic Roles
 // =============================================================================
+
+export const permissionCatalogueQuerySchema = z
+  .object({
+    companyId: z.string().uuid().optional(),
+    departmentId: z.string().uuid().optional(),
+  })
+  .strict()
+  .refine((query) => !(query.companyId && query.departmentId), {
+    message: 'Select a company or a department, or omit both for the workspace.',
+  });
+export type PermissionCatalogueQuery = z.infer<typeof permissionCatalogueQuerySchema>;
 
 export interface PermissionCatalogueItem {
   code: string;
@@ -461,6 +541,8 @@ export interface PermissionCatalogueItem {
   moduleAvailable: boolean;
   supportedScopes: RoleScopeType[];
   status: string;
+  heldInScope: boolean;
+  heldAtTenant: boolean;
   canDelegate: boolean;
 }
 
@@ -513,10 +595,10 @@ export const assignRoleSchema = z
     (v) =>
       (v.scopeType === 'tenant' && !v.companyId && !v.departmentId) ||
       (v.scopeType === 'company' && Boolean(v.companyId) && !v.departmentId) ||
-      (v.scopeType === 'department' && Boolean(v.companyId) && Boolean(v.departmentId)),
+      (v.scopeType === 'department' && v.companyId !== undefined && Boolean(v.departmentId)),
     {
       message:
-        'Scope identifiers must match scopeType (tenant: none, company: companyId, department: companyId + departmentId).',
+        'Scope identifiers must match scopeType (tenant: none, company: companyId, department: departmentId and companyId, null for group).',
     },
   );
 export type AssignRoleInput = z.infer<typeof assignRoleSchema>;
@@ -560,6 +642,7 @@ export const createTenantInvitationSchema = z
     displayName: z.string().trim().min(2).max(120),
     membershipType: z.enum(TENANT_MEMBERSHIP_TYPES).default('employee'),
     message: z.string().trim().max(500).optional(),
+    groupDepartmentIds: coveredCompanies.optional(),
     companyAssignments: z
       .array(
         z
@@ -587,7 +670,9 @@ export const createTenantInvitationSchema = z
             (v) =>
               (v.scopeType === 'tenant' && !v.companyId && !v.departmentId) ||
               (v.scopeType === 'company' && Boolean(v.companyId) && !v.departmentId) ||
-              (v.scopeType === 'department' && Boolean(v.companyId) && Boolean(v.departmentId)),
+              (v.scopeType === 'department' &&
+                v.companyId !== undefined &&
+                Boolean(v.departmentId)),
             {
               message: 'Role assignment scope identifiers must match scopeType.',
             },
@@ -611,6 +696,7 @@ export interface TenantInvitationItem {
   expiresAt: string;
   acceptedAt: string | null;
   revokedAt: string | null;
+  groupDepartments: Array<{ id: string; name: string }>;
   companyAssignments: Array<{
     companyId: string;
     companyName: string;
@@ -638,6 +724,11 @@ export interface TenantInvitationItem {
 // =============================================================================
 
 export const tenantAuditQuerySchema = tenantPaginationSchema.extend({
+  page: z.coerce.number().int().min(1).max(100000).default(1),
+  actor: z.string().trim().max(100).optional(),
+  resource: z.string().trim().max(80).optional(),
+  category: z.string().trim().max(80).optional(),
+  companyId: z.string().uuid().optional(),
   eventType: z.string().trim().max(120).optional(),
   outcome: z.enum(['success', 'denied', 'failure']).optional(),
   fromDate: z.string().datetime().optional(),

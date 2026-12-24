@@ -1,4 +1,6 @@
 import {
+  HttpCode,
+  HttpStatus,
   BadRequestException,
   Body,
   Controller,
@@ -18,6 +20,7 @@ import {
 } from '@nestjs/swagger';
 import {
   createTenantInvitationSchema,
+  invitationEmailLookupSchema,
   tenantInvitationListQuerySchema,
   tenantLifecycleReasonSchema,
 } from '@v1-docstor/contracts';
@@ -50,6 +53,22 @@ export class TenantInvitationsController {
       });
     }
     return this.service.listInvitations(principal, parsed.data);
+  }
+
+  @Post('check-email')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Check work email availability before inviting an employee' })
+  checkTenantInvitationEmail(
+    @CurrentPrincipal() principal: AuthenticatedPrincipal,
+    @Body() rawBody: unknown,
+  ) {
+    const parsed = invitationEmailLookupSchema.safeParse(rawBody);
+    if (!parsed.success)
+      throw new BadRequestException({
+        code: 'VALIDATION_FAILED',
+        message: 'Enter a valid work email address.',
+      });
+    return this.service.checkTenantInvitationEmail(principal, parsed.data.email);
   }
 
   @Post()

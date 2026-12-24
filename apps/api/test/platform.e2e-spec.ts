@@ -218,6 +218,9 @@ describe('Platform Administration Console & Branded Email API (e2e)', () => {
     };
 
     const fakePlatformStore: PlatformStorePort = {
+      async invitationEmailAvailable(email) {
+        return emailExistingUser === 'none' || email !== 'existing.user@docstor.test';
+      },
       async getOverview() {
         return {
           bootstrap_completed: true,
@@ -754,37 +757,52 @@ describe('Platform Administration Console & Branded Email API (e2e)', () => {
     expect(invitationDeliveryRecords.at(-1)?.deliveryError).toContain('rate limit');
   });
 
-  it('reconciles confirmed Auth users via login-first link and regenerates token_hash for unconfirmed Auth users', async () => {
-    emailExistingUser = 'confirmed';
+  it('restricts availability checks and rejects reused addresses across all provisioning routes before delivery', async () => {
     const freshToken = await signToken({ sub: PLATFORM_ADMIN_AUTH_ID, aal: 'aal2' });
-
-    const confirmedRes = await request(app.getHttpServer())
-      .post('/api/v1/platform/administrators/invite')
-      .set('Authorization', `Bearer ${freshToken}`)
-      .send({
-        email: 'existing.user@docstor.test',
-        displayName: 'Existing Operator',
+    const path = '/api/v1/platform/invitations/check-email';
+    const post = (route: string) =>
+      request(app.getHttpServer()).post(route).set('Authorization', `Bearer ${freshToken}`);
+    const email = 'existing.user@docstor.test';
+    const admin = { email, displayName: 'Existing Operator' };
+    await request(app.getHttpServer()).post(path).send({ email }).expect(401);
+    await post(path).send({ email: 'bad' }).expect(400);
+    await post(path).send({ email }).expect(200, { available: true });
+    emailExistingUser = 'confirmed';
+    await post(path)
+      .send({ email: '  EXISTING.User@Docstor.Test  ' })
+      .expect(200, { available: false });
+    const attempts = [
+      post('/api/v1/platform/administrators/invite').send({
+        ...admin,
         platformRole: 'platform_super_admin',
-      })
-      .expect(201);
+      }),
+      post(`/api/v1/platform/tenants/${CREATED_TENANT_ID}/invitations/tenant-admin`).send(admin),
+      post('/api/v1/platform/tenants').send({
+        displayName: 'Apex Energy Group',
+        legalName: 'Apex Energy Group Limited',
+        slug: 'apex-energy-group',
+        countryCode: 'NG',
+        storageQuotaGb: 100,
+        initialAdmin: admin,
+      }),
+    ];
+    for (const attempt of attempts) {
+      const result = await attempt.expect(409);
+      expect(result.body.code).toBe('INVITATION_EMAIL_UNAVAILABLE');
+    }
+    expect(sentEmails).toHaveLength(0);
+  });
 
-    expect(confirmedRes.body.deliveryStatus).toBe('reconciled_existing_user');
-    expect(sentEmails[0]?.html).toContain('/login?next=');
-
+  it('regenerates the activation link when resending an existing unconfirmed invitation', async () => {
     emailExistingUser = 'unconfirmed';
+    const freshToken = await signToken({ sub: PLATFORM_ADMIN_AUTH_ID, aal: 'aal2' });
     const unconfirmedRes = await request(app.getHttpServer())
-      .post('/api/v1/platform/administrators/invite')
+      .post(`/api/v1/platform/invitations/${PLATFORM_INVITE_ID}/resend`)
       .set('Authorization', `Bearer ${freshToken}`)
-      .send({
-        email: 'pending.retry@docstor.test',
-        displayName: 'Unconfirmed Retry Operator',
-        platformRole: 'platform_super_admin',
-      })
       .expect(201);
-
     expect(unconfirmedRes.body.deliveryStatus).toBe('sent');
-    expect(sentEmails[1]?.html).toContain('/auth/activate?token_hash=hashed-magic-tok');
-    expect(sentEmails[1]?.html).toContain('type=magiclink');
+    expect(sentEmails[0]?.html).toContain('/auth/activate?token_hash=hashed-magic-tok');
+    expect(sentEmails[0]?.html).toContain('type=magiclink');
   });
 
   it('enforces LAST_PLATFORM_ADMIN_PROTECTED conflict (409) when attempting to revoke sole admin', async () => {

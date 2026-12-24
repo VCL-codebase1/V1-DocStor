@@ -24,7 +24,7 @@ export function TenantDetailView() {
     tenant,
     isLoading,
     error,
-    invitations,
+    invitationsQuery,
     savingEdit,
     lifecycleModal,
     setLifecycleModal,
@@ -141,7 +141,7 @@ export function TenantDetailView() {
       </Row>
 
       <TenantInvitationsCard
-        invitations={invitations}
+        query={invitationsQuery}
         resending={resendingInvite}
         onResend={(id) => void handleResendInvitation(id)}
         onRequestRevoke={setRevokeInviteId}

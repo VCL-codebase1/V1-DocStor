@@ -56,7 +56,9 @@ export function MembershipRolesCard({
             render: (_, ra) => (
               <Space size={4} wrap>
                 <Tag>{ra.scopeType}</Tag>
-                {ra.companyName ? <span>{ra.companyName}</span> : null}
+                {ra.companyName || ra.departmentName ? (
+                  <span>{ra.companyName ?? 'Group'}</span>
+                ) : null}
                 {ra.departmentName ? <span>/ {ra.departmentName}</span> : null}
               </Space>
             ),

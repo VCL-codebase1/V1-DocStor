@@ -2,6 +2,16 @@ import { sql } from 'drizzle-orm';
 import type { DatabaseClient } from './client.js';
 import { DEFAULT_ROLE_TEMPLATES } from './permissions-catalogue.js';
 
+export async function dbInvitationEmailAvailable(
+  db: DatabaseClient,
+  email: string,
+): Promise<boolean> {
+  const result = await db.execute(
+    sql`SELECT app.invitation_email_available(${email}::text) AS available`,
+  );
+  return result.rows[0]?.available === true;
+}
+
 export interface DbPlatformOverviewRow {
   bootstrap_completed: boolean;
   tenant_count: string;
@@ -192,7 +202,9 @@ export async function dbPlatformCreateTenant(
       ${params.correlationId ?? null}::text
     ) AS id
   `);
-  return (result.rows[0] as { id: string }).id;
+  const createdTenantId = (result.rows[0] as { id: string }).id;
+  await db.execute(sql`SELECT app.seed_tenant_document_defaults(${createdTenantId}::uuid)`);
+  return createdTenantId;
 }
 
 export async function dbPlatformUpdateTenant(

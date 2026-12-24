@@ -4,11 +4,11 @@ import {
   ApiForbiddenResponse,
   ApiOkResponse,
   ApiOperation,
-  ApiQuery,
   ApiTags,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import { tenantAuditQuerySchema, updateTenantSettingsSchema } from '@v1-docstor/contracts';
+import { z } from 'zod';
 import { CurrentPrincipal, RequireStepUp } from '../auth/auth.decorators.js';
 import type { AuthenticatedPrincipal } from '../auth/auth.types.js';
 import { TenantAdminService } from './tenant-admin.service.js';
@@ -59,21 +59,30 @@ export class TenantAdminController {
     return this.service.getOnboarding(principal);
   }
 
+  @Patch('tenant/onboarding/dismiss')
+  @ApiOperation({ summary: 'Dismiss completed setup for the current administrator' })
+  dismiss(@CurrentPrincipal() principal: AuthenticatedPrincipal) {
+    return this.service.getOnboarding(principal, true);
+  }
+
   @Get('dashboard/overview')
   @ApiOperation({
     summary: 'Get scope-filtered live Master Tenant Dashboard summary (zero synthetic fallback)',
   })
-  getDashboardOverview(@CurrentPrincipal() principal: AuthenticatedPrincipal) {
-    return this.service.getDashboardOverview(principal);
+  getDashboardOverview(
+    @CurrentPrincipal() principal: AuthenticatedPrincipal,
+    @Query('report') report?: string,
+    @Query('companyId') companyId?: string,
+  ) {
+    if (report !== undefined && report !== 'true' && report !== 'false')
+      throw new BadRequestException('Invalid report flag');
+    if (companyId !== undefined && !z.string().uuid().safeParse(companyId).success)
+      throw new BadRequestException('Invalid company');
+    return this.service.getDashboardOverview(principal, report === 'true', companyId);
   }
 
   @Get('audit/events')
   @ApiOperation({ summary: 'Query immutable tenant administrative audit events within scope' })
-  @ApiQuery({ name: 'page', required: false, type: Number })
-  @ApiQuery({ name: 'pageSize', required: false, type: Number })
-  @ApiQuery({ name: 'eventType', required: false, type: String })
-  @ApiQuery({ name: 'outcome', required: false, enum: ['success', 'denied', 'failure'] })
-  @ApiQuery({ name: 'search', required: false, type: String })
   listAuditEvents(
     @CurrentPrincipal() principal: AuthenticatedPrincipal,
     @Query() rawQuery: Record<string, unknown>,

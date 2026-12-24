@@ -9,7 +9,8 @@ import {
 } from '@nestjs/common';
 import {
   dbRecordTenantAuditEvent,
-  evaluateScopedPermissions,
+  readTenantAccess,
+  groupPermissions,
   type DatabaseClient,
   type ScopedPermissionMap,
 } from '@v1-docstor/database';
@@ -17,10 +18,12 @@ import type { AuthenticatedPrincipal } from '../auth/auth.types.js';
 import { DatabaseService } from '../database/database.service.js';
 
 export interface TenantScopedAuthority {
+  membershipId: string;
   tenantId: string;
   actorUserId: string;
   correlationId: string;
   scoped: ScopedPermissionMap;
+  departmentOwners?: ReadonlyMap<string, string | null>;
   hasTenantWideOrgRead: boolean;
   hasTenantWideMemberRead: boolean;
   authorisedCompanyIds: string[] | null; // null = unrestricted tenant-wide access
@@ -137,11 +140,19 @@ export class TenantScopeService {
     return this.databaseService.withTenantContext(
       tenantId,
       async (db) => {
-        const scoped = await evaluateScopedPermissions(db, {
+        // Revalidate at the business transaction boundary, including subsequent
+        // phases of uploads. Never cache authority between transactions.
+        const access = await readTenantAccess(db, {
           tenantId,
           userProfileId: actorUserId,
         });
 
+        if (!access)
+          throw new ForbiddenException({
+            code: 'WORKSPACE_FORBIDDEN',
+            message: 'Active workspace membership required.',
+          });
+        const scoped = groupPermissions(access.grants);
         const hasTenantPerm = (...codes: string[]) =>
           codes.some((c) => scoped.tenantPermissions.includes(c));
 
@@ -174,10 +185,20 @@ export class TenantScopeService {
           : Object.keys(scoped.departmentPermissions);
 
         return fn(db, {
+          membershipId: access.membershipId,
           tenantId,
           actorUserId,
           correlationId,
           scoped,
+          // Only scope comparisons need the department-to-company relationship.
+          get departmentOwners() {
+            const owners = new Map<string, string | null>();
+            for (const grant of access.grants) {
+              if (grant.scopeType === 'department' && grant.departmentId)
+                owners.set(grant.departmentId, grant.companyId);
+            }
+            return owners;
+          },
           hasTenantWideOrgRead,
           hasTenantWideMemberRead,
           authorisedCompanyIds,
@@ -217,11 +238,15 @@ export class TenantScopeService {
    */
   hasDepartmentPermission(
     auth: TenantScopedAuthority,
-    companyId: string,
+    companyId: string | null,
     departmentId: string,
     ...requiredAny: string[]
   ): boolean {
-    if (this.hasCompanyPermission(auth, companyId, ...requiredAny)) {
+    if (
+      companyId
+        ? this.hasCompanyPermission(auth, companyId, ...requiredAny)
+        : this.hasTenantPermission(auth, ...requiredAny)
+    ) {
       return true;
     }
     const deptPerms = auth.scoped.departmentPermissions[departmentId] ?? [];
@@ -232,6 +257,17 @@ export class TenantScopeService {
    * Returns list of company IDs where the actor holds at least one of `requiredAny`,
    * or `null` if the actor holds it tenant-wide.
    */
+  async reportScope(db: DatabaseClient, auth: TenantScopedAuthority) {
+    const companies = this.getAuthorisedCompanyIdsFor(auth, 'report:read');
+    if (companies === null) return undefined;
+    const departments = Object.entries(auth.scoped.departmentPermissions)
+      .filter(([, perms]) => perms.includes('report:read'))
+      .map(([id]) => id);
+    if (!companies.length && !departments.length)
+      await this.assertTenantPermission(db, auth, 'report', null, 'report:read');
+    return { companies, departments };
+  }
+
   getAuthorisedCompanyIdsFor(
     auth: TenantScopedAuthority,
     ...requiredAny: string[]
@@ -272,6 +308,19 @@ export class TenantScopeService {
       code: 'INSUFFICIENT_PERMISSION',
       message: 'You do not hold tenant-level authority for this operation.',
     });
+  }
+
+  async assertOwnerPermission(
+    db: DatabaseClient,
+    auth: TenantScopedAuthority,
+    companyId: string | null | undefined,
+    entity: string,
+    id: string | null,
+    ...permissions: string[]
+  ) {
+    if (companyId)
+      return this.assertCompanyPermission(db, auth, companyId, entity, id, ...permissions);
+    return this.assertTenantPermission(db, auth, entity, id, ...permissions);
   }
 
   async assertCompanyPermission(
@@ -322,16 +371,18 @@ export class TenantScopeService {
               'rbac:manage',
               'rbac:role_assign',
             )
-          : scopeType === 'department' && companyId && departmentId
-            ? this.hasDepartmentPermission(
-                auth,
-                companyId,
-                departmentId,
-                'rbac:delegate',
-                'rbac:manage',
-                'rbac:role_assign',
-              )
-            : false;
+          : scopeType === 'department' && !companyId && departmentId
+            ? this.hasTenantPermission(auth, 'rbac:manage', 'rbac:delegate', 'rbac:role_assign')
+            : scopeType === 'department' && companyId && departmentId
+              ? this.hasDepartmentPermission(
+                  auth,
+                  companyId,
+                  departmentId,
+                  'rbac:delegate',
+                  'rbac:manage',
+                  'rbac:role_assign',
+                )
+              : false;
 
     if (!canDelegate) {
       return new Set();

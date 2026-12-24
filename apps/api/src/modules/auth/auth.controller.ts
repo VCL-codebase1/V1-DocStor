@@ -16,6 +16,7 @@ import {
   ApiBadRequestResponse,
   ApiBearerAuth,
   ApiOkResponse,
+  ApiCreatedResponse,
   ApiOperation,
   ApiServiceUnavailableResponse,
   ApiTags,
@@ -219,7 +220,7 @@ export class AuthController {
   @ApiOperation({
     summary: 'Activate an invited/pending Docstor user profile after email verification',
   })
-  @ApiOkResponse({ description: 'Account activated successfully.' })
+  @ApiCreatedResponse({ description: 'Account activated successfully.' })
   async activateAccount(
     @CurrentPrincipal() principal: AuthenticatedPrincipal,
     @Body() rawBody: unknown,

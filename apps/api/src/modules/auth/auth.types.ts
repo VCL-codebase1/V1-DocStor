@@ -35,6 +35,8 @@ export interface AuthenticatedPrincipal {
   claims: VerifiedJwtClaims;
   identity: ResolvedIdentityRecord;
   workspaces: WorkspaceSummary[];
+  /** Request-local grants for the unfiltered /me response only. */
+  permissionsByTenant?: ReadonlyMap<string, string[]>;
   activeTenantId: string | null;
   activePlatformRole: PlatformRole | null;
   effectivePermissions: string[];

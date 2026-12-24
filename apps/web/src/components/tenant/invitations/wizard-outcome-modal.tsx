@@ -22,7 +22,7 @@ export function WizardOutcomeModal({ open, email, outcome, onClose }: WizardOutc
       title="Invitation recorded"
       onCancel={onClose}
       centered
-      maskClosable={false}
+      mask={{ closable: false }}
       keyboard={false}
       width={540}
       footer={

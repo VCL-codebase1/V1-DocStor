@@ -21,7 +21,8 @@ import { useLivePlatformOverview } from '@/hooks/platform/use-platform-api';
 import { BRAND_COLORS } from '@/theme/brand-theme';
 
 export function PlatformOverviewView() {
-  const { data: overview, isLoading, error } = useLivePlatformOverview(true);
+  const query = useLivePlatformOverview(true);
+  const { data: overview, isLoading, error } = query;
 
   if (isLoading) {
     return (
@@ -87,6 +88,7 @@ export function PlatformOverviewView() {
   return (
     <div className="space-y-6">
       <PlatformPageHeader
+        refresh={[query]}
         title="Platform Operations Overview"
         subtitle="Multi-tenant provisioning, administrator lifecycle, invitation delivery, and governance telemetry."
         actions={

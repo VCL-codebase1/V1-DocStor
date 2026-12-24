@@ -17,11 +17,19 @@ export function DepartmentsView() {
   return (
     <div>
       <PageHeader
+        refresh={[vm.query]}
         title="Departments"
-        description="Manage company-scoped hierarchical departments without implicit permission inheritance."
+        description="Manage group departments and departments within individual companies."
         actions={
           vm.canCreate ? (
-            <Button type="primary" icon={<PlusOutlined />} onClick={() => vm.setCreateOpen(true)}>
+            <Button
+              type="primary"
+              icon={<PlusOutlined />}
+              onClick={() => {
+                vm.setEditing(null);
+                vm.setCreateOpen(true);
+              }}
+            >
               New department
             </Button>
           ) : null
@@ -34,14 +42,17 @@ export function DepartmentsView() {
         <div className="mb-4 flex flex-wrap gap-3">
           <Select
             allowClear
-            placeholder="Filter by company"
+            placeholder="Filter by department owner"
             style={{ width: 240 }}
             value={vm.companyFilter}
             onChange={(v) => {
               vm.setCompanyFilter(v);
               vm.setPage(1);
             }}
-            options={vm.companies.map((c) => ({ value: c.id, label: c.displayName }))}
+            options={[
+              { value: 'group', label: 'Group departments' },
+              ...vm.companies.map((c) => ({ value: c.id, label: c.displayName })),
+            ]}
           />
           <Input
             prefix={<SearchOutlined className="text-[#5F5F5F]" />}
@@ -64,6 +75,14 @@ export function DepartmentsView() {
             loading={vm.query.isLoading}
             page={vm.page}
             total={vm.query.data?.total ?? 0}
+            onEdit={
+              vm.canUpdate
+                ? (row) => {
+                    vm.setCreateOpen(false);
+                    vm.setEditing(row);
+                  }
+                : undefined
+            }
             canManageLifecycle={vm.canManageLifecycle}
             onPageChange={vm.setPage}
             onLifecycleAction={(department, action) =>
@@ -74,11 +93,18 @@ export function DepartmentsView() {
       </Card>
 
       <CreateDepartmentModal
-        open={vm.createOpen}
+        key={vm.editing?.id ?? 'new'}
+        editing={vm.editing}
+        open={vm.createOpen || !!vm.editing}
         companies={vm.companies}
-        confirmLoading={vm.createMutation.isPending}
-        onCancel={() => vm.setCreateOpen(false)}
-        onSubmit={(vals) => vm.createMutation.mutate(vals)}
+        confirmLoading={vm.createMutation.isPending || vm.updateMutation.isPending}
+        onCancel={() => {
+          vm.setCreateOpen(false);
+          vm.setEditing(null);
+        }}
+        onSubmit={(vals) =>
+          vm.editing ? vm.updateMutation.mutate(vals) : vm.createMutation.mutate(vals)
+        }
       />
 
       <LifecycleReasonModal

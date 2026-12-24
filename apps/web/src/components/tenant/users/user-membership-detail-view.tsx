@@ -52,6 +52,7 @@ export function UserMembershipDetailView({ membershipId }: { membershipId: strin
   return (
     <div className="space-y-5">
       <PageHeader
+        refresh={[vm.detailQuery]}
         title={member.displayName}
         description={member.email ?? 'Member account'}
         actions={
@@ -87,6 +88,7 @@ export function UserMembershipDetailView({ membershipId }: { membershipId: strin
       />
 
       <MembershipOrgPlacementsCard
+        groupDepartments={member.groupDepartments}
         companyMemberships={member.companyMemberships}
         canAssignScope={vm.canAssignScope}
         onAddCompany={() => vm.setCompanyModalOpen(true)}

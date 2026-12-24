@@ -335,6 +335,9 @@ describe('Tenant Administration, Organisation Management & Dynamic RBAC API (e2e
       })
       .overrideProvider(TenantInvitationsService)
       .useValue({
+        checkTenantInvitationEmail: async (_principal: unknown, email: string) => ({
+          available: email !== 'taken@example.test',
+        }),
         listInvitations: async () => ({ items: [], total: 0, page: 1, pageSize: 20 }),
         createInvitation: async () => ({
           invitationId: INVITE_ID,
@@ -388,6 +391,19 @@ describe('Tenant Administration, Organisation Management & Dynamic RBAC API (e2e
       .set('Authorization', `Bearer ${token}`)
       .set('X-Tenant-Id', TENANT_ID)
       .expect(403);
+  });
+
+  it('accepts a single comparison scope and rejects a mixed company and department', async () => {
+    const token = await signToken({ sub: TENANT_ADMIN_AUTH_ID, aal: 'aal2' });
+    const catalogue = () =>
+      request(app.getHttpServer())
+        .get('/api/v1/permissions')
+        .set('Authorization', `Bearer ${token}`)
+        .set('X-Tenant-Id', TENANT_ID);
+    await catalogue().expect(200);
+    await catalogue().query({ companyId: COMPANY_A_ID }).expect(200);
+    await catalogue().query({ departmentId: DEPT_A_ID }).expect(200);
+    await catalogue().query({ companyId: COMPANY_A_ID, departmentId: DEPT_A_ID }).expect(400);
   });
 
   it('enforces mandatory AAL2 MFA for privileged Tenant Admin even when tenant mfa_required=false', async () => {
@@ -481,6 +497,19 @@ describe('Tenant Administration, Organisation Management & Dynamic RBAC API (e2e
     expect(selfElevRes.body.code).toBe('SELF_ELEVATION_DENIED');
   });
 
+  it('normalizes and validates employee email availability requests', async () => {
+    const token = await signToken({ sub: TENANT_ADMIN_AUTH_ID });
+    const lookup = (email: string) =>
+      request(app.getHttpServer())
+        .post('/api/v1/invitations/check-email')
+        .set('Authorization', `Bearer ${token}`)
+        .set('X-Tenant-Id', TENANT_ID)
+        .send({ email });
+    await lookup('bad').expect(400);
+    await lookup('  Taken@Example.Test  ').expect(200, { available: false });
+    await lookup('new@example.test').expect(200, { available: true });
+  });
+
   it('validates invitation payload and separates delivery status from acceptance', async () => {
     const token = await signToken({ sub: TENANT_ADMIN_AUTH_ID });
 
@@ -521,6 +550,7 @@ describe('Tenant Administration, Organisation Management & Dynamic RBAC API (e2e
     const scopeSvc = new TenantScopeService({ isConfigured: () => false } as DatabaseService);
 
     const companyAdminAuth: TenantScopedAuthority = {
+      membershipId: '00000000-0000-4000-8000-000000000001',
       tenantId: TENANT_ID,
       actorUserId: TENANT_ADMIN_PROFILE_ID,
       correlationId: 'corr-1',

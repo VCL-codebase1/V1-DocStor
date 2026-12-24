@@ -1,4 +1,5 @@
 'use client';
+import { InvitationEmailField } from '@/components/shared/invitation-email-field';
 
 import { Alert, Form, Input, Select } from 'antd';
 import type { FormInstance } from 'antd';
@@ -80,16 +81,13 @@ export function InvitePlatformAdminWizard({
                 >
                   <Input size="large" placeholder="Full display name" />
                 </Form.Item>
-                <Form.Item
+                <InvitationEmailField
+                  scope="platform"
                   label="Work Email"
                   name="email"
-                  rules={[
-                    { required: true, message: 'Enter work email.' },
-                    { type: 'email', message: 'Enter a valid email.' },
-                  ]}
-                >
-                  <Input size="large" placeholder="operator@company.com" />
-                </Form.Item>
+                  size="large"
+                  placeholder="operator@company.com"
+                />
                 <Form.Item label="Platform Role" name="platformRole" rules={[{ required: true }]}>
                   <Select
                     size="large"

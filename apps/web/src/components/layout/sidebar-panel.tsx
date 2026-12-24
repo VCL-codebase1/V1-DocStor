@@ -183,7 +183,7 @@ export function SidebarPanel({ collapsed, activeKey, onNavigate }: SidebarPanelP
       </div>
 
       <div className="border-t border-white/15 px-3 pt-2 pb-2">
-        {!collapsed ? (
+        {!collapsed && (storage.isDemo || userContext?.activeWorkspace?.storageSummary) ? (
           <div className="mb-2 border-b border-white/12 pb-2">
             <div className="mb-1 flex items-center justify-between text-[11px] text-white/85">
               <span>{storage.isDemo ? 'Storage (Demo)' : 'Storage'}</span>

@@ -21,12 +21,13 @@ export function AuditView() {
     setSelectedEvent,
     items,
     total,
-    isLoading,
+    query,
   } = useAuditController();
 
   return (
     <div className="space-y-5">
       <PlatformPageHeader
+        refresh={[query]}
         title="Platform Audit & Security Log"
         subtitle="Immutable record of administrative operations, security denials, and invitation dispatches. Document-level tenant business events remain isolated."
       />
@@ -53,7 +54,7 @@ export function AuditView() {
 
         <AuditEventsTable
           items={items}
-          loading={isLoading}
+          loading={query.isLoading}
           page={page}
           pageSize={pageSize}
           total={total}

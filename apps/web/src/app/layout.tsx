@@ -38,8 +38,9 @@ export default function RootLayout({ children }: RootLayoutProps) {
     <html
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} ${plusJakartaSans.variable}`}
+      suppressHydrationWarning
     >
-      <body>
+      <body suppressHydrationWarning>
         <AntdRegistry>
           <AppProviders>{children}</AppProviders>
         </AntdRegistry>

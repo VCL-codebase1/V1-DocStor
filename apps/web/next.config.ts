@@ -8,6 +8,7 @@ const ALLOWED_PUBLIC_KEYS = [
   'NEXT_PUBLIC_API_URL',
   'NEXT_PUBLIC_SUPABASE_URL',
   'NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY',
+  'NEXT_PUBLIC_MAX_UPLOAD_FILE_BYTES',
 ] as const;
 
 function loadPublicEnvDefaults(): Record<string, string> {

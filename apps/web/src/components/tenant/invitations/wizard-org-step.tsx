@@ -8,16 +8,45 @@ import type { CompanyDraft } from '@/hooks/tenant/use-employee-invitation-wizard
 import { UI_COLORS } from '@/theme/brand-theme';
 
 interface WizardOrgStepProps {
+  groupIds: string[];
+  setGroupIds: (ids: string[]) => void;
   drafts: CompanyDraft[];
   companies: CompanySummaryItem[];
   departments: DepartmentSummaryItem[];
   setDrafts: Dispatch<SetStateAction<CompanyDraft[]>>;
 }
 
-export function WizardOrgStep({ drafts, companies, departments, setDrafts }: WizardOrgStepProps) {
+export function WizardOrgStep({
+  groupIds,
+  setGroupIds,
+  drafts,
+  companies,
+  departments,
+  setDrafts,
+}: WizardOrgStepProps) {
   return (
     <div className="space-y-3">
-      {drafts.length === 0 ? (
+      {departments.some((d) => d.scope === 'group') && (
+        <div className="space-y-2">
+          <div>Group departments (optional)</div>
+          <Select
+            className="w-full"
+            mode="multiple"
+            aria-label="Group departments"
+            value={groupIds}
+            onChange={setGroupIds}
+            placeholder="Select group departments"
+            options={departments
+              .filter((d) => d.scope === 'group')
+              .map((d) => ({ value: d.id, label: d.name }))}
+          />
+          <p>
+            Group membership does not grant access to subsidiary documents. Assign permissions in
+            the next step.
+          </p>
+        </div>
+      )}
+      {drafts.length === 0 && !groupIds.length ? (
         <Alert
           type="info"
           showIcon

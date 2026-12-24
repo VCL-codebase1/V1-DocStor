@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect } from 'react';
 import { Form, Input, Modal, Select } from 'antd';
 import {
   COMPANY_TYPES,
@@ -24,6 +25,16 @@ export function CreateCompanyModal({
 }: CreateCompanyModalProps) {
   const [form] = Form.useForm<CreateCompanyInput>();
 
+  useEffect(() => {
+    if (!open) return;
+    form.resetFields();
+    form.setFieldsValue({
+      companyType: 'operating_company',
+      countryCode: 'NG',
+      timezone: 'Africa/Lagos',
+    });
+  }, [open, form]);
+
   const handleClose = () => {
     form.resetFields();
     onCancel();
@@ -33,27 +44,17 @@ export function CreateCompanyModal({
     <Modal
       open={open}
       title="Create company"
-      maskClosable={false}
+      mask={{ closable: false }}
       keyboard={false}
       destroyOnHidden
       onCancel={handleClose}
       onOk={() => form.submit()}
       okText="Create company"
       confirmLoading={confirmLoading}
+      closable={!confirmLoading}
+      cancelButtonProps={{ disabled: confirmLoading }}
     >
-      <Form
-        form={form}
-        layout="vertical"
-        initialValues={{
-          companyType: 'operating_company',
-          countryCode: 'NG',
-          timezone: 'Africa/Lagos',
-        }}
-        onFinish={(vals) => {
-          onSubmit(vals);
-          form.resetFields();
-        }}
-      >
+      <Form form={form} layout="vertical" onFinish={onSubmit}>
         <Form.Item name="displayName" label="Display name" rules={[{ required: true }]}>
           <Input placeholder="e.g. Acme Energy Limited" />
         </Form.Item>

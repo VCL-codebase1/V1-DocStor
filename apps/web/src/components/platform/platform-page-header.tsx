@@ -1,5 +1,7 @@
 'use client';
+import { RefreshButton, type RefreshTargets } from '@/components/shared/refresh-button';
 
+import { usePathname } from 'next/navigation';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { ArrowLeftOutlined } from '@ant-design/icons';
@@ -11,6 +13,7 @@ interface PlatformPageHeaderProps {
   backLabel?: string;
   badges?: ReactNode;
   actions?: ReactNode;
+  refresh?: RefreshTargets;
 }
 
 export function PlatformPageHeader({
@@ -20,16 +23,19 @@ export function PlatformPageHeader({
   backLabel,
   badges,
   actions,
+  refresh,
 }: PlatformPageHeaderProps) {
+  const path = usePathname();
+  const parent = backHref ?? (path !== '/platform' ? '/platform' : undefined);
   return (
     <div className="flex flex-wrap items-start justify-between gap-4">
       <div>
-        {backHref ? (
+        {parent ? (
           <Link
-            href={backHref}
+            href={parent}
             className="mb-2 inline-flex items-center gap-1.5 text-[13px] font-medium text-[#764E01]"
           >
-            <ArrowLeftOutlined /> {backLabel ?? 'Back'}
+            <ArrowLeftOutlined /> {backLabel ?? 'Back to platform'}
           </Link>
         ) : null}
         <div className="flex flex-wrap items-center gap-3">
@@ -40,7 +46,12 @@ export function PlatformPageHeader({
         </div>
         <p className="mt-1 mb-0 text-[13.5px] text-[#5F5F5F]">{subtitle}</p>
       </div>
-      {actions ? <div className="flex flex-wrap items-center gap-2.5">{actions}</div> : null}
+      {refresh || actions ? (
+        <div className="flex flex-wrap items-center gap-2.5">
+          {refresh && <RefreshButton queries={refresh} />}
+          {actions}
+        </div>
+      ) : null}
     </div>
   );
 }

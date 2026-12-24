@@ -9,6 +9,7 @@ import type {
   RoleScopeType,
   RoleSummaryItem,
 } from '@v1-docstor/contracts';
+import { comparisonScopes } from '@/lib/permission-comparison';
 import { useTenantApi } from '@/hooks/tenant/use-tenant-api';
 import {
   archiveRole,
@@ -127,7 +128,7 @@ export function useRoleEditor(roleId: string) {
   const { tenantId, userProfileId, hasPermission, getAccessToken, handleApiError } = api;
 
   const [draftCodes, setDraftCodes] = useState<string[] | null>(null);
-  const canEdit = hasPermission('rbac:role_update', 'rbac:manage');
+  const [comparison, setComparison] = useState<string>();
 
   const roleQuery = useQuery({
     queryKey: ['tenant', tenantId, userProfileId, 'role-detail', roleId],
@@ -135,11 +136,30 @@ export function useRoleEditor(roleId: string) {
     queryFn: async () => fetchRoleDetail(await getAccessToken(), tenantId!, roleId),
   });
 
+  const role = roleQuery.data;
+  const readOnly =
+    !hasPermission('rbac:role_update', 'rbac:manage') ||
+    Boolean(role && (role.isSystemTemplate || role.status !== 'active'));
+  const scopes = comparisonScopes(api.workspaceRoles, readOnly);
+  const activeScope =
+    scopes.find((s) => s.value === comparison) ??
+    scopes.find((s) => api.companyId && s.query.companyId === api.companyId) ??
+    scopes[0]!;
   const permissionsQuery = useQuery({
-    queryKey: ['tenant', tenantId, userProfileId, 'permissions-catalogue'],
+    queryKey: ['tenant', tenantId, userProfileId, 'permissions-catalogue', activeScope.query],
     enabled: Boolean(tenantId),
-    queryFn: async () => fetchPermissionsCatalogue(await getAccessToken(), tenantId!),
+    queryFn: async () =>
+      fetchPermissionsCatalogue(await getAccessToken(), tenantId!, activeScope.query),
   });
+  // A scoped comparison must never enable edits to a workspace role.
+  const canEdit =
+    !readOnly &&
+    activeScope.value === 'tenant' &&
+    Boolean(
+      permissionsQuery.data?.some(
+        (p) => p.heldAtTenant && (p.code === 'rbac:role_update' || p.code === 'rbac:manage'),
+      ),
+    );
 
   const selectedCodes = draftCodes ?? roleQuery.data?.permissionCodes ?? [];
 
@@ -167,6 +187,9 @@ export function useRoleEditor(roleId: string) {
   return {
     ...api,
     canEdit,
+    activeScope,
+    scopes,
+    setComparison,
     roleQuery,
     permissionsQuery,
     selectedCodes,

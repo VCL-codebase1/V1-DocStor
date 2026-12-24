@@ -6,6 +6,12 @@ import {
   acceptPendingInvitation,
   assertTenantHasRemainingAdmin,
   createDatabasePool,
+  createDrizzleClient,
+  lookupRequestIdentity,
+  readTenantAccess,
+  permissionsForScope,
+  groupPermissions,
+  evaluateTenantPermissions,
   dbGetTenantCounts,
   dbGetTenantSettings,
   dbListAuthorisedCompaniesLite,
@@ -302,11 +308,40 @@ describe('V1-DocStor Migration 0007 Tenant Admin, Scoped RBAC & Concurrency (Liv
     await adminPool.end();
   }, 30_000);
 
+  it('resolves only current memberships and preserves company boundaries on protected requests', async () => {
+    const identity = await lookupRequestIdentity(createDrizzleClient(appPoolA), regularAuthId);
+    expect(identity?.id).toBe(regularUserId);
+    expect(identity?.workspace_ids).toEqual([tenantAId]);
+    const actor = { tenantId: tenantAId, userProfileId: regularUserId };
+    await withTenantContext(
+      appPoolA,
+      { tenantId: tenantAId, userId: regularUserId },
+      async (db) => {
+        const access = await readTenantAccess(db, actor);
+        expect(access?.membershipId).toBe(regularMembershipId);
+        expect(access?.mfaRequired).toBe(true);
+        const grants = access!.grants;
+        expect(groupPermissions(grants)).toEqual(await evaluateScopedPermissions(db, actor));
+        const company = permissionsForScope(grants, { companyId: companyA1Id });
+        expect(company.length).toBeGreaterThan(0);
+        expect(company).toEqual(
+          await evaluateTenantPermissions(db, { ...actor, companyId: companyA1Id }),
+        );
+        expect(permissionsForScope(grants, { companyId: companyA2Id })).toEqual([]);
+        expect(permissionsForScope(grants, { strictTenantScope: true })).toEqual([]);
+        expect(await readTenantAccess(db, { ...actor, tenantId: tenantBId })).toBeUndefined();
+        expect(
+          await readTenantAccess(db, { ...actor, userProfileId: randomUUID() }),
+        ).toBeUndefined();
+      },
+    );
+  });
+
   it('has 37 system permissions with metadata and 6 system templates per tenant', async () => {
     const perms = await adminPool.query<{ cnt: string }>(
       `SELECT count(*)::text AS cnt FROM app.permissions`,
     );
-    expect(Number(perms.rows[0]?.cnt)).toBe(37);
+    expect(Number(perms.rows[0]?.cnt)).toBe(58);
 
     const templates = await adminPool.query<{ code: string }>(
       `SELECT code FROM app.roles WHERE tenant_id = $1::uuid AND is_system_template = true ORDER BY code`,
@@ -320,6 +355,89 @@ describe('V1-DocStor Migration 0007 Tenant Admin, Scoped RBAC & Concurrency (Liv
       'standard_contributor',
       'tenant_admin',
     ]);
+  });
+
+  it('accepts direct group placements and department roles without creating subsidiary access', async () => {
+    const rollback = new Error('rollback group fixture');
+    await expect(
+      withTenantContext(appPoolA, { tenantId: tenantAId, userId: admin1UserId }, async (db) => {
+        const group = randomUUID(),
+          invite = randomUUID(),
+          authId = randomUUID(),
+          email = invite + '@example.test';
+        await db.execute(
+          sql`INSERT INTO app.departments(id,tenant_id,name,code,coverage) VALUES(${group},${tenantAId},'Group HR','GROUP_HR','selected')`,
+        );
+        await db.execute(
+          sql`INSERT INTO app.department_coverage(tenant_id,department_id,company_id) VALUES(${tenantAId},${group},${companyA1Id})`,
+        );
+        await db.execute(sql`SET CONSTRAINTS ALL IMMEDIATE`);
+        const params = { tenantId: tenantAId, scope: 'group' as const, limit: 10, offset: 0 };
+        const rows = await dbListDepartments(db, { ...params, allowedCompanyIds: null });
+        expect(rows).toContainEqual(
+          expect.objectContaining({
+            id: group,
+            company_id: null,
+            covered_companies: [expect.objectContaining({ id: companyA1Id })],
+          }),
+        );
+        expect(
+          await dbListDepartments(db, { ...params, allowedCompanyIds: [companyA1Id] }),
+        ).toEqual([]);
+        await db.execute(sql`INSERT INTO app.invitations(id,tenant_id,email_normalized,token_hash,invited_by_user_id,expires_at)
+        VALUES(${invite},${tenantAId},${email},${createHash('sha256').update(invite).digest('hex')},${admin1UserId},now()+interval '1 day')`);
+        await db.execute(
+          sql`INSERT INTO app.invitation_company_assignments(tenant_id,invitation_id,department_id) VALUES(${tenantAId},${invite},${group})`,
+        );
+        await db.execute(
+          sql`INSERT INTO app.invitation_role_assignments(tenant_id,invitation_id,role_id,scope_type,department_id) VALUES(${tenantAId},${invite},${contributorRoleAId},'department',${group})`,
+        );
+        const accepted = await db.execute(
+          sql`SELECT membership_id FROM app.accept_pending_invitation(${authId}::uuid,${email},'Group Employee',NULL,NULL,${invite}::uuid)`,
+        );
+        const member = String(accepted.rows[0]?.membership_id);
+        const assigned = await db.execute(sql`SELECT
+       EXISTS(SELECT 1 FROM app.department_memberships WHERE tenant_membership_id=${member} AND department_id=${group} AND company_id IS NULL) AS placed,
+       EXISTS(SELECT 1 FROM app.company_memberships WHERE tenant_membership_id=${member}) AS subsidiary,
+       EXISTS(SELECT 1 FROM app.role_assignments WHERE tenant_membership_id=${member} AND department_id=${group} AND scope_type='department' AND company_id IS NULL) AS scoped`);
+        expect(assigned.rows[0]).toEqual({ placed: true, subsidiary: false, scoped: true });
+        throw rollback;
+      }),
+    ).rejects.toBe(rollback);
+  });
+
+  it('rejects cross-tenant coverage and mismatched company and group placement', async () => {
+    const client = await appPoolA.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query("SELECT set_config('app.current_tenant_id',$1,true)", [tenantAId]);
+      const id = randomUUID();
+      await client.query(
+        "INSERT INTO app.departments(id,tenant_id,name,code,coverage) VALUES ($1,$2,'Group Finance','GROUP_FIN','selected')",
+        [id, tenantAId],
+      );
+      await client.query('SAVEPOINT invalid');
+      await expect(
+        client.query(
+          'INSERT INTO app.department_coverage(tenant_id,department_id,company_id) VALUES($1,$2,$3)',
+          [tenantAId, id, companyB1Id],
+        ),
+      ).rejects.toMatchObject({ code: '23503' });
+      await client.query('ROLLBACK TO SAVEPOINT invalid');
+      await expect(
+        client.query(
+          'INSERT INTO app.department_memberships(tenant_id,tenant_membership_id,department_id) VALUES ($1,$2,$3)',
+          [tenantAId, regularMembershipId, deptA1Id],
+        ),
+      ).rejects.toMatchObject({ code: '23503' });
+      await client.query('ROLLBACK TO SAVEPOINT invalid');
+      await expect(client.query('SET CONSTRAINTS ALL IMMEDIATE')).rejects.toMatchObject({
+        code: '23514',
+      });
+    } finally {
+      await client.query('ROLLBACK');
+      client.release();
+    }
   });
 
   it('enforces cross-tenant RLS isolation and composite FK denial under v1_docstor_app', async () => {
@@ -637,7 +755,7 @@ describe('V1-DocStor Migration 0007 Tenant Admin, Scoped RBAC & Concurrency (Liv
       expect(rolesList.length).toBe(6);
 
       const permsList = await dbListPermissionsCatalogue(db);
-      expect(permsList.length).toBe(37);
+      expect(permsList.length).toBe(58);
 
       const auditNull = await dbListTenantAuditEvents(db, {
         tenantId: tenantAId,

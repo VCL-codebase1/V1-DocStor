@@ -1,4 +1,5 @@
 'use client';
+import { ownerOptions, departmentOwner } from '@/lib/department-options';
 
 import type { Dispatch, SetStateAction } from 'react';
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
@@ -34,7 +35,9 @@ export function WizardRolesStep({
       {drafts.map((draft, idx) => {
         const role = draft.roleId ? roleMap.get(draft.roleId) : undefined;
         const allowedScopes = role?.allowedScopes ?? ['tenant', 'company', 'department'];
-        const deptOptions = departments.filter((d) => d.companyId === draft.companyId);
+        const deptOptions = departments.filter(
+          (d) => d.companyId === departmentOwner(draft.companyId),
+        );
         return (
           <div
             key={draft.key}
@@ -96,7 +99,7 @@ export function WizardRolesStep({
             {draft.scopeType === 'company' || draft.scopeType === 'department' ? (
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 <Select
-                  placeholder="Target company"
+                  placeholder="Target organisation"
                   value={draft.companyId}
                   onChange={(val) =>
                     setDrafts((prev) =>
@@ -107,7 +110,7 @@ export function WizardRolesStep({
                       ),
                     )
                   }
-                  options={companies.map((c) => ({ value: c.id, label: c.displayName }))}
+                  options={ownerOptions(companies, draft.scopeType === 'department')}
                 />
                 {draft.scopeType === 'department' ? (
                   <Select

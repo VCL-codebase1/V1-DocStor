@@ -64,6 +64,41 @@
       "when": 1797676000000,
       "tag": "0008_fix_accept_invitation_qualification",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797726000000,
+      "tag": "0009_document_management_foundation",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797762000000,
+      "tag": "0010_document_hardening_worker_bootstrap",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797868800000,
+      "tag": "0011_operational_workspace",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797984000000,
+      "tag": "0012_invitation_email_guard",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798070400000,
+      "tag": "0013_group_departments",
+      "breakpoints": true
     }
   ]
 }

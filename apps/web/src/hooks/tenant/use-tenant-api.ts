@@ -2,11 +2,14 @@
 
 import { useCallback, useMemo, useState } from 'react';
 import { App } from 'antd';
+import { useWorkspaceScope } from '@/hooks/use-sidebar-state';
 import { useAuthSession } from '@/hooks/use-auth-session';
 import { ApiRequestError } from '@/lib/api-client';
+import { notifySessionExpired } from '@/lib/session-expiry';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 export function useTenantApi() {
+  const { selectedCompanyId } = useWorkspaceScope();
   const { userContext } = useAuthSession();
   const { message } = App.useApp();
   const [stepUpOpen, setStepUpOpen] = useState(false);
@@ -36,6 +39,7 @@ export function useTenantApi() {
       data: { session },
     } = await supabase.auth.getSession();
     if (!session?.access_token) {
+      notifySessionExpired({ reason: 'session_expired' });
       throw new ApiRequestError('Your session has expired. Please sign in again.', 401);
     }
     return session.access_token;
@@ -57,6 +61,9 @@ export function useTenantApi() {
   );
 
   return {
+    companyId: selectedCompanyId === 'all' ? undefined : selectedCompanyId,
+    workspaceRoles: userContext?.activeWorkspace?.roles ?? [],
+    contextKey: [userContext?.activeWorkspace, permissions, selectedCompanyId],
     tenantId,
     userProfileId,
     permissions,

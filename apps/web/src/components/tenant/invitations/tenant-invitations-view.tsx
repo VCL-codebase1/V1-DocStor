@@ -20,6 +20,7 @@ export function TenantInvitationsView() {
   return (
     <div className="space-y-4">
       <PageHeader
+        refresh={[vm.query]}
         title="Invitations"
         description="Track employee onboarding invitations, email delivery outcomes, resends, and revocations."
         actions={
