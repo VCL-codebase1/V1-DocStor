@@ -11,3 +11,4 @@ export * from './documents.js';
 export * from './approvals.js';
 export * from './notifications.js';
 export * from './review-expiry.js';
+export * from './records.js';

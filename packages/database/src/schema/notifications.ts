@@ -71,7 +71,7 @@ export const notifications = appSchema.table(
     check('notifications_action_url_chk', sql`${t.actionUrl} LIKE '/%'`),
     check(
       'notifications_event_type_chk',
-      sql`${t.eventType} IN ('approval.assigned', 'approval.forwarded', 'approval.reassigned', 'approval.recommended', 'approval.returned', 'approval.rejected', 'approval.approved', 'approval.published', 'approval.withdrawn', 'review.assigned', 'review.reminder', 'review.overdue', 'review.escalated', 'expiry.reminder', 'expiry.expired')`,
+      sql`${t.eventType} IN ('approval.assigned', 'approval.forwarded', 'approval.reassigned', 'approval.recommended', 'approval.returned', 'approval.rejected', 'approval.approved', 'approval.published', 'approval.withdrawn', 'review.assigned', 'review.reminder', 'review.overdue', 'review.escalated', 'expiry.reminder', 'expiry.expired', 'records.hold_applied', 'records.hold_released', 'records.disposal_queued')`,
     ),
   ],
 );

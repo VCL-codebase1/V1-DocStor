@@ -595,10 +595,11 @@ export const SYSTEM_PERMISSIONS: readonly SystemPermissionDefinition[] = [
     code: 'record:manage',
     module: 'governance',
     actionGroup: 'lifecycle',
-    description: 'Configure retention policies and apply legal holds (upcoming).',
+    description:
+      'Configure retention policies, apply or release legal holds, and oversee controlled record disposition.',
     isPrivileged: true,
     isDelegable: true,
-    moduleAvailable: false,
+    moduleAvailable: true,
     supportedScopes: TENANT_COMPANY_SCOPES,
   },
   {

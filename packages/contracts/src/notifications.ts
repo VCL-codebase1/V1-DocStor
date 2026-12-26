@@ -16,6 +16,9 @@ export const NOTIFICATION_EVENT_TYPES = [
   'review.escalated',
   'expiry.reminder',
   'expiry.expired',
+  'records.hold_applied',
+  'records.hold_released',
+  'records.disposal_queued',
 ] as const;
 export type NotificationEventType = (typeof NOTIFICATION_EVENT_TYPES)[number];
 

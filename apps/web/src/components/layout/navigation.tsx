@@ -93,11 +93,10 @@ export const NAV_ITEMS: NavItemWithMeta[] = [
     label: 'Records & Archives',
     href: '/governance/records',
     group: 'governance',
-    implemented: false,
+    implemented: true,
     requiredPermission: 'record:manage',
     icon: <HddOutlined />,
     description: 'Retention policies, archival records and legal holds.',
-    plannedPhase: 'Retention policies and legal hold workflows are coming soon.',
   },
   {
     key: '/governance/audit',

@@ -127,6 +127,13 @@
       "when": 1798416000000,
       "tag": "0017_review_expiry_governance",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798502400000,
+      "tag": "0018_records_retention_legal_holds",
+      "breakpoints": true
     }
   ]
 }

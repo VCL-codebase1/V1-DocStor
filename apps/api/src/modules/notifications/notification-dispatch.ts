@@ -110,6 +110,27 @@ const COPY: Record<
         ? `Document ${ref} has reached its expiry date and is now marked expired.`
         : `${ref} — "${title}" has passed its expiry date and is now marked expired.`,
   },
+  'records.hold_applied': {
+    title: 'Legal hold applied',
+    body: (ref, title, s) =>
+      s
+        ? `A legal hold has been placed on document ${ref}. Changes and disposal are suspended.`
+        : `A legal hold has been placed on ${ref} — "${title}". Changes and disposal are suspended until released.`,
+  },
+  'records.hold_released': {
+    title: 'Legal hold released',
+    body: (ref, title, s) =>
+      s
+        ? `A legal hold on document ${ref} has been released.`
+        : `The legal hold on ${ref} — "${title}" has been released.`,
+  },
+  'records.disposal_queued': {
+    title: 'Document queued for disposal',
+    body: (ref, title, s) =>
+      s
+        ? `Document ${ref} has been queued for controlled disposal.`
+        : `${ref} — "${title}" has been queued for controlled disposal pending authorised sign-off.`,
+  },
 };
 
 export async function enqueueDocumentNotification(
@@ -149,7 +170,9 @@ export async function enqueueDocumentNotification(
   const defaultTab =
     params.eventType.startsWith('review.') || params.eventType.startsWith('expiry.')
       ? 'review'
-      : 'approval';
+      : params.eventType.startsWith('records.')
+        ? 'overview'
+        : 'approval';
   const actionUrl = params.actionUrl ?? `/documents/${params.documentId}?tab=${defaultTab}`;
 
   const inserted = await db.execute(sql`

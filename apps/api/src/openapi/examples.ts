@@ -66,6 +66,33 @@ export const examples: Record<string, Record<string, unknown>> = {
     targetMembershipId: membershipId,
     reason: 'Periodic review is overdue beyond the configured grace period.',
   },
+  createRetentionPolicySchema: {
+    name: 'Financial Records — 7 Years',
+    description: 'Statutory retention schedule for financial statements and ledgers.',
+    companyId: null,
+    categoryId: null,
+    retentionYears: 7,
+    retentionMonths: 0,
+    triggerEvent: 'archived',
+    dispositionAction: 'review_before_disposal',
+  },
+  updateRetentionPolicySchema: {
+    retentionYears: 10,
+  },
+  createLegalHoldSchema: {
+    title: 'FY26 Regulatory Inquiry',
+    referenceCode: 'HOLD-2026-001',
+    reason: 'Preserve all covered records until regulatory inquiry concludes.',
+    scopeType: 'company',
+    companyId,
+    documentId: null,
+  },
+  releaseLegalHoldSchema: {
+    releaseReason: 'External counsel confirmed inquiry closure.',
+  },
+  disposalActionSchema: {
+    reason: 'Approved for controlled disposition after retention maturity.',
+  },
   forgotPasswordSchema: { email: invitation.email },
   acceptInvitationRequestSchema: {
     displayName: invitation.displayName,
