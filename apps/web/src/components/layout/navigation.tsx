@@ -83,11 +83,10 @@ export const NAV_ITEMS: NavItemWithMeta[] = [
     label: 'Review & Expiry',
     href: '/governance/review-expiry',
     group: 'governance',
-    implemented: false,
+    implemented: true,
     requiredPermission: 'governance:review',
     icon: <ClockCircleOutlined />,
     description: 'Periodic document review schedules and expiry tracking.',
-    plannedPhase: 'Automated review and expiry schedules are coming soon.',
   },
   {
     key: '/governance/records',

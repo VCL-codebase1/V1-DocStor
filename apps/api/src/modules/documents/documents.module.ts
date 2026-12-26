@@ -20,11 +20,14 @@ import { MalwareScannerService } from './malware-scanner.service.js';
 import { SupabaseStorageService } from './supabase-storage.service.js';
 import { UploadsFilesController } from './uploads-files.controller.js';
 import { UploadsFilesService } from './uploads-files.service.js';
+import { ReviewExpiryController } from './review-expiry/review-expiry.controller.js';
+import { ReviewExpiryService } from './review-expiry/review-expiry.service.js';
 
 @Module({
   imports: [DatabaseModule, AuthModule, TenantAdminModule],
   controllers: [
     ApprovalsController,
+    ReviewExpiryController,
     LibrariesFoldersController,
     DocumentConfigController,
     DocumentsController,
@@ -33,6 +36,7 @@ import { UploadsFilesService } from './uploads-files.service.js';
   ],
   providers: [
     ApprovalsService,
+    ReviewExpiryService,
     SupabaseStorageService,
     FileValidationService,
     MalwareScannerService,

@@ -45,6 +45,27 @@ export const examples: Record<string, Record<string, unknown>> = {
     action: 'approve',
     reason: 'Reviewed against the approved standard.',
   },
+  updateReviewScheduleSchema: {
+    reviewDate: '2027-06-30T12:00:00.000Z',
+    expiryDate: '2028-06-30T12:00:00.000Z',
+    reviewerMembershipId: membershipId,
+    escalationMembershipId: null,
+    reviewCycleDays: 365,
+    reminderDaysBefore: [30, 14, 7, 1],
+    escalationGraceDays: 7,
+    remindersEnabled: true,
+    notes: 'Annual policy review schedule.',
+  },
+  completeReviewSchema: {
+    outcome: 'confirmed_current',
+    notes: 'Reviewed against current operational policy and confirmed accurate.',
+    nextReviewDate: null,
+    useDefaultCycle: true,
+  },
+  escalateReviewSchema: {
+    targetMembershipId: membershipId,
+    reason: 'Periodic review is overdue beyond the configured grace period.',
+  },
   forgotPasswordSchema: { email: invitation.email },
   acceptInvitationRequestSchema: {
     displayName: invitation.displayName,

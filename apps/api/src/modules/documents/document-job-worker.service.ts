@@ -29,6 +29,7 @@ export class DocumentJobWorkerService implements OnModuleInit, OnModuleDestroy {
     string,
     (job: { tenant_id: string; payload: Record<string, unknown> | null }) => Promise<void>
   >();
+  private readonly periodicSweeps = new Map<string, () => Promise<unknown>>();
   private timer: NodeJS.Timeout | null = null;
   private running = false;
   private stopped = false;
@@ -39,6 +40,10 @@ export class DocumentJobWorkerService implements OnModuleInit, OnModuleDestroy {
     handler: (job: { tenant_id: string; payload: Record<string, unknown> | null }) => Promise<void>,
   ): void {
     this.customHandlers.set(jobType, handler);
+  }
+
+  registerPeriodicSweep(name: string, handler: () => Promise<unknown>): void {
+    this.periodicSweeps.set(name, handler);
   }
 
   constructor(
@@ -93,9 +98,16 @@ export class DocumentJobWorkerService implements OnModuleInit, OnModuleDestroy {
     try {
       const processed = await this.runSingleJobTick();
       this.tickCount += 1;
-      // Run expired-session cleanup sweep roughly every 60s (minimum every 12 ticks).
+      // Run expired-session cleanup & registered periodic sweeps roughly every 60s.
       if (this.tickCount % Math.max(1, Math.round(60_000 / this.pollIntervalMs)) === 0) {
         await this.runExpiredSessionSweep();
+        for (const [name, sweep] of this.periodicSweeps) {
+          try {
+            await sweep();
+          } catch (error) {
+            this.logger.warn(`Periodic sweep "${name}" failed: ${(error as Error).message}`);
+          }
+        }
       }
       this.scheduleNextTick(processed ? 250 : this.pollIntervalMs);
     } catch (error) {

@@ -584,10 +584,11 @@ export const SYSTEM_PERMISSIONS: readonly SystemPermissionDefinition[] = [
     code: 'governance:review',
     module: 'governance',
     actionGroup: 'update',
-    description: 'Manage periodic review schedules and expiry tracking (upcoming).',
+    description:
+      'Manage periodic review schedules, reminders, reviewer assignments and expiry tracking.',
     isPrivileged: false,
     isDelegable: true,
-    moduleAvailable: false,
+    moduleAvailable: true,
     supportedScopes: ALL_SCOPES,
   },
   {

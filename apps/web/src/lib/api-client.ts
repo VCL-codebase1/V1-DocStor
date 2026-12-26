@@ -50,7 +50,7 @@ export async function apiFetch<T>(
   path: string,
   accessToken: string,
   options?: {
-    method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+    method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
     body?: unknown;
     tenantId?: string | null;
     workspaceScope?: 'platform' | 'tenant';

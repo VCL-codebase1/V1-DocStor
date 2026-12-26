@@ -10,6 +10,12 @@ export const NOTIFICATION_EVENT_TYPES = [
   'approval.approved',
   'approval.published',
   'approval.withdrawn',
+  'review.assigned',
+  'review.reminder',
+  'review.overdue',
+  'review.escalated',
+  'expiry.reminder',
+  'expiry.expired',
 ] as const;
 export type NotificationEventType = (typeof NOTIFICATION_EVENT_TYPES)[number];
 

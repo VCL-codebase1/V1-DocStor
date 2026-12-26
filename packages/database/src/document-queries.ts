@@ -1449,6 +1449,17 @@ export async function dbListTenantsWithExpiredUploads(
   return (res.rows as unknown as Array<{ tenant_id: string }>).map((r) => r.tenant_id);
 }
 
+export async function dbListTenantsForReviewExpirySweep(
+  db: DatabaseClient,
+  limit = 50,
+): Promise<string[]> {
+  const res = await db.execute(sql`
+    SELECT tenant_id
+    FROM app.list_tenants_for_review_expiry_sweep(${limit}::integer)
+  `);
+  return (res.rows as unknown as Array<{ tenant_id: string }>).map((r) => r.tenant_id);
+}
+
 export function visibleAuditDocument(visibility: DocumentVisibilityContext, companyId?: string) {
   return sql`EXISTS (SELECT 1 FROM app.documents d JOIN app.document_classifications cls ON cls.tenant_id=d.tenant_id AND cls.id=d.classification_id
  WHERE d.tenant_id=e.tenant_id AND (${companyId ?? null}::uuid IS NULL OR d.company_id=${companyId ?? null}::uuid) AND d.id::text=CASE WHEN e.target_entity_type='document' THEN e.target_entity_id ELSE e.metadata->>'document_id' END
