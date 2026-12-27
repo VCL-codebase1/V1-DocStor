@@ -157,7 +157,7 @@ export function AppHeader({ isDesktop, collapsed, onToggleSidebar, activeItem }:
         {!isDemoTenant && userContext?.activeWorkspace?.workspaceType === 'tenant' && (
           <>
             <GlobalSearch key={userContext.activeWorkspace.tenantId} />
-            <AskDocstorButton />
+            <AskDocstorButton key={userContext.activeWorkspace.tenantId} />
           </>
         )}
         {isDemoTenant ? (

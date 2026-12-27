@@ -110,6 +110,7 @@ export const examples: Record<string, Record<string, unknown>> = {
   askDocstorSchema: {
     question: 'What is the policy review frequency for operational procedures?',
     maxSources: 5,
+    history: [],
   },
   reindexAiSchema: {
     force: false,

@@ -36,11 +36,20 @@ export const documentDiffRequestSchema = z
   .strict();
 export type DocumentDiffRequestInput = z.infer<typeof documentDiffRequestSchema>;
 
+export const askDocstorHistoryItemSchema = z
+  .object({
+    role: z.enum(['user', 'assistant']),
+    content: z.string().trim().min(1).max(2000),
+  })
+  .strict();
+export type AskDocstorHistoryItem = z.infer<typeof askDocstorHistoryItemSchema>;
+
 export const askDocstorSchema = z
   .object({
-    question: z.string().trim().min(3).max(600),
+    question: z.string().trim().min(2).max(600),
     companyId: z.string().uuid().nullable().optional(),
     maxSources: z.number().int().min(1).max(8).default(5),
+    history: z.array(askDocstorHistoryItemSchema).max(10).optional(),
   })
   .strict();
 export type AskDocstorInput = z.infer<typeof askDocstorSchema>;

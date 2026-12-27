@@ -16557,7 +16557,8 @@
               },
               "example": {
                 "question": "What is the policy review frequency for operational procedures?",
-                "maxSources": 5
+                "maxSources": 5,
+                "history": []
               }
             }
           }
@@ -26048,7 +26049,7 @@
         "properties": {
           "question": {
             "type": "string",
-            "minLength": 3,
+            "minLength": 2,
             "maxLength": 600
           },
           "companyId": {
@@ -26062,6 +26063,26 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 8
+          },
+          "history": {
+            "maxItems": 10,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "role": {
+                  "type": "string",
+                  "enum": ["user", "assistant"]
+                },
+                "content": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 2000
+                }
+              },
+              "required": ["role", "content"],
+              "additionalProperties": false
+            }
           }
         },
         "required": ["question"],

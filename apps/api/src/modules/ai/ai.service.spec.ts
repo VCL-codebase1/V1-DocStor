@@ -334,4 +334,83 @@ describe('AiService governance, ceiling, caching, Ask Docstor & step-up MFA', ()
     expect(res).toEqual({ enqueuedCount: 1, eligibleCount: 2, alreadyIndexedCount: 1 });
     expect(insertedKeys).toHaveLength(1);
   });
+
+  it('passes bounded conversation history, combines recent user turns for retrieval, and strips unauthorised citations', async () => {
+    const executedQueries: string[] = [];
+    let capturedPrompt = '';
+    let capturedSystem = '';
+    const db = {
+      execute: async (q: { queryChunks?: unknown[] }) => {
+        const text = sqlTextOf(q);
+        executedQueries.push(text);
+        if (text.includes('FROM app.tenant_ai_settings')) {
+          return {
+            rows: [
+              {
+                ai_enabled: true,
+                max_classification_rank: 3,
+                auto_index_on_upload: true,
+                daily_request_limit: 200,
+                updated_at: '',
+              },
+            ],
+          };
+        }
+        if (text.includes('FROM app.ai_usage_logs')) return { rows: [{ cnt: '0' }] };
+        if (text.includes('FROM app.document_content_chunks c')) {
+          return {
+            rows: [
+              {
+                document_id: 'doc-authorised',
+                reference: 'POL-001',
+                title: 'Leave Policy',
+                classification_label: 'Internal',
+                excerpt: 'Full-time staff receive 20 days; contractors are excluded.',
+              },
+            ],
+          };
+        }
+        return { rows: [] };
+      },
+    };
+    const svc = makeService(db, {
+      createInteraction: async (opts) => {
+        capturedSystem = opts.systemInstruction ?? '';
+        capturedPrompt = opts.input
+          .map((part) => (part.type === 'text' ? part.text : ''))
+          .join('\n');
+        return {
+          text: JSON.stringify({
+            answer: 'Contractors are excluded from annual leave.',
+            citedDocumentIds: ['doc-authorised', 'doc-unauthorised-hallucinated'],
+          }),
+          inputTokens: 120,
+          outputTokens: 30,
+          modelName: 'gemini-helium',
+        };
+      },
+    });
+
+    const res = await svc.askDocstor(principal, {
+      question: 'What about contractors?',
+      maxSources: 5,
+      history: [
+        { role: 'user', content: 'Tell me about the annual leave policy' },
+        { role: 'assistant', content: 'Employees receive 20 days of annual leave.' },
+      ],
+    });
+
+    const chunkQuery = executedQueries.find((q) =>
+      q.includes('FROM app.document_content_chunks c'),
+    );
+    expect(chunkQuery).toBeDefined();
+    expect(capturedSystem).toContain('multi-turn conversation');
+    expect(capturedPrompt).toContain('RECENT CONVERSATION:');
+    expect(capturedPrompt).toContain('User: Tell me about the annual leave policy');
+    expect(capturedPrompt).toContain('Assistant: Employees receive 20 days of annual leave.');
+    expect(capturedPrompt).toContain('AUTHORISED EFFECTIVE SOURCES:');
+    expect(capturedPrompt).toContain('CURRENT QUESTION: What about contractors?');
+    expect(res.grounded).toBe(true);
+    expect(res.citations.map((c) => c.documentId)).toEqual(['doc-authorised']);
+  });
 });

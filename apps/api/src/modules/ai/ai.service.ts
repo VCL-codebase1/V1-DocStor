@@ -1183,7 +1183,13 @@ export class AiService implements OnModuleInit {
       const visPred = buildAuthorisedDocumentPredicate(visibility, 'd', 'cls');
       const limit = Math.min(8, input.maxSources ?? 5);
 
-      const terms = extractSearchTerms(input.question);
+      const history = (input.history ?? []).slice(-8);
+      const recentUserQuestions = history
+        .filter((m) => m.role === 'user')
+        .slice(-2)
+        .map((m) => m.content);
+      const retrievalText = [...recentUserQuestions, input.question].join(' ');
+      const terms = extractSearchTerms(retrievalText);
       const orQuery = buildOrTsQuery(terms);
 
       type SourceRow = {
@@ -1290,13 +1296,20 @@ export class AiService implements OnModuleInit {
         )
         .join('\n\n---\n\n');
 
+      const historyBlock =
+        history.length > 0
+          ? `RECENT CONVERSATION:\n${history
+              .map((m) => `${m.role === 'user' ? 'User' : 'Assistant'}: ${m.content}`)
+              .join('\n')}\n\n`
+          : '';
+
       const aiRes = await this.gemini.createInteraction({
         systemInstruction:
-          'You are Ask Docstor, an enterprise Q&A assistant. Answer strictly using the provided authorised document excerpts. If the excerpts do not contain the answer, say so honestly. Include citedDocumentIds using only exact id values from the provided sources.',
+          'You are Ask Docstor, an enterprise Q&A assistant in a multi-turn conversation. Use RECENT CONVERSATION only to resolve follow-up references (such as pronouns or brief questions). Ground every factual claim strictly in AUTHORISED EFFECTIVE SOURCES. If the sources do not contain the answer, say so honestly. Include citedDocumentIds using only exact id values from AUTHORISED EFFECTIVE SOURCES.',
         input: [
           {
             type: 'text',
-            text: `AUTHORISED EFFECTIVE SOURCES:\n\n${contextText}\n\nQUESTION: ${input.question}`,
+            text: `${historyBlock}AUTHORISED EFFECTIVE SOURCES:\n\n${contextText}\n\nCURRENT QUESTION: ${input.question}`,
           },
         ],
         jsonSchema: ASK_SCHEMA,
@@ -1337,7 +1350,11 @@ export class AiService implements OnModuleInit {
         targetEntityId: auth.tenantId,
         outcome: 'success',
         correlationId: auth.correlationId,
-        metadata: { source_count: uniqueDocIds.length, model: aiRes.modelName },
+        metadata: {
+          source_count: uniqueDocIds.length,
+          history_turns: history.length,
+          model: aiRes.modelName,
+        },
       });
 
       return {
