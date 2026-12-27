@@ -103,7 +103,7 @@ describe('GeminiClientService (Interactions API v1)', () => {
     });
   });
 
-  it('maps timeouts to 504 GatewayTimeoutException and upstream errors to 503 ServiceUnavailableException', async () => {
+  it('maps timeouts to 504 GatewayTimeoutException and retries persistent 503 into AI_PROVIDER_BUSY', async () => {
     const origFetch = globalThis.fetch;
     try {
       globalThis.fetch = (async () => {
@@ -119,16 +119,62 @@ describe('GeminiClientService (Interactions API v1)', () => {
           GEMINI_API_BASE_URL: 'https://generativelanguage.googleapis.com/v1',
           GEMINI_TIMEOUT_MS: 5000,
         }),
+        [0, 0],
       );
       await expect(
         client.createInteraction({ input: [{ type: 'text', text: 'Hi' }] }),
       ).rejects.toBeInstanceOf(GatewayTimeoutException);
 
-      globalThis.fetch = (async () =>
-        new Response('{"error":"busy"}', { status: 503 })) as typeof globalThis.fetch;
+      let attempts = 0;
+      globalThis.fetch = (async () => {
+        attempts += 1;
+        return new Response('{"error":"busy"}', { status: 503 });
+      }) as typeof globalThis.fetch;
       await expect(
         client.createInteraction({ input: [{ type: 'text', text: 'Hi' }] }),
-      ).rejects.toBeInstanceOf(ServiceUnavailableException);
+      ).rejects.toMatchObject({
+        response: {
+          code: 'AI_PROVIDER_BUSY',
+          message:
+            'Docstor AI is temporarily busy due to high provider demand. Please retry in a moment.',
+        },
+      });
+      expect(attempts).toBe(3);
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
+
+  it('recovers cleanly when a transient 503 is followed by 200 OK', async () => {
+    const origFetch = globalThis.fetch;
+    let attempts = 0;
+    try {
+      globalThis.fetch = (async () => {
+        attempts += 1;
+        if (attempts === 1) {
+          return new Response('{"error":"high demand"}', { status: 503 });
+        }
+        return new Response(
+          JSON.stringify({
+            steps: [{ type: 'model_output', content: [{ type: 'text', text: '{"ok":true}' }] }],
+            usage: { total_input_tokens: 12, total_output_tokens: 4 },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }) as typeof globalThis.fetch;
+
+      const client = new GeminiClientService(
+        configOf({
+          GEMINI_API_KEY: 'test-key-123',
+          GEMINI_MODEL: 'gemini-helium',
+          GEMINI_API_BASE_URL: 'https://generativelanguage.googleapis.com/v1',
+          GEMINI_TIMEOUT_MS: 5000,
+        }),
+        [0, 0],
+      );
+      const res = await client.createInteraction({ input: [{ type: 'text', text: 'Retry test' }] });
+      expect(attempts).toBe(2);
+      expect(res.text).toBe('{"ok":true}');
     } finally {
       globalThis.fetch = origFetch;
     }

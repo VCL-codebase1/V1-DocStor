@@ -4,10 +4,20 @@ import {
   Inject,
   Injectable,
   Logger,
+  Optional,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { ApiEnv } from '../../config/env.schema.js';
+
+export const GEMINI_RETRY_DELAYS_MS = Symbol('GEMINI_RETRY_DELAYS_MS');
+
+const DEFAULT_RETRY_DELAYS_MS = [1000, 2500] as const;
+const RETRYABLE_STATUSES = new Set([429, 503]);
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
 
 export type GeminiInputPart =
   | { type: 'text'; text: string }
@@ -95,12 +105,19 @@ export class GeminiClientService {
   private readonly modelName: string;
   private readonly baseUrl: string;
   private readonly timeoutMs: number;
+  private readonly retryDelaysMs: readonly number[];
 
-  constructor(@Inject(ConfigService) configService: ConfigService<ApiEnv, true>) {
+  constructor(
+    @Inject(ConfigService) configService: ConfigService<ApiEnv, true>,
+    @Optional()
+    @Inject(GEMINI_RETRY_DELAYS_MS)
+    retryDelaysMs?: readonly number[],
+  ) {
     this.apiKey = configService.get('GEMINI_API_KEY', { infer: true });
     this.modelName = configService.get('GEMINI_MODEL', { infer: true });
     this.baseUrl = configService.get('GEMINI_API_BASE_URL', { infer: true }).replace(/\/$/, '');
     this.timeoutMs = configService.get('GEMINI_TIMEOUT_MS', { infer: true });
+    this.retryDelaysMs = retryDelaysMs ?? DEFAULT_RETRY_DELAYS_MS;
   }
 
   isConfigured(): boolean {
@@ -137,59 +154,86 @@ export class GeminiClientService {
       };
     }
 
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+    const maxAttempts = this.retryDelaysMs.length + 1;
+    for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), this.timeoutMs);
 
-    try {
-      const response = await fetch(`${this.baseUrl}/interactions`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-goog-api-key': this.apiKey,
-        },
-        body: JSON.stringify(body),
-        signal: controller.signal,
-      });
+      try {
+        const response = await fetch(`${this.baseUrl}/interactions`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': this.apiKey,
+          },
+          body: JSON.stringify(body),
+          signal: controller.signal,
+        });
 
-      if (!response.ok) {
-        const errText = await response.text().catch(() => '');
+        if (!response.ok) {
+          const errText = await response.text().catch(() => '');
+          if (RETRYABLE_STATUSES.has(response.status)) {
+            if (attempt < this.retryDelaysMs.length) {
+              const delayMs = this.retryDelaysMs[attempt] ?? 0;
+              this.logger.warn(
+                `Gemini Interactions API returned HTTP ${response.status} (attempt ${attempt + 1}/${maxAttempts}, retrying in ${delayMs}ms): ${errText.slice(0, 200)}`,
+              );
+              if (delayMs > 0) await sleep(delayMs);
+              continue;
+            }
+            this.logger.warn(
+              `Gemini Interactions API remained unavailable after ${maxAttempts} attempts (HTTP ${response.status}): ${errText.slice(0, 300)}`,
+            );
+            throw new ServiceUnavailableException({
+              code: 'AI_PROVIDER_BUSY',
+              message:
+                'Docstor AI is temporarily busy due to high provider demand. Please retry in a moment.',
+            });
+          }
+          this.logger.warn(
+            `Gemini Interactions API returned HTTP ${response.status}: ${errText.slice(0, 300)}`,
+          );
+          throw new ServiceUnavailableException({
+            code: 'AI_PROVIDER_ERROR',
+            message: 'The AI service could not complete this request right now. Please try again.',
+          });
+        }
+
+        const data = (await response.json()) as RawInteractionResponse;
+        const text = extractInteractionText(data);
+        const usage = extractUsageTokens(data);
+        return {
+          text,
+          inputTokens: usage.inputTokens,
+          outputTokens: usage.outputTokens,
+          modelName: this.modelName,
+        };
+      } catch (err) {
+        if (err instanceof HttpException) {
+          throw err;
+        }
+        if ((err as Error).name === 'AbortError') {
+          throw new GatewayTimeoutException({
+            code: 'AI_TIMEOUT',
+            message: 'The AI service took too long to analyse this document. Please try again.',
+          });
+        }
         this.logger.warn(
-          `Gemini Interactions API returned HTTP ${response.status}: ${errText.slice(0, 300)}`,
+          `Gemini Interactions API request failed: ${err instanceof Error ? err.message : String(err)}`,
         );
         throw new ServiceUnavailableException({
-          code: 'AI_PROVIDER_ERROR',
-          message: 'The AI service could not complete this request right now. Please try again.',
+          code: 'AI_PROVIDER_UNREACHABLE',
+          message: 'Unable to reach the AI service right now. Please try again.',
         });
+      } finally {
+        clearTimeout(timer);
       }
-
-      const data = (await response.json()) as RawInteractionResponse;
-      const text = extractInteractionText(data);
-      const usage = extractUsageTokens(data);
-      return {
-        text,
-        inputTokens: usage.inputTokens,
-        outputTokens: usage.outputTokens,
-        modelName: this.modelName,
-      };
-    } catch (err) {
-      if (err instanceof HttpException) {
-        throw err;
-      }
-      if ((err as Error).name === 'AbortError') {
-        throw new GatewayTimeoutException({
-          code: 'AI_TIMEOUT',
-          message: 'The AI service took too long to analyse this document. Please try again.',
-        });
-      }
-      this.logger.warn(
-        `Gemini Interactions API request failed: ${err instanceof Error ? err.message : String(err)}`,
-      );
-      throw new ServiceUnavailableException({
-        code: 'AI_PROVIDER_UNREACHABLE',
-        message: 'Unable to reach the AI service right now. Please try again.',
-      });
-    } finally {
-      clearTimeout(timer);
     }
+
+    throw new ServiceUnavailableException({
+      code: 'AI_PROVIDER_BUSY',
+      message:
+        'Docstor AI is temporarily busy due to high provider demand. Please retry in a moment.',
+    });
   }
 }
