@@ -129,6 +129,14 @@ export const apiEnvSchema = z
     DOCUMENT_WORKER_POLL_MS: z.coerce.number().int().min(1000).max(60000).default(5000),
     DOCUMENT_WORKER_STALE_LOCK_SECONDS: z.coerce.number().int().min(30).max(3600).default(300),
     ALLOW_SYNTHETIC_FIXTURE_VERIFICATION: booleanStringSchema,
+    GEMINI_API_KEY: optionalTrimmedString,
+    GEMINI_MODEL: z.string().trim().min(1).default('gemini-helium'),
+    GEMINI_API_BASE_URL: z
+      .string()
+      .trim()
+      .url()
+      .default('https://generativelanguage.googleapis.com/v1'),
+    GEMINI_TIMEOUT_MS: z.coerce.number().int().min(5000).max(180000).default(45000),
   })
   .transform((env) => ({
     ...env,

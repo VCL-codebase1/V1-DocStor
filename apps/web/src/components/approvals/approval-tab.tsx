@@ -7,6 +7,7 @@ import { useApprovalChange, useDocumentApproval } from '@/hooks/documents/use-ap
 import { LoadingState, ErrorState } from '@/components/shared/state-feedback';
 import { RefreshButton } from '@/components/shared/refresh-button';
 import { DocumentPreviewPanel } from '@/components/documents/detail/document-preview-panel';
+import { RevisionDiffCard } from '@/components/ai/revision-diff-card';
 import { SubmissionForm } from './submission-form';
 
 export function ApprovalTab({
@@ -64,6 +65,7 @@ export function ApprovalTab({
             <Alert showIcon title={p.blocker} />
           )}
         </Card>
+        <RevisionDiffCard doc={doc} />
         {version?.files.map((f) => (
           <Card key={f.id} title={'Revision file · ' + p.version}>
             <DocumentPreviewPanel

@@ -1,0 +1,283 @@
+import { ForbiddenException, HttpException, HttpStatus } from '@nestjs/common';
+import { REQUIRE_STEP_UP_KEY } from '../auth/auth.decorators.js';
+import type { DatabaseService } from '../database/database.service.js';
+import type { DocumentAccessService } from '../documents/document-access.service.js';
+import type { DocumentJobWorkerService } from '../documents/document-job-worker.service.js';
+import type { SupabaseStorageService } from '../documents/supabase-storage.service.js';
+import type { TenantScopeService } from '../tenant-admin/tenant-scope.service.js';
+import { AiController } from './ai.controller.js';
+import { AiService } from './ai.service.js';
+import type { GeminiClientService } from './gemini-client.service.js';
+
+function sqlTextOf(q: { queryChunks?: unknown[] }): string {
+  return (q.queryChunks ?? [])
+    .map((c) => {
+      if (typeof c === 'string') return c;
+      if (c && typeof c === 'object' && 'value' in c) {
+        const val = (c as { value?: unknown }).value;
+        return Array.isArray(val) ? val.join(' ') : String(val ?? '');
+      }
+      return '';
+    })
+    .join(' ')
+    .replace(/\s+/g, ' ');
+}
+
+describe('AiService governance, ceiling, caching, Ask Docstor & step-up MFA', () => {
+  const auth = {
+    tenantId: '00000000-0000-4000-8000-000000000001',
+    membershipId: '00000000-0000-4000-8000-000000000010',
+    actorUserId: '00000000-0000-4000-8000-000000000020',
+    correlationId: 'corr-1',
+    scoped: {
+      tenantPermissions: ['document:read'],
+      companyPermissions: {},
+      departmentPermissions: {},
+    },
+  };
+  const principal = { identity: { displayName: 'Member' } } as never;
+
+  function makeService(
+    db: { execute: (q: { queryChunks?: unknown[] }) => Promise<{ rows: unknown[] }> },
+    geminiOverrides?: Partial<GeminiClientService>,
+  ) {
+    return new AiService(
+      {} as DatabaseService,
+      {
+        runInTenant: async (_p: unknown, fn: (c: typeof db, a: typeof auth) => Promise<unknown>) =>
+          fn(db, auth),
+      } as unknown as TenantScopeService,
+      {
+        assertDocumentAccess: async () => ({ allowed: true }),
+        buildVisibilityContext: async () => ({
+          membershipId: auth.membershipId,
+          visibility: {
+            membershipId: auth.membershipId,
+            hasTenantRead: true,
+            allowedCompanyIds: [],
+            allowedDepartmentIds: [],
+            canUseExplicitGrants: false,
+            tenantClearanceRank: 3,
+            companyClearanceRanks: {},
+            departmentClearanceRanks: {},
+          },
+        }),
+      } as unknown as DocumentAccessService,
+      { isConfigured: () => false } as unknown as SupabaseStorageService,
+      { registerJobHandler: () => undefined } as unknown as DocumentJobWorkerService,
+      {
+        isConfigured: () => true,
+        getModelName: () => 'gemini-helium',
+        createInteraction: async () => {
+          throw new Error('Should not call Gemini');
+        },
+        ...geminiOverrides,
+      } as unknown as GeminiClientService,
+    );
+  }
+
+  it('requires fresh MFA step-up on updateAiSettings', () => {
+    expect(Reflect.getMetadata(REQUIRE_STEP_UP_KEY, AiController.prototype.updateAiSettings)).toBe(
+      true,
+    );
+  });
+
+  it('denies AI calls when workspace AI is disabled', async () => {
+    const db = {
+      execute: async (q: { queryChunks?: unknown[] }) => {
+        const text = sqlTextOf(q);
+        if (text.includes('FROM app.documents d')) {
+          return {
+            rows: [{ id: 'doc-1', classification_rank: 2, title: 'Policy', reference: 'POL-1' }],
+          };
+        }
+        if (text.includes('FROM app.document_files f')) {
+          return { rows: [{ id: 'f-1', version_id: 'v-1', sha256_checksum: 'abc' }] };
+        }
+        if (text.includes('FROM app.tenant_ai_settings')) {
+          return {
+            rows: [
+              {
+                ai_enabled: false,
+                max_classification_rank: 3,
+                auto_index_on_upload: true,
+                daily_request_limit: 200,
+                updated_at: '',
+              },
+            ],
+          };
+        }
+        return { rows: [] };
+      },
+    };
+    const svc = makeService(db);
+    await expect(svc.generateSummary(principal, 'doc-1', {})).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+  });
+
+  it('blocks Confidential (rank 4) documents when workspace AI ceiling is Restricted (rank 3)', async () => {
+    const db = {
+      execute: async (q: { queryChunks?: unknown[] }) => {
+        const text = sqlTextOf(q);
+        if (text.includes('FROM app.documents d')) {
+          return {
+            rows: [
+              { id: 'doc-1', classification_rank: 4, title: 'Board Minutes', reference: 'BRD-1' },
+            ],
+          };
+        }
+        if (text.includes('FROM app.document_files f')) {
+          return { rows: [{ id: 'f-1', version_id: 'v-1', sha256_checksum: 'abc' }] };
+        }
+        if (text.includes('FROM app.tenant_ai_settings')) {
+          return {
+            rows: [
+              {
+                ai_enabled: true,
+                max_classification_rank: 3,
+                auto_index_on_upload: true,
+                daily_request_limit: 200,
+                updated_at: '',
+              },
+            ],
+          };
+        }
+        return { rows: [] };
+      },
+    };
+    const svc = makeService(db);
+    await expect(svc.generateSummary(principal, 'doc-1', {})).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+  });
+
+  it('enforces daily workspace AI request quota with 429', async () => {
+    const db = {
+      execute: async (q: { queryChunks?: unknown[] }) => {
+        const text = sqlTextOf(q);
+        if (text.includes('FROM app.tenant_ai_settings')) {
+          return {
+            rows: [
+              {
+                ai_enabled: true,
+                max_classification_rank: 3,
+                auto_index_on_upload: true,
+                daily_request_limit: 10,
+                updated_at: '',
+              },
+            ],
+          };
+        }
+        if (text.includes('FROM app.ai_usage_logs')) {
+          return { rows: [{ cnt: '10' }] };
+        }
+        return { rows: [] };
+      },
+    };
+    const svc = makeService(db);
+    try {
+      await svc.askDocstor(principal, { question: 'What is our policy?', maxSources: 5 });
+      throw new Error('Expected 429');
+    } catch (err) {
+      expect(err).toBeInstanceOf(HttpException);
+      expect((err as HttpException).getStatus()).toBe(HttpStatus.TOO_MANY_REQUESTS);
+    }
+  });
+
+  it('returns cached summary without calling Gemini', async () => {
+    let geminiCalls = 0;
+    const db = {
+      execute: async (q: { queryChunks?: unknown[] }) => {
+        const text = sqlTextOf(q);
+        if (text.includes('FROM app.documents d')) {
+          return {
+            rows: [{ id: 'doc-1', classification_rank: 2, title: 'Policy', reference: 'POL-1' }],
+          };
+        }
+        if (text.includes('FROM app.document_files f')) {
+          return { rows: [{ id: 'f-1', version_id: 'v-1', sha256_checksum: 'sha-hit' }] };
+        }
+        if (text.includes('FROM app.tenant_ai_settings')) {
+          return {
+            rows: [
+              {
+                ai_enabled: true,
+                max_classification_rank: 3,
+                auto_index_on_upload: true,
+                daily_request_limit: 200,
+                updated_at: '',
+              },
+            ],
+          };
+        }
+        if (text.includes('FROM app.ai_usage_logs')) return { rows: [{ cnt: '0' }] };
+        if (text.includes('FROM app.document_ai_artifacts')) {
+          return {
+            rows: [
+              {
+                payload: {
+                  overview: 'Cached overview',
+                  keyPoints: ['Point A'],
+                  importantDates: [],
+                  obligations: [],
+                  governanceNotes: [],
+                },
+                model_name: 'gemini-helium',
+                updated_at: '2026-12-27T00:00:00.000Z',
+              },
+            ],
+          };
+        }
+        return { rows: [] };
+      },
+    };
+    const svc = makeService(db, {
+      createInteraction: async () => {
+        geminiCalls += 1;
+        throw new Error('Unexpected call');
+      },
+    });
+    const res = await svc.generateSummary(principal, 'doc-1', {});
+    expect(res.cached).toBe(true);
+    expect(res.overview).toBe('Cached overview');
+    expect(geminiCalls).toBe(0);
+  });
+
+  it('returns grounded empty response from Ask Docstor when no authorised effective documents match', async () => {
+    let geminiCalls = 0;
+    const db = {
+      execute: async (q: { queryChunks?: unknown[] }) => {
+        const text = sqlTextOf(q);
+        if (text.includes('FROM app.tenant_ai_settings')) {
+          return {
+            rows: [
+              {
+                ai_enabled: true,
+                max_classification_rank: 3,
+                auto_index_on_upload: true,
+                daily_request_limit: 200,
+                updated_at: '',
+              },
+            ],
+          };
+        }
+        if (text.includes('FROM app.ai_usage_logs')) return { rows: [{ cnt: '0' }] };
+        return { rows: [] };
+      },
+    };
+    const svc = makeService(db, {
+      createInteraction: async () => {
+        geminiCalls += 1;
+        throw new Error('Unexpected call');
+      },
+    });
+    const res = await svc.askDocstor(principal, {
+      question: 'Secret board bonuses?',
+      maxSources: 5,
+    });
+    expect(res.grounded).toBe(false);
+    expect(res.citations).toEqual([]);
+    expect(geminiCalls).toBe(0);
+  });
+});

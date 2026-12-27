@@ -514,6 +514,30 @@ export class DocumentProcessingService {
             },
           });
 
+          // Enqueue background AI indexing when the tenant opted in and doc is within AI ceiling.
+          await db.execute(sql`
+            INSERT INTO app.document_processing_jobs (
+              tenant_id, job_type, idempotency_key, payload, run_after
+            )
+            SELECT ${params.tenantId}::uuid,
+                   'index_document_ai',
+                   ${'ai_index:' + params.fileId}::text,
+                   ${JSON.stringify({
+                     documentId: params.documentId,
+                     versionId: params.versionId,
+                     fileId: params.fileId,
+                   })}::jsonb,
+                   now()
+            FROM app.tenant_ai_settings ais
+            JOIN app.documents d ON d.tenant_id = ais.tenant_id AND d.id = ${params.documentId}::uuid
+            JOIN app.document_classifications cls ON cls.tenant_id = d.tenant_id AND cls.id = d.classification_id
+            WHERE ais.tenant_id = ${params.tenantId}::uuid
+              AND ais.ai_enabled = true
+              AND ais.auto_index_on_upload = true
+              AND cls.security_rank <= ais.max_classification_rank
+            ON CONFLICT (tenant_id, idempotency_key) DO NOTHING
+          `);
+
           const docRes = await db.execute(sql`
             SELECT document_type, lifecycle_status, effective_version_id
             FROM app.documents

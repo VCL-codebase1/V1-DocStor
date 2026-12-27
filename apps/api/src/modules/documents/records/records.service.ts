@@ -1028,6 +1028,14 @@ export class RecordsService {
       }
 
       await cancelStaleReminders(db, auth.tenantId, documentId, 'archived');
+      await db.execute(sql`
+        DELETE FROM app.document_content_chunks
+        WHERE tenant_id = ${auth.tenantId}::uuid AND document_id = ${documentId}::uuid
+      `);
+      await db.execute(sql`
+        DELETE FROM app.document_ai_artifacts
+        WHERE tenant_id = ${auth.tenantId}::uuid AND document_id = ${documentId}::uuid
+      `);
 
       const certIns = await db.execute(sql`
         INSERT INTO app.disposal_certificates (

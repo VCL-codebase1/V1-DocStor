@@ -2,6 +2,7 @@ export * from './approvals.js';
 export * from './notifications.js';
 export * from './review-expiry.js';
 export * from './records.js';
+export * from './ai.js';
 export * from './health.js';
 export * from './documents.js';
 export * from './document-management.js';

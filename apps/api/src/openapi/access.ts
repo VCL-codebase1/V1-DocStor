@@ -142,6 +142,14 @@ describe(
   'listRecordsOverview listRetentionPolicies createRetentionPolicy updateRetentionPolicy archiveRetentionPolicy listLegalHolds createLegalHold releaseLegalHold queueDocumentDisposal cancelDocumentDisposal executeDocumentDisposal listDisposalCertificates',
   'Requires scoped record:manage permission. Document operations also enforce document:read and clearance. Applying/releasing legal holds and executing final disposal require fresh MFA verification.',
 );
+describe(
+  'getAiSettings updateAiSettings getAiUsage',
+  'Requires tenant:read/configure (or audit:read for usage). Updating AI governance settings requires tenant:configure and fresh MFA verification.',
+);
+describe(
+  'suggestDocumentMetadata generateDocumentSummary generateDocumentDiff askDocstor',
+  'Requires workspace AI opt-in, GEMINI_API_KEY configuration, document:read, clearance and classification within the workspace AI ceiling. Zero server-side storage (store: false).',
+);
 export function scopeOf(id: string, op: Endpoint) {
   if (op.public) return 'public';
   if (op.platform) return 'platform';

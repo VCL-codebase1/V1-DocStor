@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { NotificationBell } from '@/components/notifications/notification-bell';
+import { AskDocstorButton } from '@/components/ai/ask-docstor-drawer';
 import { GlobalSearch } from './global-search';
 import {
   BellOutlined,
@@ -154,7 +155,10 @@ export function AppHeader({ isDesktop, collapsed, onToggleSidebar, activeItem }:
 
       <Space size="small" wrap={false}>
         {!isDemoTenant && userContext?.activeWorkspace?.workspaceType === 'tenant' && (
-          <GlobalSearch key={userContext.activeWorkspace.tenantId} />
+          <>
+            <GlobalSearch key={userContext.activeWorkspace.tenantId} />
+            <AskDocstorButton />
+          </>
         )}
         {isDemoTenant ? (
           <Tag

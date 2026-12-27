@@ -134,6 +134,13 @@
       "when": 1798502400000,
       "tag": "0018_records_retention_legal_holds",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798588800000,
+      "tag": "0019_ai_governance_and_indexing",
+      "breakpoints": true
     }
   ]
 }

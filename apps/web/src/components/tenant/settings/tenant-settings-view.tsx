@@ -10,6 +10,7 @@ import { PageHeader } from '@/components/shared/page-header';
 import { ErrorState } from '@/components/shared/state-feedback';
 import { PlatformControlledCard } from '@/components/tenant/settings/platform-controlled-card';
 import { TenantControlledFormCard } from '@/components/tenant/settings/tenant-controlled-form-card';
+import { AiGovernanceCard } from '@/components/ai/ai-governance-card';
 import { useTenantSettings } from '@/hooks/tenant/use-tenant-settings';
 
 export function TenantSettingsView() {
@@ -98,6 +99,8 @@ export function TenantSettingsView() {
         canEdit={vm.canEdit}
         onSubmit={(vals) => vm.mutation.mutate(vals)}
       />
+
+      <AiGovernanceCard canEdit={vm.canEdit} />
 
       <StepUpMfaModal
         open={vm.stepUpOpen}
