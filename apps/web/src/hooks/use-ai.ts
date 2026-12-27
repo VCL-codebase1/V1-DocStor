@@ -6,6 +6,7 @@ import type {
   AskDocstorInput,
   DocumentAiRequestInput,
   DocumentDiffRequestInput,
+  ReindexAiInput,
   UpdateTenantAiSettingsInput,
 } from '@v1-docstor/contracts';
 import { useTenantApi } from '@/hooks/tenant/use-tenant-api';
@@ -15,6 +16,7 @@ import {
   fetchAiUsage,
   generateDocumentDiff,
   generateDocumentSummary,
+  reindexAiDocuments,
   suggestDocumentMetadata,
   updateAiSettings,
 } from '@/lib/ai-api-client';
@@ -100,5 +102,21 @@ export function useAiMutations() {
     onError: (err) => handleApiError(err, 'Unable to query Ask Docstor.'),
   });
 
-  return { saveSettings, suggestMetadata, summarize, diffRevisions, ask };
+  const reindex = useMutation({
+    mutationFn: async (payload: ReindexAiInput = {}) =>
+      reindexAiDocuments(await getAccessToken(), tenantId!, payload),
+    onSuccess: (res) => {
+      if (res.enqueuedCount > 0) {
+        message.success(
+          `Queued ${res.enqueuedCount} document(s) for AI indexing (${res.alreadyIndexedCount} already indexed).`,
+        );
+      } else {
+        message.info(`All ${res.eligibleCount} eligible document(s) are already indexed.`);
+      }
+      invalidateSettings();
+    },
+    onError: (err) => handleApiError(err, 'Unable to queue document indexing.'),
+  });
+
+  return { saveSettings, suggestMetadata, summarize, diffRevisions, ask, reindex };
 }

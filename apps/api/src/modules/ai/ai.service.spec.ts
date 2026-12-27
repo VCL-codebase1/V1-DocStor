@@ -8,6 +8,7 @@ import type { TenantScopeService } from '../tenant-admin/tenant-scope.service.js
 import { AiController } from './ai.controller.js';
 import { AiService } from './ai.service.js';
 import type { GeminiClientService } from './gemini-client.service.js';
+import { buildOrTsQuery, extractSearchTerms } from './text-extraction.js';
 
 function sqlTextOf(q: { queryChunks?: unknown[] }): string {
   return (q.queryChunks ?? [])
@@ -279,5 +280,58 @@ describe('AiService governance, ceiling, caching, Ask Docstor & step-up MFA', ()
     expect(res.grounded).toBe(false);
     expect(res.citations).toEqual([]);
     expect(geminiCalls).toBe(0);
+  });
+
+  it('extracts meaningful alphanumeric keywords and builds OR tsquery', () => {
+    const terms = extractSearchTerms('Tell me what our HR leave policy says about carryover!');
+    expect(terms).toEqual(['hr', 'leave', 'policy', 'carryover']);
+    expect(buildOrTsQuery(terms)).toBe('hr | leave | policy | carryover');
+    expect(extractSearchTerms('what is the document')).toEqual([]);
+    expect(buildOrTsQuery([])).toBe('');
+  });
+
+  it('queues unindexed eligible documents on reindexDocuments', async () => {
+    const insertedKeys: string[] = [];
+    const db = {
+      execute: async (q: { queryChunks?: unknown[] }) => {
+        const text = sqlTextOf(q);
+        if (text.includes('FROM app.tenant_ai_settings')) {
+          return {
+            rows: [
+              {
+                ai_enabled: true,
+                max_classification_rank: 3,
+                auto_index_on_upload: true,
+                daily_request_limit: 200,
+                updated_at: '',
+              },
+            ],
+          };
+        }
+        if (text.includes('AS is_indexed')) {
+          return {
+            rows: [
+              { document_id: 'doc-1', version_id: 'v-1', file_id: 'file-1', is_indexed: false },
+              { document_id: 'doc-2', version_id: 'v-2', file_id: 'file-2', is_indexed: true },
+            ],
+          };
+        }
+        if (text.includes('INSERT INTO app.document_processing_jobs')) {
+          insertedKeys.push(text);
+          return { rows: [{ id: 'job-1' }] };
+        }
+        return { rows: [] };
+      },
+    };
+    const svc = makeService(db);
+    (svc as unknown as { scope: TenantScopeService }).scope = {
+      assertTenantPermission: async () => undefined,
+      runInTenant: async (_p: unknown, fn: (c: typeof db, a: typeof auth) => Promise<unknown>) =>
+        fn(db, auth),
+    } as unknown as TenantScopeService;
+
+    const res = await svc.reindexDocuments(principal, { force: false });
+    expect(res).toEqual({ enqueuedCount: 1, eligibleCount: 2, alreadyIndexedCount: 1 });
+    expect(insertedKeys).toHaveLength(1);
   });
 });

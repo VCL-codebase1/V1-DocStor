@@ -143,8 +143,8 @@ describe(
   'Requires scoped record:manage permission. Document operations also enforce document:read and clearance. Applying/releasing legal holds and executing final disposal require fresh MFA verification.',
 );
 describe(
-  'getAiSettings updateAiSettings getAiUsage',
-  'Requires tenant:read/configure (or audit:read for usage). Updating AI governance settings requires tenant:configure and fresh MFA verification.',
+  'getAiSettings updateAiSettings getAiUsage reindexAiDocuments',
+  'Requires tenant:read/configure (or audit:read for usage). Updating AI governance settings requires tenant:configure and fresh MFA verification. Backfill reindexing requires tenant:configure.',
 );
 describe(
   'suggestDocumentMetadata generateDocumentSummary generateDocumentDiff askDocstor',

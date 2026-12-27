@@ -14,6 +14,7 @@ import {
   askDocstorSchema,
   documentAiRequestSchema,
   documentDiffRequestSchema,
+  reindexAiSchema,
   updateTenantAiSettingsSchema,
 } from '@v1-docstor/contracts';
 import { CurrentPrincipal, RequireStepUp } from '../auth/auth.decorators.js';
@@ -54,6 +55,22 @@ export class AiController {
   @ApiOperation({ summary: 'Get tenant AI usage metrics and daily quota consumption' })
   getAiUsage(@CurrentPrincipal() principal: AuthenticatedPrincipal) {
     return this.ai.getUsage(principal);
+  }
+
+  @Post('reindex')
+  @ApiOperation({ summary: 'Enqueue AI text/OCR indexing for existing eligible documents' })
+  reindexAiDocuments(
+    @CurrentPrincipal() principal: AuthenticatedPrincipal,
+    @Body() rawBody: unknown,
+  ) {
+    const parsed = reindexAiSchema.safeParse(rawBody ?? {});
+    if (!parsed.success) {
+      throw new BadRequestException({
+        code: 'VALIDATION_FAILED',
+        message: parsed.error.issues[0]?.message ?? 'Invalid reindex request.',
+      });
+    }
+    return this.ai.reindexDocuments(principal, parsed.data);
   }
 
   @Post('documents/:documentId/suggest-metadata')

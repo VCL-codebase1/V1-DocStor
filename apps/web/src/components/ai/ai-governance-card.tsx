@@ -1,8 +1,19 @@
 'use client';
 
 import { useEffect } from 'react';
-import { RobotOutlined, SaveOutlined } from '@ant-design/icons';
-import { Alert, Button, Card, Form, InputNumber, Select, Statistic, Switch, Tag } from 'antd';
+import { RobotOutlined, SaveOutlined, SyncOutlined } from '@ant-design/icons';
+import {
+  Alert,
+  Button,
+  Card,
+  Form,
+  InputNumber,
+  Select,
+  Space,
+  Statistic,
+  Switch,
+  Tag,
+} from 'antd';
 import type { UpdateTenantAiSettingsInput } from '@v1-docstor/contracts';
 import { useAiMutations, useAiSettings, useAiUsage } from '@/hooks/use-ai';
 
@@ -17,7 +28,7 @@ const CLASSIFICATION_OPTIONS = [
 export function AiGovernanceCard({ canEdit }: { canEdit: boolean }) {
   const settingsQ = useAiSettings(true);
   const usageQ = useAiUsage(canEdit);
-  const { saveSettings } = useAiMutations();
+  const { saveSettings, reindex } = useAiMutations();
   const [form] = Form.useForm<UpdateTenantAiSettingsInput>();
 
   useEffect(() => {
@@ -99,21 +110,36 @@ export function AiGovernanceCard({ canEdit }: { canEdit: boolean }) {
         </div>
 
         {canEdit ? (
-          <div className="mt-2 flex justify-end">
-            <Button
-              type="primary"
-              htmlType="submit"
-              icon={<SaveOutlined />}
-              loading={saveSettings.isPending}
-            >
-              Save AI policy
-            </Button>
+          <div className="mt-2 flex flex-wrap justify-end gap-2">
+            <Space wrap>
+              {s?.aiEnabled ? (
+                <Button
+                  icon={<SyncOutlined />}
+                  loading={reindex.isPending}
+                  onClick={() => reindex.mutate({ force: false })}
+                >
+                  Index existing documents
+                </Button>
+              ) : null}
+              <Button
+                type="primary"
+                htmlType="submit"
+                icon={<SaveOutlined />}
+                loading={saveSettings.isPending}
+              >
+                Save AI policy
+              </Button>
+            </Space>
           </div>
         ) : null}
       </Form>
 
       {u ? (
-        <div className="mt-5 grid grid-cols-2 gap-3 border-t border-[#E8E4DD] pt-4 md:grid-cols-4">
+        <div className="mt-5 grid grid-cols-2 gap-3 border-t border-[#E8E4DD] pt-4 md:grid-cols-5">
+          <Statistic
+            title="Indexed docs"
+            value={`${u.indexedDocumentsCount} / ${u.eligibleDocumentsCount}`}
+          />
           <Statistic title="Today's quota" value={`${u.requestsToday} / ${u.dailyRequestLimit}`} />
           <Statistic title="Requests (30d)" value={u.requestsLast30Days} />
           <Statistic title="Input tokens (30d)" value={u.inputTokensLast30Days} />

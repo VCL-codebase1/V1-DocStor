@@ -111,6 +111,9 @@ export const examples: Record<string, Record<string, unknown>> = {
     question: 'What is the policy review frequency for operational procedures?',
     maxSources: 5,
   },
+  reindexAiSchema: {
+    force: false,
+  },
   forgotPasswordSchema: { email: invitation.email },
   acceptInvitationRequestSchema: {
     displayName: invitation.displayName,

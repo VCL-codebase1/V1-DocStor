@@ -2,11 +2,13 @@ import type {
   AiAskResponse,
   AiDocumentSummary,
   AiMetadataSuggestion,
+  AiReindexResponse,
   AiRevisionDiff,
   AiUsageSummary,
   AskDocstorInput,
   DocumentAiRequestInput,
   DocumentDiffRequestInput,
+  ReindexAiInput,
   TenantAiSettingsItem,
   UpdateTenantAiSettingsInput,
 } from '@v1-docstor/contracts';
@@ -73,6 +75,14 @@ export function generateDocumentDiff(
 
 export function askDocstor(token: string, tenantId: string, payload: AskDocstorInput) {
   return apiFetch<AiAskResponse>('/ai/ask', token, {
+    tenantId,
+    method: 'POST',
+    body: payload,
+  });
+}
+
+export function reindexAiDocuments(token: string, tenantId: string, payload: ReindexAiInput = {}) {
+  return apiFetch<AiReindexResponse>('/ai/reindex', token, {
     tenantId,
     method: 'POST',
     body: payload,

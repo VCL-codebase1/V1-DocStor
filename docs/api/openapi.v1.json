@@ -15880,7 +15880,7 @@
         ],
         "summary": "Get tenant AI governance settings and provider readiness",
         "tags": ["AI Governance & Assistant"],
-        "description": "Requires tenant:read/configure (or audit:read for usage). Updating AI governance settings requires tenant:configure and fresh MFA verification. Workspace policy and privileged permissions may require MFA."
+        "description": "Requires tenant:read/configure (or audit:read for usage). Updating AI governance settings requires tenant:configure and fresh MFA verification. Backfill reindexing requires tenant:configure. Workspace policy and privileged permissions may require MFA."
       },
       "patch": {
         "operationId": "AiController_updateAiSettings",
@@ -15976,7 +15976,7 @@
             }
           }
         },
-        "description": "Requires tenant:read/configure (or audit:read for usage). Updating AI governance settings requires tenant:configure and fresh MFA verification. Fresh MFA verification (AAL2) is required."
+        "description": "Requires tenant:read/configure (or audit:read for usage). Updating AI governance settings requires tenant:configure and fresh MFA verification. Backfill reindexing requires tenant:configure. Fresh MFA verification (AAL2) is required."
       }
     },
     "/api/v1/ai/usage": {
@@ -16054,7 +16054,102 @@
         ],
         "summary": "Get tenant AI usage metrics and daily quota consumption",
         "tags": ["AI Governance & Assistant"],
-        "description": "Requires tenant:read/configure (or audit:read for usage). Updating AI governance settings requires tenant:configure and fresh MFA verification. Workspace policy and privileged permissions may require MFA."
+        "description": "Requires tenant:read/configure (or audit:read for usage). Updating AI governance settings requires tenant:configure and fresh MFA verification. Backfill reindexing requires tenant:configure. Workspace policy and privileged permissions may require MFA."
+      }
+    },
+    "/api/v1/ai/reindex": {
+      "post": {
+        "operationId": "AiController_reindexAiDocuments",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Workspace tenantId from GET /api/v1/me/workspaces. Required when more than one tenant is available. Omit only when you have exactly one."
+          },
+          {
+            "name": "X-Workspace-Scope",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["tenant"]
+            },
+            "description": "Optional workspace context for this operation."
+          },
+          {
+            "in": "header",
+            "name": "X-Correlation-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional request tracking UUID. Leave blank to use a server-generated ID."
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Operation completed successfully.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiReindexResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Enqueue AI text/OCR indexing for existing eligible documents",
+        "tags": ["AI Governance & Assistant"],
+        "requestBody": {
+          "required": true,
+          "description": "Supply the fields shown in the schema. Replace example values with your own data.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReindexAiRequest"
+              },
+              "example": {
+                "force": false
+              }
+            }
+          }
+        },
+        "description": "Requires tenant:read/configure (or audit:read for usage). Updating AI governance settings requires tenant:configure and fresh MFA verification. Backfill reindexing requires tenant:configure. Workspace policy and privileged permissions may require MFA."
       }
     },
     "/api/v1/ai/documents/{documentId}/suggest-metadata": {
@@ -16700,6 +16795,21 @@
           "generatedAt"
         ]
       },
+      "AiReindexResponse": {
+        "type": "object",
+        "properties": {
+          "enqueuedCount": {
+            "type": "number"
+          },
+          "eligibleCount": {
+            "type": "number"
+          },
+          "alreadyIndexedCount": {
+            "type": "number"
+          }
+        },
+        "required": ["enqueuedCount", "eligibleCount", "alreadyIndexedCount"]
+      },
       "AiRevisionDiff": {
         "type": "object",
         "properties": {
@@ -16785,6 +16895,12 @@
           "outputTokensLast30Days": {
             "type": "number"
           },
+          "indexedDocumentsCount": {
+            "type": "number"
+          },
+          "eligibleDocumentsCount": {
+            "type": "number"
+          },
           "byFeature": {
             "type": "array",
             "items": {
@@ -16801,6 +16917,8 @@
           "requestsLast30Days",
           "inputTokensLast30Days",
           "outputTokensLast30Days",
+          "indexedDocumentsCount",
+          "eligibleDocumentsCount",
           "byFeature"
         ]
       },
@@ -25874,6 +25992,16 @@
             "type": "integer",
             "minimum": 10,
             "maximum": 5000
+          }
+        },
+        "additionalProperties": false,
+        "description": "Supply the fields shown in the schema. Replace example values with your own data."
+      },
+      "ReindexAiRequest": {
+        "type": "object",
+        "properties": {
+          "force": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false,

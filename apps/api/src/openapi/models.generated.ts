@@ -8,6 +8,10 @@ export const endpoints: Record<string, Endpoint> = {
     response: { $ref: '#/components/schemas/TenantAiSettingsItem' },
   },
   AiController_getAiUsage: { response: { $ref: '#/components/schemas/AiUsageSummary' } },
+  AiController_reindexAiDocuments: {
+    body: 'reindexAiSchema',
+    response: { $ref: '#/components/schemas/AiReindexResponse' },
+  },
   AiController_suggestDocumentMetadata: {
     body: 'documentAiRequestSchema',
     response: { $ref: '#/components/schemas/AiMetadataSuggestion' },
@@ -775,6 +779,15 @@ export const responseModels: Record<string, Schema> = {
       'generatedAt',
     ],
   },
+  AiReindexResponse: {
+    type: 'object',
+    properties: {
+      enqueuedCount: { type: 'number' },
+      eligibleCount: { type: 'number' },
+      alreadyIndexedCount: { type: 'number' },
+    },
+    required: ['enqueuedCount', 'eligibleCount', 'alreadyIndexedCount'],
+  },
   AiRevisionDiff: {
     type: 'object',
     properties: {
@@ -813,6 +826,8 @@ export const responseModels: Record<string, Schema> = {
       requestsLast30Days: { type: 'number' },
       inputTokensLast30Days: { type: 'number' },
       outputTokensLast30Days: { type: 'number' },
+      indexedDocumentsCount: { type: 'number' },
+      eligibleDocumentsCount: { type: 'number' },
       byFeature: { type: 'array', items: { $ref: '#/components/schemas/AiFeatureUsageItem' } },
     },
     required: [
@@ -824,6 +839,8 @@ export const responseModels: Record<string, Schema> = {
       'requestsLast30Days',
       'inputTokensLast30Days',
       'outputTokensLast30Days',
+      'indexedDocumentsCount',
+      'eligibleDocumentsCount',
       'byFeature',
     ],
   },

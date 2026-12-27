@@ -18,11 +18,13 @@ import type {
   AiFeatureUsageItem,
   AiMetadataSuggestion,
   AiOutcome,
+  AiReindexResponse,
   AiRevisionDiff,
   AiUsageSummary,
   AskDocstorInput,
   DocumentAiRequestInput,
   DocumentDiffRequestInput,
+  ReindexAiInput,
   TenantAiSettingsItem,
   UpdateTenantAiSettingsInput,
 } from '@v1-docstor/contracts';
@@ -45,7 +47,13 @@ import {
   type TenantScopedAuthority,
 } from '../tenant-admin/tenant-scope.service.js';
 import { GeminiClientService } from './gemini-client.service.js';
-import { buildMultimodalPart, chunkText, extractDirectText } from './text-extraction.js';
+import {
+  buildMultimodalPart,
+  buildOrTsQuery,
+  chunkText,
+  extractDirectText,
+  extractSearchTerms,
+} from './text-extraction.js';
 
 interface AiSettingsRow {
   ai_enabled: boolean;
@@ -469,6 +477,9 @@ export class AiService implements OnModuleInit {
         metadata: { ...input },
       });
       const s = await this.readSettings(db, auth.tenantId);
+      if (s.ai_enabled) {
+        await this.enqueueBackfillForTenant(db, auth.tenantId, false);
+      }
       return {
         aiEnabled: Boolean(s.ai_enabled),
         maxClassificationRank: Number(s.max_classification_rank),
@@ -478,6 +489,117 @@ export class AiService implements OnModuleInit {
         modelName: this.gemini.getModelName(),
         updatedAt: s.updated_at ? new Date(s.updated_at).toISOString() : null,
       };
+    });
+  }
+
+  private async enqueueBackfillForTenant(
+    db: DatabaseClient,
+    tenantId: string,
+    force: boolean,
+  ): Promise<AiReindexResponse> {
+    const s = await this.readSettings(db, tenantId);
+    const eligibleRes = await db.execute(sql`
+      SELECT d.id AS document_id,
+             lf.version_id,
+             lf.id AS file_id,
+             EXISTS (
+               SELECT 1 FROM app.document_content_chunks c
+               WHERE c.tenant_id = d.tenant_id AND c.file_id = lf.id
+             ) AS is_indexed
+      FROM app.documents d
+      JOIN app.document_classifications cls
+        ON cls.tenant_id = d.tenant_id AND cls.id = d.classification_id
+      JOIN LATERAL (
+        SELECT f.id, f.version_id
+        FROM app.document_files f
+        JOIN app.document_versions v ON v.tenant_id = f.tenant_id AND v.id = f.version_id
+        WHERE f.tenant_id = d.tenant_id
+          AND f.document_id = d.id
+          AND f.is_promoted = true
+          AND f.processing_status = 'available'
+          AND (d.effective_version_id IS NULL OR f.version_id = d.effective_version_id)
+        ORDER BY v.major_version DESC, v.minor_version DESC, f.created_at DESC
+        LIMIT 1
+      ) lf ON true
+      WHERE d.tenant_id = ${tenantId}::uuid
+        AND d.lifecycle_status NOT IN ('archived', 'withdrawn', 'disposed', 'superseded')
+        AND cls.security_rank <= ${Number(s.max_classification_rank)}::integer
+    `);
+    const rows = eligibleRes.rows as unknown as Array<{
+      document_id: string;
+      version_id: string;
+      file_id: string;
+      is_indexed: boolean;
+    }>;
+
+    let enqueuedCount = 0;
+    let alreadyIndexedCount = 0;
+    const stamp = Date.now();
+    for (const r of rows) {
+      if (r.is_indexed && !force) {
+        alreadyIndexedCount += 1;
+        continue;
+      }
+      const key = force ? `ai_reindex:${r.file_id}:${stamp}` : `ai_index:${r.file_id}`;
+      const ins = await db.execute(sql`
+        INSERT INTO app.document_processing_jobs (
+          tenant_id, job_type, idempotency_key, payload, run_after
+        )
+        VALUES (
+          ${tenantId}::uuid,
+          'index_document_ai',
+          ${key}::text,
+          ${JSON.stringify({
+            documentId: r.document_id,
+            versionId: r.version_id,
+            fileId: r.file_id,
+          })}::jsonb,
+          now()
+        )
+        ON CONFLICT (tenant_id, idempotency_key) DO NOTHING
+        RETURNING id
+      `);
+      if (ins.rows.length > 0) enqueuedCount += 1;
+    }
+
+    return {
+      enqueuedCount,
+      eligibleCount: rows.length,
+      alreadyIndexedCount,
+    };
+  }
+
+  async reindexDocuments(
+    principal: AuthenticatedPrincipal,
+    input: ReindexAiInput,
+  ): Promise<AiReindexResponse> {
+    return this.scope.runInTenant(principal, async (db, auth) => {
+      await this.scope.assertTenantPermission(
+        db,
+        auth,
+        'tenant_ai_settings',
+        auth.tenantId,
+        'tenant:configure',
+      );
+      const s = await this.readSettings(db, auth.tenantId);
+      if (!s.ai_enabled) {
+        throw new ForbiddenException({
+          code: 'AI_DISABLED',
+          message: 'Enable AI features before indexing existing documents.',
+        });
+      }
+      const result = await this.enqueueBackfillForTenant(db, auth.tenantId, Boolean(input.force));
+      await dbRecordTenantAuditEvent(db, {
+        tenantId: auth.tenantId,
+        actorUserId: auth.actorUserId,
+        eventType: 'ai.reindex.queued',
+        targetEntityType: 'tenant_ai_settings',
+        targetEntityId: auth.tenantId,
+        outcome: 'success',
+        correlationId: auth.correlationId,
+        metadata: { ...result, force: Boolean(input.force) },
+      });
+      return result;
     });
   }
 
@@ -523,6 +645,34 @@ export class AiService implements OnModuleInit {
         inputTokens: Number(r.input_tokens),
         outputTokens: Number(r.output_tokens),
       }));
+      const countsRes = await db.execute(sql`
+        SELECT count(*)::text AS eligible,
+               count(*) FILTER (
+                 WHERE EXISTS (
+                   SELECT 1 FROM app.document_content_chunks c
+                   WHERE c.tenant_id = d.tenant_id AND c.file_id = lf.id
+                 )
+               )::text AS indexed
+        FROM app.documents d
+        JOIN app.document_classifications cls
+          ON cls.tenant_id = d.tenant_id AND cls.id = d.classification_id
+        JOIN LATERAL (
+          SELECT f.id
+          FROM app.document_files f
+          JOIN app.document_versions v ON v.tenant_id = f.tenant_id AND v.id = f.version_id
+          WHERE f.tenant_id = d.tenant_id
+            AND f.document_id = d.id
+            AND f.is_promoted = true
+            AND f.processing_status = 'available'
+            AND (d.effective_version_id IS NULL OR f.version_id = d.effective_version_id)
+          ORDER BY v.major_version DESC, v.minor_version DESC, f.created_at DESC
+          LIMIT 1
+        ) lf ON true
+        WHERE d.tenant_id = ${auth.tenantId}::uuid
+          AND d.lifecycle_status NOT IN ('archived', 'withdrawn', 'disposed', 'superseded')
+          AND cls.security_rank <= ${Number(s.max_classification_rank)}::integer
+      `);
+      const docCounts = countsRes.rows[0] as { eligible?: string; indexed?: string } | undefined;
       return {
         providerConfigured: this.gemini.isConfigured(),
         modelName: this.gemini.getModelName(),
@@ -532,6 +682,8 @@ export class AiService implements OnModuleInit {
         requestsLast30Days: byFeature.reduce((a, b) => a + b.requests, 0),
         inputTokensLast30Days: byFeature.reduce((a, b) => a + b.inputTokens, 0),
         outputTokensLast30Days: byFeature.reduce((a, b) => a + b.outputTokens, 0),
+        indexedDocumentsCount: Number(docCounts?.indexed ?? 0),
+        eligibleDocumentsCount: Number(docCounts?.eligible ?? 0),
         byFeature,
       };
     });
@@ -1031,50 +1183,93 @@ export class AiService implements OnModuleInit {
       const visPred = buildAuthorisedDocumentPredicate(visibility, 'd', 'cls');
       const limit = Math.min(8, input.maxSources ?? 5);
 
-      // Strict pre-retrieval filtering: effective documents + org scope + clearance + AI ceiling.
-      const chunkRes = await db.execute(sql`
-        SELECT d.id AS document_id, d.reference, d.title,
-               cls.label AS classification_label,
-               c.content AS excerpt,
-               ts_rank(c.search_vector, websearch_to_tsquery('english', ${input.question}::text)) AS rank_score
-        FROM app.document_content_chunks c
-        JOIN app.documents d ON d.tenant_id = c.tenant_id AND d.id = c.document_id
-        JOIN app.document_classifications cls ON cls.tenant_id = d.tenant_id AND cls.id = d.classification_id
-        WHERE c.tenant_id = ${auth.tenantId}::uuid
-          AND d.lifecycle_status = 'effective'
-          AND (d.effective_version_id IS NULL OR c.version_id = d.effective_version_id)
-          AND cls.security_rank <= ${Number(settings.max_classification_rank)}::integer
-          AND (${input.companyId ?? null}::uuid IS NULL OR d.company_id = ${input.companyId ?? null}::uuid)
-          AND ${visPred}
-          AND c.search_vector @@ websearch_to_tsquery('english', ${input.question}::text)
-        ORDER BY rank_score DESC
-        LIMIT ${limit}::integer
-      `);
+      const terms = extractSearchTerms(input.question);
+      const orQuery = buildOrTsQuery(terms);
 
-      let sources = chunkRes.rows as unknown as Array<{
+      type SourceRow = {
         document_id: string;
         reference: string;
         title: string;
         classification_label: string;
         excerpt: string;
-      }>;
+      };
+      let sources: SourceRow[] = [];
 
-      if (sources.length === 0) {
+      // Pass 1: OR-ranked full-text search across indexed content chunks.
+      if (orQuery) {
+        const chunkRes = await db.execute(sql`
+          SELECT d.id AS document_id, d.reference, d.title,
+                 cls.label AS classification_label,
+                 c.content AS excerpt,
+                 ts_rank_cd(c.search_vector, to_tsquery('english', ${orQuery}::text)) AS rank_score
+          FROM app.document_content_chunks c
+          JOIN app.documents d ON d.tenant_id = c.tenant_id AND d.id = c.document_id
+          JOIN app.document_classifications cls ON cls.tenant_id = d.tenant_id AND cls.id = d.classification_id
+          WHERE c.tenant_id = ${auth.tenantId}::uuid
+            AND d.lifecycle_status = 'effective'
+            AND (d.effective_version_id IS NULL OR c.version_id = d.effective_version_id)
+            AND cls.security_rank <= ${Number(settings.max_classification_rank)}::integer
+            AND (${input.companyId ?? null}::uuid IS NULL OR d.company_id = ${input.companyId ?? null}::uuid)
+            AND ${visPred}
+            AND c.search_vector @@ to_tsquery('english', ${orQuery}::text)
+          ORDER BY rank_score DESC
+          LIMIT ${limit}::integer
+        `);
+        sources = chunkRes.rows as unknown as SourceRow[];
+      }
+
+      // Pass 2: Metadata OR full-text search (title, description, keywords, category, reference).
+      if (sources.length === 0 && orQuery) {
         const metaRes = await db.execute(sql`
           SELECT d.id AS document_id, d.reference, d.title,
                  cls.label AS classification_label,
-                 COALESCE(d.description, d.title) AS excerpt
+                 COALESCE(first_chunk.content, NULLIF(d.description, ''), d.title) AS excerpt
           FROM app.documents d
+          JOIN app.document_categories cat ON cat.tenant_id = d.tenant_id AND cat.id = d.category_id
           JOIN app.document_classifications cls ON cls.tenant_id = d.tenant_id AND cls.id = d.classification_id
+          LEFT JOIN LATERAL (
+            SELECT c.content FROM app.document_content_chunks c
+            WHERE c.tenant_id = d.tenant_id AND c.document_id = d.id
+              AND (d.effective_version_id IS NULL OR c.version_id = d.effective_version_id)
+            ORDER BY c.chunk_index ASC
+            LIMIT 1
+          ) first_chunk ON true
           WHERE d.tenant_id = ${auth.tenantId}::uuid
             AND d.lifecycle_status = 'effective'
             AND cls.security_rank <= ${Number(settings.max_classification_rank)}::integer
             AND (${input.companyId ?? null}::uuid IS NULL OR d.company_id = ${input.companyId ?? null}::uuid)
             AND ${visPred}
-            AND (d.title ILIKE ${'%' + input.question + '%'}::text OR COALESCE(d.description, '') ILIKE ${'%' + input.question + '%'}::text)
+            AND to_tsvector('english', d.title || ' ' || COALESCE(d.description, '') || ' ' || array_to_string(d.keywords, ' ') || ' ' || cat.name || ' ' || d.reference)
+                @@ to_tsquery('english', ${orQuery}::text)
           LIMIT ${limit}::integer
         `);
-        sources = metaRes.rows as unknown as typeof sources;
+        sources = metaRes.rows as unknown as SourceRow[];
+      }
+
+      // Pass 3: Broad authorised effective overview fallback (so general questions still ground cleanly).
+      if (sources.length === 0) {
+        const broadRes = await db.execute(sql`
+          SELECT d.id AS document_id, d.reference, d.title,
+                 cls.label AS classification_label,
+                 COALESCE(first_chunk.content, NULLIF(d.description, ''), d.title) AS excerpt
+          FROM app.documents d
+          JOIN app.document_classifications cls ON cls.tenant_id = d.tenant_id AND cls.id = d.classification_id
+          LEFT JOIN LATERAL (
+            SELECT c.content FROM app.document_content_chunks c
+            WHERE c.tenant_id = d.tenant_id AND c.document_id = d.id
+              AND (d.effective_version_id IS NULL OR c.version_id = d.effective_version_id)
+            ORDER BY c.chunk_index ASC
+            LIMIT 1
+          ) first_chunk ON true
+          WHERE d.tenant_id = ${auth.tenantId}::uuid
+            AND d.lifecycle_status = 'effective'
+            AND cls.security_rank <= ${Number(settings.max_classification_rank)}::integer
+            AND (${input.companyId ?? null}::uuid IS NULL OR d.company_id = ${input.companyId ?? null}::uuid)
+            AND ${visPred}
+          ORDER BY d.updated_at DESC
+          LIMIT ${limit}::integer
+        `);
+        sources = broadRes.rows as unknown as SourceRow[];
       }
 
       if (sources.length === 0) {

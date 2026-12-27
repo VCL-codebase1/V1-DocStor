@@ -45,6 +45,19 @@ export const askDocstorSchema = z
   .strict();
 export type AskDocstorInput = z.infer<typeof askDocstorSchema>;
 
+export const reindexAiSchema = z
+  .object({
+    force: z.boolean().optional(),
+  })
+  .strict();
+export type ReindexAiInput = z.infer<typeof reindexAiSchema>;
+
+export interface AiReindexResponse {
+  enqueuedCount: number;
+  eligibleCount: number;
+  alreadyIndexedCount: number;
+}
+
 export interface TenantAiSettingsItem {
   aiEnabled: boolean;
   maxClassificationRank: number;
@@ -71,6 +84,8 @@ export interface AiUsageSummary {
   requestsLast30Days: number;
   inputTokensLast30Days: number;
   outputTokensLast30Days: number;
+  indexedDocumentsCount: number;
+  eligibleDocumentsCount: number;
   byFeature: AiFeatureUsageItem[];
 }
 

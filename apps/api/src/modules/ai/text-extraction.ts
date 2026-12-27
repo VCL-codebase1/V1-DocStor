@@ -118,3 +118,108 @@ export function chunkText(
   }
   return chunks;
 }
+
+const STOPWORDS = new Set([
+  'me',
+  'my',
+  'us',
+  'we',
+  'is',
+  'it',
+  'to',
+  'of',
+  'in',
+  'on',
+  'at',
+  'an',
+  'by',
+  'or',
+  'as',
+  'be',
+  'do',
+  'if',
+  'no',
+  'so',
+  'up',
+  'what',
+  'when',
+  'where',
+  'which',
+  'who',
+  'whom',
+  'whose',
+  'why',
+  'how',
+  'does',
+  'did',
+  'about',
+  'tell',
+  'show',
+  'explain',
+  'list',
+  'give',
+  'find',
+  'the',
+  'and',
+  'for',
+  'with',
+  'from',
+  'that',
+  'this',
+  'these',
+  'those',
+  'our',
+  'your',
+  'their',
+  'are',
+  'was',
+  'were',
+  'been',
+  'being',
+  'can',
+  'could',
+  'would',
+  'should',
+  'will',
+  'shall',
+  'please',
+  'into',
+  'onto',
+  'have',
+  'has',
+  'had',
+  'any',
+  'all',
+  'some',
+  'there',
+  'here',
+  'says',
+  'say',
+  'document',
+  'documents',
+  'docstor',
+]);
+
+/**
+ * Extracts unique alphanumeric keywords (>=2 chars) excluding common English stopwords.
+ */
+export function extractSearchTerms(question: string): string[] {
+  const matches = question.toLowerCase().match(/[a-z0-9]{2,}/g) ?? [];
+  const seen = new Set<string>();
+  const terms: string[] = [];
+  for (const token of matches) {
+    if (STOPWORDS.has(token) || seen.has(token)) continue;
+    seen.add(token);
+    terms.push(token);
+    if (terms.length >= 12) break;
+  }
+  return terms;
+}
+
+/**
+ * Builds a strictly alphanumeric OR tsquery string safe for PostgreSQL `to_tsquery`.
+ */
+export function buildOrTsQuery(terms: string[]): string {
+  const safe = terms.filter((t) => /^[a-z0-9]{2,}$/.test(t));
+  return safe.join(' | ');
+}
