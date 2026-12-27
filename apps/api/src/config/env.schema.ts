@@ -136,7 +136,7 @@ export const apiEnvSchema = z
       .trim()
       .url()
       .default('https://generativelanguage.googleapis.com/v1'),
-    GEMINI_TIMEOUT_MS: z.coerce.number().int().min(5000).max(180000).default(45000),
+    GEMINI_TIMEOUT_MS: z.coerce.number().int().min(5000).max(180000).default(120000),
   })
   .transform((env) => ({
     ...env,

@@ -2562,6 +2562,7 @@ export const responseModels: Record<string, Schema> = {
       effectivePermissions: { type: 'array', items: { type: 'string' } },
       resolvedAt: { type: 'string', format: 'date-time' },
       mfaVerifiedAt: { type: 'string', format: 'date-time', nullable: true },
+      tenantScopedPermissions: { type: 'array', items: { type: 'string' } },
     },
     required: [
       'userProfileId',

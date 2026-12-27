@@ -15880,7 +15880,7 @@
         ],
         "summary": "Get tenant AI governance settings and provider readiness",
         "tags": ["AI Governance & Assistant"],
-        "description": "Requires tenant:read/configure (or audit:read for usage). Updating AI governance settings requires tenant:configure and fresh MFA verification. Backfill reindexing requires tenant:configure. Workspace policy and privileged permissions may require MFA."
+        "description": "Available to active workspace members so AI UI controls reflect workspace opt-in and provider status. Workspace policy and privileged permissions may require MFA."
       },
       "patch": {
         "operationId": "AiController_updateAiSettings",
@@ -15976,7 +15976,7 @@
             }
           }
         },
-        "description": "Requires tenant:read/configure (or audit:read for usage). Updating AI governance settings requires tenant:configure and fresh MFA verification. Backfill reindexing requires tenant:configure. Fresh MFA verification (AAL2) is required."
+        "description": "Requires tenant:configure (or audit:read for usage). Updating AI governance settings requires tenant:configure and fresh MFA verification. Backfill reindexing requires tenant:configure. Fresh MFA verification (AAL2) is required."
       }
     },
     "/api/v1/ai/usage": {
@@ -16054,7 +16054,7 @@
         ],
         "summary": "Get tenant AI usage metrics and daily quota consumption",
         "tags": ["AI Governance & Assistant"],
-        "description": "Requires tenant:read/configure (or audit:read for usage). Updating AI governance settings requires tenant:configure and fresh MFA verification. Backfill reindexing requires tenant:configure. Workspace policy and privileged permissions may require MFA."
+        "description": "Requires tenant:configure (or audit:read for usage). Updating AI governance settings requires tenant:configure and fresh MFA verification. Backfill reindexing requires tenant:configure. Workspace policy and privileged permissions may require MFA."
       }
     },
     "/api/v1/ai/reindex": {
@@ -16149,7 +16149,7 @@
             }
           }
         },
-        "description": "Requires tenant:read/configure (or audit:read for usage). Updating AI governance settings requires tenant:configure and fresh MFA verification. Backfill reindexing requires tenant:configure. Workspace policy and privileged permissions may require MFA."
+        "description": "Requires tenant:configure (or audit:read for usage). Updating AI governance settings requires tenant:configure and fresh MFA verification. Backfill reindexing requires tenant:configure. Workspace policy and privileged permissions may require MFA."
       }
     },
     "/api/v1/ai/documents/{documentId}/suggest-metadata": {
@@ -20213,6 +20213,12 @@
             "type": "string",
             "format": "date-time",
             "nullable": true
+          },
+          "tenantScopedPermissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [

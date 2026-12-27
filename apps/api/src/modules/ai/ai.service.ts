@@ -46,7 +46,7 @@ import {
   TenantScopeService,
   type TenantScopedAuthority,
 } from '../tenant-admin/tenant-scope.service.js';
-import { GeminiClientService } from './gemini-client.service.js';
+import { GeminiClientService, type GeminiInputPart } from './gemini-client.service.js';
 import {
   buildMultimodalPart,
   buildOrTsQuery,
@@ -409,16 +409,58 @@ export class AiService implements OnModuleInit {
     return ts ? new Date(ts).toISOString() : new Date().toISOString();
   }
 
+  private async loadDocumentInputPart(
+    db: DatabaseClient,
+    tenantId: string,
+    file: FileMetaRow,
+  ): Promise<GeminiInputPart | null> {
+    const chunkRes = await db.execute(sql`
+      SELECT content
+      FROM app.document_content_chunks
+      WHERE tenant_id = ${tenantId}::uuid AND file_id = ${file.id}::uuid
+      ORDER BY chunk_index ASC
+      LIMIT 120
+    `);
+    const rows = chunkRes.rows as unknown as Array<{ content?: string }>;
+    if (rows.length > 0) {
+      const text = rows
+        .map((r) => (typeof r.content === 'string' ? r.content : ''))
+        .filter((s) => s.length > 0)
+        .join('\n\n')
+        .slice(0, 100_000);
+      if (text.length > 0) {
+        return { type: 'text', text };
+      }
+    }
+
+    const buffer = await this.storage.downloadObjectBuffer(file.bucket_name, file.object_key);
+    if (!buffer) return null;
+    return buildMultimodalPart(
+      buffer,
+      file.detected_mime_type ?? file.declared_mime_type,
+      file.file_extension,
+    );
+  }
+
+  private parseJsonOutput<T>(rawText: string): T {
+    const cleaned = rawText
+      .trim()
+      .replace(/^```(?:json)?\s*/i, '')
+      .replace(/\s*```$/i, '')
+      .trim();
+    try {
+      return JSON.parse(cleaned) as T;
+    } catch {
+      this.logger.warn(`Gemini returned unparseable JSON (len=${rawText.length}).`);
+      throw new ServiceUnavailableException({
+        code: 'AI_INVALID_RESPONSE',
+        message: 'The AI service returned an unreadable response. Please try again.',
+      });
+    }
+  }
+
   async getSettings(principal: AuthenticatedPrincipal): Promise<TenantAiSettingsItem> {
     return this.scope.runInTenant(principal, async (db, auth) => {
-      await this.scope.assertTenantPermission(
-        db,
-        auth,
-        'tenant_ai_settings',
-        auth.tenantId,
-        'tenant:read',
-        'tenant:configure',
-      );
       const s = await this.readSettings(db, auth.tenantId);
       return {
         aiEnabled: Boolean(s.ai_enabled),
@@ -822,13 +864,7 @@ export class AiService implements OnModuleInit {
           message: 'Gemini API key is not configured on this server yet.',
         });
       }
-      const buffer = await this.storage.downloadObjectBuffer(file.bucket_name, file.object_key);
-      if (!buffer) throw new BadRequestException('Unable to read document file for analysis.');
-      const part = buildMultimodalPart(
-        buffer,
-        file.detected_mime_type ?? file.declared_mime_type,
-        file.file_extension,
-      );
+      const part = await this.loadDocumentInputPart(db, auth.tenantId, file);
       if (!part) throw new BadRequestException('Unsupported file format or size for AI analysis.');
 
       const catRes = await db.execute(sql`
@@ -852,14 +888,14 @@ export class AiService implements OnModuleInit {
         jsonSchema: METADATA_SCHEMA,
       });
 
-      const parsed = JSON.parse(aiRes.text) as {
+      const parsed = this.parseJsonOutput<{
         description: string;
         keywords: string[];
         suggestedCategoryCode?: string | null;
         detectedReviewDate?: string | null;
         detectedExpiryDate?: string | null;
         rationale: string;
-      };
+      }>(aiRes.text);
       const matchedCat = cats.find(
         (c) => c.code.toUpperCase() === (parsed.suggestedCategoryCode ?? '').toUpperCase(),
       );
@@ -953,13 +989,7 @@ export class AiService implements OnModuleInit {
           message: 'Gemini API key is not configured on this server yet.',
         });
       }
-      const buffer = await this.storage.downloadObjectBuffer(file.bucket_name, file.object_key);
-      if (!buffer) throw new BadRequestException('Unable to read document file for summarization.');
-      const part = buildMultimodalPart(
-        buffer,
-        file.detected_mime_type ?? file.declared_mime_type,
-        file.file_extension,
-      );
+      const part = await this.loadDocumentInputPart(db, auth.tenantId, file);
       if (!part) throw new BadRequestException('Unsupported file format or size for AI summary.');
 
       const aiRes = await this.gemini.createInteraction({
@@ -975,10 +1005,9 @@ export class AiService implements OnModuleInit {
         jsonSchema: SUMMARY_SCHEMA,
       });
 
-      const payload = JSON.parse(aiRes.text) as Omit<
-        AiDocumentSummary,
-        'cached' | 'modelName' | 'generatedAt'
-      >;
+      const payload = this.parseJsonOutput<
+        Omit<AiDocumentSummary, 'cached' | 'modelName' | 'generatedAt'>
+      >(aiRes.text);
       const generatedAt = await this.writeCachedArtifact(db, {
         tenantId: auth.tenantId,
         documentId,
@@ -1080,23 +1109,10 @@ export class AiService implements OnModuleInit {
           message: 'Gemini API key is not configured on this server yet.',
         });
       }
-      const [baseBuf, targetBuf] = await Promise.all([
-        this.storage.downloadObjectBuffer(baseFile.bucket_name, baseFile.object_key),
-        this.storage.downloadObjectBuffer(targetFile.bucket_name, targetFile.object_key),
+      const [basePart, targetPart] = await Promise.all([
+        this.loadDocumentInputPart(db, auth.tenantId, baseFile),
+        this.loadDocumentInputPart(db, auth.tenantId, targetFile),
       ]);
-      if (!baseBuf || !targetBuf) {
-        throw new BadRequestException('Unable to load both revision files for comparison.');
-      }
-      const basePart = buildMultimodalPart(
-        baseBuf,
-        baseFile.detected_mime_type ?? baseFile.declared_mime_type,
-        baseFile.file_extension,
-      );
-      const targetPart = buildMultimodalPart(
-        targetBuf,
-        targetFile.detected_mime_type ?? targetFile.declared_mime_type,
-        targetFile.file_extension,
-      );
       if (!basePart || !targetPart) {
         throw new BadRequestException('Unsupported file format or size for AI revision diff.');
       }
@@ -1117,13 +1133,13 @@ export class AiService implements OnModuleInit {
         jsonSchema: DIFF_SCHEMA,
       });
 
-      const raw = JSON.parse(aiRes.text) as {
+      const raw = this.parseJsonOutput<{
         summary: string;
         added: string[];
         removed: string[];
         amended: string[];
         impactLevel: 'low' | 'medium' | 'high';
-      };
+      }>(aiRes.text);
       const payload = { ...raw, baseVersionLabel, targetVersionLabel };
 
       const generatedAt = await this.writeCachedArtifact(db, {
@@ -1315,7 +1331,9 @@ export class AiService implements OnModuleInit {
         jsonSchema: ASK_SCHEMA,
       });
 
-      const parsed = JSON.parse(aiRes.text) as { answer: string; citedDocumentIds: string[] };
+      const parsed = this.parseJsonOutput<{ answer: string; citedDocumentIds: string[] }>(
+        aiRes.text,
+      );
       const allowedSourceMap = new Map<string, AiAskCitation>();
       for (const s of sources) {
         if (!allowedSourceMap.has(s.document_id)) {

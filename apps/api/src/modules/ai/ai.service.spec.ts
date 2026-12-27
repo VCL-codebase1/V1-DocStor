@@ -413,4 +413,89 @@ describe('AiService governance, ceiling, caching, Ask Docstor & step-up MFA', ()
     expect(res.grounded).toBe(true);
     expect(res.citations.map((c) => c.documentId)).toEqual(['doc-authorised']);
   });
+
+  it('reuses indexed document_content_chunks for generateSummary without downloading raw PDF from storage', async () => {
+    let storageDownloads = 0;
+    let capturedPartTypes: string[] = [];
+    const db = {
+      execute: async (q: { queryChunks?: unknown[] }) => {
+        const text = sqlTextOf(q);
+        if (text.includes('FROM app.documents d')) {
+          return {
+            rows: [{ id: 'doc-1', classification_rank: 1, title: 'Standards', reference: 'POL-1' }],
+          };
+        }
+        if (text.includes('FROM app.document_files f')) {
+          return {
+            rows: [
+              {
+                id: 'f-1',
+                version_id: 'v-1',
+                bucket_name: 'document-files',
+                object_key: 'k',
+                file_extension: 'pdf',
+                declared_mime_type: 'application/pdf',
+                detected_mime_type: 'application/pdf',
+                sha256_checksum: 'sha-miss',
+                processing_status: 'available',
+                is_promoted: true,
+                major_version: 1,
+                minor_version: 0,
+              },
+            ],
+          };
+        }
+        if (text.includes('FROM app.tenant_ai_settings')) {
+          return {
+            rows: [
+              {
+                ai_enabled: true,
+                max_classification_rank: 3,
+                auto_index_on_upload: true,
+                daily_request_limit: 200,
+                updated_at: '',
+              },
+            ],
+          };
+        }
+        if (text.includes('FROM app.ai_usage_logs')) return { rows: [{ cnt: '0' }] };
+        if (text.includes('FROM app.document_ai_artifacts')) return { rows: [] };
+        if (text.includes('FROM app.document_content_chunks')) {
+          return {
+            rows: [{ content: 'Indexed policy text section 1.' }, { content: 'Section 2.' }],
+          };
+        }
+        return { rows: [] };
+      },
+    };
+    const svc = makeService(db, {
+      createInteraction: async (opts) => {
+        capturedPartTypes = opts.input.map((p) => p.type);
+        return {
+          text: JSON.stringify({
+            overview: 'Indexed summary.',
+            keyPoints: ['K1'],
+            importantDates: [],
+            obligations: [],
+            governanceNotes: [],
+          }),
+          inputTokens: 50,
+          outputTokens: 20,
+          modelName: 'gemini-helium',
+        };
+      },
+    });
+    (svc as unknown as { storage: SupabaseStorageService }).storage = {
+      isConfigured: () => true,
+      downloadObjectBuffer: async () => {
+        storageDownloads += 1;
+        return null;
+      },
+    } as unknown as SupabaseStorageService;
+
+    const res = await svc.generateSummary(principal, 'doc-1', {});
+    expect(storageDownloads).toBe(0);
+    expect(capturedPartTypes).toEqual(['text', 'text']);
+    expect(res.overview).toBe('Indexed summary.');
+  });
 });

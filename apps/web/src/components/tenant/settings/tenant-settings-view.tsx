@@ -2,8 +2,9 @@
 
 import { SetupHistory } from '@/components/dashboard/setup-status';
 import { useEffect } from 'react';
+import Link from 'next/link';
 import { SaveOutlined } from '@ant-design/icons';
-import { Alert, App, Button, Form, Skeleton } from 'antd';
+import { Alert, App, Button, Form, Result, Skeleton } from 'antd';
 import type { UpdateTenantSettingsInput } from '@v1-docstor/contracts';
 import { StepUpMfaModal } from '@/components/platform/step-up-modal';
 import { PageHeader } from '@/components/shared/page-header';
@@ -103,19 +104,35 @@ export function TenantSettingsView() {
   }
 
   if (vm.query.isError || !vm.query.data) {
+    const errMsg = vm.query.error instanceof Error ? vm.query.error.message : 'Unexpected error.';
+    const isForbidden = /tenant|permission|forbidden|access/i.test(errMsg);
     return (
       <div>
         <PageHeader
           title="Tenant Settings"
           description="Review platform-controlled boundaries and manage your tenant-level configuration."
         />
-        <ErrorState
-          title="Unable to load tenant settings"
-          description={
-            vm.query.error instanceof Error ? vm.query.error.message : 'Unexpected error.'
-          }
-          onRetry={() => void vm.query.refetch()}
-        />
+        {isForbidden ? (
+          <Result
+            status="403"
+            title="Workspace settings require tenant-level access"
+            subTitle="Tenant settings are managed by Workspace Administrators. For your own email and browser push alerts, visit Notifications."
+            extra={[
+              <Link key="dashboard" href="/dashboard">
+                <Button type="primary">Back to Overview</Button>
+              </Link>,
+              <Link key="notifications" href="/notifications">
+                <Button>Notification preferences</Button>
+              </Link>,
+            ]}
+          />
+        ) : (
+          <ErrorState
+            title="Unable to load tenant settings"
+            description={errMsg}
+            onRetry={() => void vm.query.refetch()}
+          />
+        )}
       </div>
     );
   }

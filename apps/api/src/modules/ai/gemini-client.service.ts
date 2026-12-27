@@ -1,4 +1,11 @@
-import { Inject, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
+import {
+  GatewayTimeoutException,
+  HttpException,
+  Inject,
+  Injectable,
+  Logger,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { ApiEnv } from '../../config/env.schema.js';
 
@@ -149,7 +156,10 @@ export class GeminiClientService {
         this.logger.warn(
           `Gemini Interactions API returned HTTP ${response.status}: ${errText.slice(0, 300)}`,
         );
-        throw new Error(`Gemini request failed with status ${response.status}.`);
+        throw new ServiceUnavailableException({
+          code: 'AI_PROVIDER_ERROR',
+          message: 'The AI service could not complete this request right now. Please try again.',
+        });
       }
 
       const data = (await response.json()) as RawInteractionResponse;
@@ -162,10 +172,22 @@ export class GeminiClientService {
         modelName: this.modelName,
       };
     } catch (err) {
-      if ((err as Error).name === 'AbortError') {
-        throw new Error(`Gemini request timed out after ${this.timeoutMs}ms.`);
+      if (err instanceof HttpException) {
+        throw err;
       }
-      throw err;
+      if ((err as Error).name === 'AbortError') {
+        throw new GatewayTimeoutException({
+          code: 'AI_TIMEOUT',
+          message: 'The AI service took too long to analyse this document. Please try again.',
+        });
+      }
+      this.logger.warn(
+        `Gemini Interactions API request failed: ${err instanceof Error ? err.message : String(err)}`,
+      );
+      throw new ServiceUnavailableException({
+        code: 'AI_PROVIDER_UNREACHABLE',
+        message: 'Unable to reach the AI service right now. Please try again.',
+      });
     } finally {
       clearTimeout(timer);
     }

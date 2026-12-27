@@ -341,6 +341,7 @@ export const authenticatedUserContextSchema = z.object({
   activeWorkspace: workspaceSummarySchema.nullable(),
   availableWorkspaces: z.array(workspaceSummarySchema),
   effectivePermissions: z.array(z.string()),
+  tenantScopedPermissions: z.array(z.string()).optional(),
   resolvedAt: z.string().datetime(),
 });
 export type AuthenticatedUserContext = z.infer<typeof authenticatedUserContextSchema>;

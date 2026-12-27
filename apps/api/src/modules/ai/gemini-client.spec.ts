@@ -1,4 +1,4 @@
-import { ServiceUnavailableException } from '@nestjs/common';
+import { GatewayTimeoutException, ServiceUnavailableException } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import type { ApiEnv } from '../../config/env.schema.js';
 import {
@@ -101,5 +101,36 @@ describe('GeminiClientService (Interactions API v1)', () => {
       inputTokens: 10,
       outputTokens: 5,
     });
+  });
+
+  it('maps timeouts to 504 GatewayTimeoutException and upstream errors to 503 ServiceUnavailableException', async () => {
+    const origFetch = globalThis.fetch;
+    try {
+      globalThis.fetch = (async () => {
+        const err = new Error('aborted');
+        err.name = 'AbortError';
+        throw err;
+      }) as typeof globalThis.fetch;
+
+      const client = new GeminiClientService(
+        configOf({
+          GEMINI_API_KEY: 'test-key-123',
+          GEMINI_MODEL: 'gemini-helium',
+          GEMINI_API_BASE_URL: 'https://generativelanguage.googleapis.com/v1',
+          GEMINI_TIMEOUT_MS: 5000,
+        }),
+      );
+      await expect(
+        client.createInteraction({ input: [{ type: 'text', text: 'Hi' }] }),
+      ).rejects.toBeInstanceOf(GatewayTimeoutException);
+
+      globalThis.fetch = (async () =>
+        new Response('{"error":"busy"}', { status: 503 })) as typeof globalThis.fetch;
+      await expect(
+        client.createInteraction({ input: [{ type: 'text', text: 'Hi' }] }),
+      ).rejects.toBeInstanceOf(ServiceUnavailableException);
+    } finally {
+      globalThis.fetch = origFetch;
+    }
   });
 });
