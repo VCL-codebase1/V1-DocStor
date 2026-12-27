@@ -18,19 +18,21 @@ interface EmployeeInvitationWizardProps {
   onSuccess?: () => void;
 }
 
-export function EmployeeInvitationWizard({
-  open,
-  onClose,
-  onSuccess,
-}: EmployeeInvitationWizardProps) {
-  const { message } = App.useApp();
-  const [userForm] = Form.useForm<WizardUserFormValues>();
-  const vm = useEmployeeInvitationWizard(open, onClose, onSuccess);
+export function EmployeeInvitationWizard(props: EmployeeInvitationWizardProps) {
+  if (!props.open) return null;
+  return <EmployeeInvitationWizardContent {...props} />;
+}
 
-  const handleClose = () => {
-    userForm.resetFields();
-    vm.handleClose();
-  };
+function InvitationWizardModal({
+  open,
+  vm,
+  onCancel,
+}: {
+  open: boolean;
+  vm: ReturnType<typeof useEmployeeInvitationWizard>;
+  onCancel: () => void;
+}) {
+  const [userForm] = Form.useForm<WizardUserFormValues>();
 
   const handleValidateStep = async (currentIndex: number): Promise<boolean> => {
     if (currentIndex === 0) {
@@ -117,25 +119,45 @@ export function EmployeeInvitationWizard({
   ];
 
   return (
-    <>
-      <WizardModal
-        open={open && vm.outcome === null}
-        title="Invite employee"
-        steps={steps}
-        currentStep={vm.step}
-        onStepChange={vm.setStep}
-        onCancel={handleClose}
-        onValidateStep={handleValidateStep}
-        onSubmit={vm.submitInvitation}
-        submitting={vm.inviteMutation.isPending}
-        submitLabel="Send invitation"
-        confirmationText="I confirm this user is authorised to join the tenant with the selected roles and scopes."
-        confirmed={vm.confirmed}
-        onConfirmedChange={vm.setConfirmed}
-        width={640}
-      />
+    <WizardModal
+      open={open}
+      title="Invite employee"
+      steps={steps}
+      currentStep={vm.step}
+      onStepChange={vm.setStep}
+      onCancel={onCancel}
+      onValidateStep={handleValidateStep}
+      onSubmit={vm.submitInvitation}
+      submitting={vm.inviteMutation.isPending}
+      submitLabel="Send invitation"
+      confirmationText="I confirm this user is authorised to join the tenant with the selected roles and scopes."
+      confirmed={vm.confirmed}
+      onConfirmedChange={vm.setConfirmed}
+      width={640}
+    />
+  );
+}
 
-      <WizardOutcomeModal open={open} email={vm.email} outcome={vm.outcome} onClose={handleClose} />
+function EmployeeInvitationWizardContent({
+  open,
+  onClose,
+  onSuccess,
+}: EmployeeInvitationWizardProps) {
+  const { message } = App.useApp();
+  const vm = useEmployeeInvitationWizard(open, onClose, onSuccess);
+
+  return (
+    <>
+      {vm.outcome === null ? (
+        <InvitationWizardModal open={open} vm={vm} onCancel={vm.handleClose} />
+      ) : null}
+
+      <WizardOutcomeModal
+        open={open}
+        email={vm.email}
+        outcome={vm.outcome}
+        onClose={vm.handleClose}
+      />
 
       <StepUpMfaModal
         open={vm.stepUpOpen}

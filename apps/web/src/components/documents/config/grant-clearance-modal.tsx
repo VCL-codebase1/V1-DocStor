@@ -24,7 +24,12 @@ interface GrantClearanceModalProps {
   onSubmit: (input: CreateMembershipClearanceInput) => Promise<void>;
 }
 
-export function GrantClearanceModal({
+export function GrantClearanceModal(props: GrantClearanceModalProps) {
+  if (!props.open) return null;
+  return <GrantClearanceModalContent {...props} />;
+}
+
+function GrantClearanceModalContent({
   open,
   members,
   classifications,

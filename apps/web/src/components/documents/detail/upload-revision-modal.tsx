@@ -17,7 +17,12 @@ interface UploadRevisionModalProps {
   }) => Promise<void>;
 }
 
-export function UploadRevisionModal({
+export function UploadRevisionModal(props: UploadRevisionModalProps) {
+  if (!props.open) return null;
+  return <UploadRevisionModalContent {...props} />;
+}
+
+function UploadRevisionModalContent({
   open,
   submitting,
   onCancel,

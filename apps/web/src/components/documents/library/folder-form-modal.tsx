@@ -13,7 +13,12 @@ interface FolderFormModalProps {
   onSubmit: (values: { name: string; description?: string }) => Promise<void>;
 }
 
-export function FolderFormModal({
+export function FolderFormModal(props: FolderFormModalProps) {
+  if (!props.open) return null;
+  return <FolderFormModalContent {...props} />;
+}
+
+function FolderFormModalContent({
   open,
   editing,
   parentFolderName,

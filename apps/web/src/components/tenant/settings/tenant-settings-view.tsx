@@ -13,27 +13,82 @@ import { TenantControlledFormCard } from '@/components/tenant/settings/tenant-co
 import { AiGovernanceCard } from '@/components/ai/ai-governance-card';
 import { useTenantSettings } from '@/hooks/tenant/use-tenant-settings';
 
-export function TenantSettingsView() {
+function TenantSettingsContent({
+  vm,
+  settings,
+}: {
+  vm: ReturnType<typeof useTenantSettings>;
+  settings: NonNullable<ReturnType<typeof useTenantSettings>['query']['data']>;
+}) {
   const { message } = App.useApp();
-  const vm = useTenantSettings();
   const [form] = Form.useForm<UpdateTenantSettingsInput>();
 
   useEffect(() => {
-    const s = vm.query.data;
-    if (!s) return;
     form.setFieldsValue({
-      displayName: s.displayName,
-      legalName: s.legalName,
-      timezone: s.timezone,
-      locale: s.locale,
-      mfaRequired: s.mfaRequired,
-      sessionTimeoutMinutes: s.sessionTimeoutMinutes,
-      defaultReviewCycleDays: s.defaultReviewCycleDays,
-      invitationExpiryHours: s.invitationExpiryHours,
-      allowCompanyBrandingOverride: s.allowCompanyBrandingOverride,
-      allowCompanyReviewOverride: s.allowCompanyReviewOverride,
+      displayName: settings.displayName,
+      legalName: settings.legalName,
+      timezone: settings.timezone,
+      locale: settings.locale,
+      mfaRequired: settings.mfaRequired,
+      sessionTimeoutMinutes: settings.sessionTimeoutMinutes,
+      defaultReviewCycleDays: settings.defaultReviewCycleDays,
+      invitationExpiryHours: settings.invitationExpiryHours,
+      allowCompanyBrandingOverride: settings.allowCompanyBrandingOverride,
+      allowCompanyReviewOverride: settings.allowCompanyReviewOverride,
     });
-  }, [vm.query.data, form]);
+  }, [settings, form]);
+
+  return (
+    <div className="space-y-5">
+      <PageHeader
+        title="Tenant Settings"
+        description="Configure tenant identity, onboarding defaults, and session governance."
+        actions={
+          vm.canEdit ? (
+            <Button
+              type="primary"
+              icon={<SaveOutlined />}
+              loading={vm.mutation.isPending}
+              onClick={() => void form.submit()}
+            >
+              {settings.settingsReviewedAt ? 'Save settings' : 'Save & mark reviewed'}
+            </Button>
+          ) : null
+        }
+      />
+
+      {vm.canEdit && <SetupHistory />}
+      <PlatformControlledCard settings={settings} />
+
+      <Alert
+        type="warning"
+        showIcon
+        title="System-enforced security policy"
+        description="Accounts holding privileged tenant administration permissions must always authenticate with TOTP MFA (AAL2) and complete fresh step-up verification for sensitive operations, even when tenant-wide MFA is toggled off for standard members."
+      />
+
+      <TenantControlledFormCard
+        form={form}
+        canEdit={vm.canEdit}
+        onSubmit={(vals) => vm.mutation.mutate(vals)}
+      />
+
+      <AiGovernanceCard canEdit={vm.canEdit} />
+
+      <StepUpMfaModal
+        open={vm.stepUpOpen}
+        onCancel={() => vm.setStepUpOpen(false)}
+        onVerified={() => {
+          vm.setStepUpOpen(false);
+          message.success('Identity verified. Please retry saving settings.');
+        }}
+      />
+    </div>
+  );
+}
+
+export function TenantSettingsView() {
+  const vm = useTenantSettings();
 
   if (vm.query.isLoading) {
     return (
@@ -65,51 +120,5 @@ export function TenantSettingsView() {
     );
   }
 
-  return (
-    <div className="space-y-5">
-      <PageHeader
-        title="Tenant Settings"
-        description="Configure tenant identity, onboarding defaults, and session governance."
-        actions={
-          vm.canEdit ? (
-            <Button
-              type="primary"
-              icon={<SaveOutlined />}
-              loading={vm.mutation.isPending}
-              onClick={() => void form.submit()}
-            >
-              {vm.query.data.settingsReviewedAt ? 'Save settings' : 'Save & mark reviewed'}
-            </Button>
-          ) : null
-        }
-      />
-
-      {vm.canEdit && <SetupHistory />}
-      <PlatformControlledCard settings={vm.query.data} />
-
-      <Alert
-        type="warning"
-        showIcon
-        title="System-enforced security policy"
-        description="Accounts holding privileged tenant administration permissions must always authenticate with TOTP MFA (AAL2) and complete fresh step-up verification for sensitive operations, even when tenant-wide MFA is toggled off for standard members."
-      />
-
-      <TenantControlledFormCard
-        form={form}
-        canEdit={vm.canEdit}
-        onSubmit={(vals) => vm.mutation.mutate(vals)}
-      />
-
-      <AiGovernanceCard canEdit={vm.canEdit} />
-
-      <StepUpMfaModal
-        open={vm.stepUpOpen}
-        onCancel={() => vm.setStepUpOpen(false)}
-        onVerified={() => {
-          vm.setStepUpOpen(false);
-          message.success('Identity verified. Please retry saving settings.');
-        }}
-      />
-    </div>
-  );
+  return <TenantSettingsContent vm={vm} settings={vm.query.data} />;
 }

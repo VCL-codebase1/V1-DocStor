@@ -21,7 +21,12 @@ interface AssignRoleModalProps {
   onSubmit: (v: AssignRoleInput) => void;
 }
 
-export function AssignRoleModal({
+export function AssignRoleModal(props: AssignRoleModalProps) {
+  if (!props.open) return null;
+  return <AssignRoleModalContent {...props} />;
+}
+
+function AssignRoleModalContent({
   open,
   roles,
   companies,
