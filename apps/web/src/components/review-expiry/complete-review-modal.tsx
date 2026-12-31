@@ -11,21 +11,28 @@ interface CompleteValues {
   nextReviewDate?: string;
 }
 
-export function CompleteReviewModal({
-  open,
-  documentRef,
-  defaultCycleDays,
-  submitting,
-  onCancel,
-  onSubmit,
-}: {
+interface CompleteReviewModalProps {
   open: boolean;
   documentRef: string;
   defaultCycleDays: number;
   submitting: boolean;
   onCancel: () => void;
   onSubmit: (payload: CompleteReviewInput) => Promise<void>;
-}) {
+}
+
+export function CompleteReviewModal(props: CompleteReviewModalProps) {
+  if (!props.open) return null;
+  return <CompleteReviewModalContent {...props} />;
+}
+
+function CompleteReviewModalContent({
+  open,
+  documentRef,
+  defaultCycleDays,
+  submitting,
+  onCancel,
+  onSubmit,
+}: CompleteReviewModalProps) {
   const [form] = Form.useForm<CompleteValues>();
   const useDefaultCycle = Form.useWatch('useDefaultCycle', form) ?? true;
   const outcome = Form.useWatch('outcome', form) ?? 'confirmed_current';

@@ -46,21 +46,28 @@ const REMINDER_PRESETS = [
   { value: '7,1', label: '7, 1 days before' },
 ];
 
-export function ReviewScheduleModal({
-  open,
-  target,
-  members,
-  submitting,
-  onCancel,
-  onSubmit,
-}: {
+interface ReviewScheduleModalProps {
   open: boolean;
   target: ReviewScheduleModalTarget | null;
   members: DocumentMemberOption[];
   submitting: boolean;
   onCancel: () => void;
   onSubmit: (payload: UpdateReviewScheduleInput) => Promise<void>;
-}) {
+}
+
+export function ReviewScheduleModal(props: ReviewScheduleModalProps) {
+  if (!props.open) return null;
+  return <ReviewScheduleModalContent {...props} />;
+}
+
+function ReviewScheduleModalContent({
+  open,
+  target,
+  members,
+  submitting,
+  onCancel,
+  onSubmit,
+}: ReviewScheduleModalProps) {
   const [form] = Form.useForm<ScheduleValues>();
 
   useEffect(() => {

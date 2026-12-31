@@ -4,15 +4,7 @@ import { useEffect } from 'react';
 import { Form, Input, Modal, Select } from 'antd';
 import type { DocumentMemberOption, EscalateReviewInput } from '@v1-docstor/contracts';
 
-export function EscalateReviewModal({
-  open,
-  documentRef,
-  defaultTargetId,
-  members,
-  submitting,
-  onCancel,
-  onSubmit,
-}: {
+interface EscalateReviewModalProps {
   open: boolean;
   documentRef: string;
   defaultTargetId: string | null;
@@ -20,7 +12,22 @@ export function EscalateReviewModal({
   submitting: boolean;
   onCancel: () => void;
   onSubmit: (payload: EscalateReviewInput) => Promise<void>;
-}) {
+}
+
+export function EscalateReviewModal(props: EscalateReviewModalProps) {
+  if (!props.open) return null;
+  return <EscalateReviewModalContent {...props} />;
+}
+
+function EscalateReviewModalContent({
+  open,
+  documentRef,
+  defaultTargetId,
+  members,
+  submitting,
+  onCancel,
+  onSubmit,
+}: EscalateReviewModalProps) {
   const [form] = Form.useForm<{ targetMembershipId?: string; reason: string }>();
 
   useEffect(() => {
