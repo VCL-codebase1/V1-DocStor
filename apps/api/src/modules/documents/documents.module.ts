@@ -1,3 +1,5 @@
+import { ApprovalsController } from './approvals/approvals.controller.js';
+import { ApprovalsService } from './approvals/approvals.service.js';
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module.js';
 import { DatabaseModule } from '../database/database.module.js';
@@ -22,6 +24,7 @@ import { UploadsFilesService } from './uploads-files.service.js';
 @Module({
   imports: [DatabaseModule, AuthModule, TenantAdminModule],
   controllers: [
+    ApprovalsController,
     LibrariesFoldersController,
     DocumentConfigController,
     DocumentsController,
@@ -29,6 +32,7 @@ import { UploadsFilesService } from './uploads-files.service.js';
     DocumentAccessController,
   ],
   providers: [
+    ApprovalsService,
     SupabaseStorageService,
     FileValidationService,
     MalwareScannerService,

@@ -13,6 +13,38 @@ const organisation = {
 };
 const role = { name: 'Document reader', code: 'document_reader' };
 export const examples: Record<string, Record<string, unknown>> = {
+  approvalAuthoritySchema: {
+    membershipId,
+    level: 50,
+    companyId,
+    departmentId: null,
+    categoryId: null,
+    canPublish: true,
+    oversight: false,
+    active: true,
+    reason,
+  },
+  approvalRuleSchema: {
+    companyId: null,
+    categoryId: null,
+    mode: 'flexible',
+    policy: 'strict',
+    steps: [],
+  },
+  approvalSubmissionSchema: {
+    versionId: roleId,
+    ruleId: null,
+    participants: [membershipId],
+    message: 'Please review the proposed revision.',
+    dueAt: null,
+    effectiveAt: null,
+  },
+  approvalDecisionSchema: {
+    requestId: roleId,
+    turn: 1,
+    action: 'approve',
+    reason: 'Reviewed against the approved standard.',
+  },
   forgotPasswordSchema: { email: invitation.email },
   acceptInvitationRequestSchema: {
     displayName: invitation.displayName,

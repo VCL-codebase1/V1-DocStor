@@ -84,6 +84,8 @@ export function buildAuthorisedDocumentPredicate(
   return sql`(
     (${d}.company_id IS NULL OR EXISTS(SELECT 1 FROM app.companies active_company WHERE active_company.tenant_id=${d}.tenant_id AND active_company.id=${d}.company_id AND active_company.status='active'))
     AND ${cls}.security_rank <= ${effectiveClearanceExpr}
+    AND (${d}.effective_version_id IS NOT NULL OR ${d}.document_type<>'controlled'
+      OR app.can_see_working_copy(${d}.tenant_id,${d}.id,${vis.membershipId}::uuid))
     AND (
       ${vis.hasTenantRead}::boolean
       OR (${d}.ownership_scope = 'company' AND ${d}.company_id = ANY(${companyIdsSql}))
@@ -171,6 +173,7 @@ export interface DbDocumentNumberingConfigRow {
 }
 
 export interface DbDocumentRow {
+  approval_locked?: boolean;
   favourite?: boolean;
   id: string;
   tenant_id: string;
@@ -819,6 +822,7 @@ export async function dbListAuthorisedDocuments(
       d.ownership_scope,
       d.document_type,
       d.lifecycle_status,
+      EXISTS (SELECT 1 FROM app.approval_requests ar WHERE ar.tenant_id=d.tenant_id AND ar.document_id=d.id AND ar.state IN ('pending_approval','under_review','approved')) AS approval_locked,
       d.company_id,
       c.display_name AS company_name,
       d.department_id,
@@ -871,6 +875,7 @@ export async function dbListAuthorisedDocuments(
       SELECT v.id, v.major_version, v.minor_version
       FROM app.document_versions v
       WHERE v.tenant_id = d.tenant_id AND v.document_id = d.id
+        AND (d.effective_version_id IS NULL OR v.id=d.effective_version_id)
       ORDER BY v.major_version DESC, v.minor_version DESC
       LIMIT 1
     ) lv ON true
@@ -945,6 +950,7 @@ export async function dbGetDocumentById(
       d.ownership_scope,
       d.document_type,
       d.lifecycle_status,
+      EXISTS (SELECT 1 FROM app.approval_requests ar WHERE ar.tenant_id=d.tenant_id AND ar.document_id=d.id AND ar.state IN ('pending_approval','under_review','approved')) AS approval_locked,
       d.company_id,
       c.display_name AS company_name,
       d.department_id,
@@ -993,6 +999,7 @@ export async function dbGetDocumentById(
       SELECT v.id, v.major_version, v.minor_version
       FROM app.document_versions v
       WHERE v.tenant_id = d.tenant_id AND v.document_id = d.id
+        AND (d.effective_version_id IS NULL OR v.id=d.effective_version_id)
       ORDER BY v.major_version DESC, v.minor_version DESC
       LIMIT 1
     ) lv ON true
@@ -1003,7 +1010,9 @@ export async function dbGetDocumentById(
       ORDER BY df.created_at DESC
       LIMIT 1
     ) lf ON true
-    WHERE d.tenant_id = ${tenantId}::uuid AND d.id = ${documentId}::uuid AND (d.company_id IS NULL OR c.status='active')
+    WHERE d.tenant_id = ${tenantId}::uuid AND d.id = ${documentId}::uuid
+    AND (d.effective_version_id IS NOT NULL OR d.document_type<>'controlled' OR app.can_see_working_copy(d.tenant_id,d.id,
+    (SELECT m.id FROM app.tenant_memberships m WHERE m.tenant_id=d.tenant_id AND m.user_profile_id=app.current_user_id() LIMIT 1))) AND (d.company_id IS NULL OR c.status='active')
     LIMIT 1
   `);
   return (result.rows[0] as unknown as DbDocumentRow | undefined) ?? null;
@@ -1013,6 +1022,7 @@ export async function dbListDocumentVersions(
   db: DatabaseClient,
   tenantId: string,
   documentId: string,
+  membershipId: string,
 ): Promise<DbDocumentVersionRow[]> {
   const result = await db.execute(sql`
     SELECT
@@ -1027,6 +1037,7 @@ export async function dbListDocumentVersions(
     FROM app.document_versions v
     INNER JOIN app.user_profiles up ON up.id = v.created_by_user_id
     WHERE v.tenant_id = ${tenantId}::uuid AND v.document_id = ${documentId}::uuid
+    AND (v.status IN ('effective','superseded') OR app.can_see_working_copy(v.tenant_id,v.document_id,${membershipId}::uuid,v.id))
     ORDER BY v.major_version DESC, v.minor_version DESC
   `);
   return result.rows as unknown as DbDocumentVersionRow[];

@@ -43,10 +43,18 @@ export function StepReview({ file, summary }: StepReviewProps) {
       </Descriptions>
 
       <Alert
-        type="warning"
+        type={summary.documentType === 'general' ? 'info' : 'warning'}
         showIcon
-        title="Controlled registration notice"
-        description="Controlled documents always start in Draft. Attached files are placed in private quarantine until validation and malware scanning finish."
+        title={
+          summary.documentType === 'general'
+            ? 'General registration notice'
+            : 'Controlled registration notice'
+        }
+        description={
+          summary.documentType === 'general'
+            ? 'General documents become Effective automatically once validation and malware scanning finish.'
+            : 'Controlled documents start in Draft until submitted and approved. Attached files are scanned in private quarantine first.'
+        }
       />
     </div>
   );

@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { ApprovalBell } from '@/components/approvals/approval-tasks';
 import { GlobalSearch } from './global-search';
 import {
   BellOutlined,
@@ -178,27 +179,31 @@ export function AppHeader({ isDesktop, collapsed, onToggleSidebar, activeItem }:
           <Button type="text" aria-label="Help information" icon={<QuestionCircleOutlined />} />
         </Popover>
 
-        <Popover
-          placement="bottomRight"
-          title={isDemoTenant ? 'Notifications (Demo)' : 'Notifications'}
-          content={
-            <div className="max-w-xs text-xs text-[#5F5F5F]">
-              Live approval and review notifications will connect once workflow and email services
-              are provisioned.
-            </div>
-          }
-          trigger="click"
-        >
-          <Button type="text" aria-label="Notifications preview">
-            {isDemoTenant ? (
-              <Badge dot color={BRAND_COLORS.sunsetYellow}>
+        {!isDemoTenant ? (
+          <ApprovalBell />
+        ) : (
+          <Popover
+            placement="bottomRight"
+            title={isDemoTenant ? 'Notifications (Demo)' : 'Notifications'}
+            content={
+              <div className="max-w-xs text-xs text-[#5F5F5F]">
+                Live approval and review notifications will connect once workflow and email services
+                are provisioned.
+              </div>
+            }
+            trigger="click"
+          >
+            <Button type="text" aria-label="Notifications preview">
+              {isDemoTenant ? (
+                <Badge dot color={BRAND_COLORS.sunsetYellow}>
+                  <BellOutlined />
+                </Badge>
+              ) : (
                 <BellOutlined />
-              </Badge>
-            ) : (
-              <BellOutlined />
-            )}
-          </Button>
-        </Popover>
+              )}
+            </Button>
+          </Popover>
+        )}
 
         <Dropdown menu={{ items: profileMenuItems }} trigger={['click']} placement="bottomRight">
           <Button type="text" aria-label="User profile menu" className="px-1.5">

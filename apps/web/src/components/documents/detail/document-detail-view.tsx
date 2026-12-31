@@ -1,4 +1,5 @@
 'use client';
+import { ApprovalTab } from '@/components/approvals/approval-tab';
 import { FavouriteButton } from '../shared/favourite-button';
 
 import { useState } from 'react';
@@ -52,7 +53,7 @@ export function DocumentDetailView({
   }
 
   const doc = detailQ.data;
-  const latestFile = doc.versions[0]?.files[0] ?? null;
+  const latestFile = doc.versions.find((v) => v.id === doc.latestVersionId)?.files[0] ?? null;
 
   return (
     <div className="space-y-4 pb-10">
@@ -100,6 +101,22 @@ export function DocumentDetailView({
           defaultActiveKey={initialTab}
           items={[
             { key: 'overview', label: 'Overview', children: <DocumentOverviewPanel doc={doc} /> },
+            ...(doc.documentType === 'controlled'
+              ? [
+                  {
+                    key: 'approval',
+                    label: 'Approval',
+                    children: (
+                      <ApprovalTab
+                        doc={doc}
+                        download={async (file) => {
+                          await muts.downloadFile.mutateAsync(file);
+                        }}
+                      />
+                    ),
+                  },
+                ]
+              : []),
             {
               key: 'preview',
               label: 'Preview',

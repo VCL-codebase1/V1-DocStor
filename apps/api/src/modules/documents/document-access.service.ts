@@ -169,6 +169,16 @@ export class DocumentAccessService {
       }
 
       if (
+        doc.approval_locked &&
+        ['update', 'upload', 'create_version', 'archive'].includes(action)
+      ) {
+        return {
+          allowed: false,
+          code: 'APPROVAL_OPEN',
+          reason: 'Finish or withdraw the open approval first.',
+        };
+      }
+      if (
         doc.lifecycle_status === 'archived' &&
         (action === 'update' ||
           action === 'upload' ||

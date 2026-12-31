@@ -103,7 +103,7 @@ export class UploadsFilesService {
         SELECT id FROM app.document_versions
         WHERE tenant_id = ${auth.tenantId}::uuid
           AND document_id = ${input.documentId}::uuid
-          AND id = ${input.versionId}::uuid
+          AND id = ${input.versionId}::uuid AND status='draft'
         LIMIT 1
       `);
       if (!verRes.rows[0]) {
@@ -399,6 +399,8 @@ export class UploadsFilesService {
         WHERE tenant_id = ${auth.tenantId}::uuid
           AND document_id = ${documentId}::uuid
           AND id = ${fileId}::uuid
+          AND (EXISTS (SELECT FROM app.document_versions v WHERE v.tenant_id=app.document_files.tenant_id AND v.id=app.document_files.version_id AND v.status IN ('effective','superseded'))
+            OR app.can_see_working_copy(tenant_id,document_id,${auth.membershipId}::uuid,version_id))
         LIMIT 1
       `);
       const file = fRes.rows[0] as unknown as DbDocumentFileRow | undefined;
@@ -486,6 +488,8 @@ export class UploadsFilesService {
         WHERE tenant_id = ${auth.tenantId}::uuid
           AND document_id = ${documentId}::uuid
           AND id = ${fileId}::uuid
+          AND (EXISTS (SELECT FROM app.document_versions v WHERE v.tenant_id=app.document_files.tenant_id AND v.id=app.document_files.version_id AND v.status IN ('effective','superseded'))
+            OR app.can_see_working_copy(tenant_id,document_id,${auth.membershipId}::uuid,version_id))
         LIMIT 1
       `);
       const file = fRes.rows[0] as unknown as DbDocumentFileRow | undefined;

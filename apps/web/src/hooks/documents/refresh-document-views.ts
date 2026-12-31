@@ -26,6 +26,10 @@ export function refreshDocumentViews(
       return view === 'libraries' || view === 'library' || view === 'list';
     },
   });
+  if (change.kind === 'document')
+    void client.invalidateQueries({
+      queryKey: ['approvals', tenantId, userProfileId, '/documents/' + change.id + '/approval'],
+    });
   if ('ids' in change)
     void client.invalidateQueries({ queryKey: ['tenant', tenantId, userProfileId, 'audit'] });
   if (change.kind !== 'folder') {

@@ -118,6 +118,18 @@ permissions('listGrants createGrant revokeGrant', 'document:access_grant documen
 permissions('listClearances', 'document:clearance_read document:clearance_manage');
 permissions('grantClearance revokeClearance', 'document:clearance_manage');
 
+describe(
+  'approvalConfiguration appointAuthority publishApprovalRule',
+  'Requires workspace rbac:manage and tenant:configure. Administrators cannot appoint themselves.',
+);
+describe(
+  'approvalInbox',
+  'Requires task:read. Oversight is limited to appointed executives with document access.',
+);
+describe(
+  'approvalPanel submitApproval decideApproval',
+  'Requires document access and clearance. Submission requires document:update. Approval requires scoped document:approve and explicit authority.',
+);
 export function scopeOf(id: string, op: Endpoint) {
   if (op.public) return 'public';
   if (op.platform) return 'platform';
