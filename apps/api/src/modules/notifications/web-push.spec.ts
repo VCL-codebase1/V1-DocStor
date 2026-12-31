@@ -31,7 +31,7 @@ function decryptAes128Gcm(
   const nonce = Buffer.from(
     hkdfSync('sha256', ikm, salt, Buffer.from('Content-Encoding: nonce\0'), 12),
   );
-  const decipher = createDecipheriv('aes-128-gcm', cek, nonce);
+  const decipher = createDecipheriv('aes-128-gcm', cek, nonce, { authTagLength: 16 });
   decipher.setAuthTag(tag);
   const padded = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
   return padded.subarray(0, padded.length - 1).toString('utf8');
