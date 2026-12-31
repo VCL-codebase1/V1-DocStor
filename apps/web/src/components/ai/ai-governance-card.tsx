@@ -49,13 +49,13 @@ export function AiGovernanceCard({ canEdit }: { canEdit: boolean }) {
     <Card
       title={
         <span className="flex items-center gap-2">
-          <RobotOutlined /> AI Governance (Gemini)
+          <RobotOutlined /> AI Governance
         </span>
       }
       extra={
         s ? (
           <Tag color={s.providerConfigured ? 'green' : 'gold'}>
-            {s.providerConfigured ? `Ready · ${s.modelName}` : 'API key not configured'}
+            {s.providerConfigured ? `Ready · Docstor AI` : 'API key not configured'}
           </Tag>
         ) : null
       }

@@ -95,7 +95,7 @@ export function AskDocstorButton() {
         aria-label="Ask Docstor AI"
         onClick={() => setOpen(true)}
       >
-        <span className="hidden md:inline">Ask AI</span>
+        <span className="hidden md:inline">Ask Docstor AI</span>
       </Button>
       <Drawer
         open={open}
