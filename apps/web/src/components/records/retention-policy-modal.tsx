@@ -23,16 +23,7 @@ interface PolicyValues {
   dispositionAction: DispositionAction;
 }
 
-export function RetentionPolicyModal({
-  open,
-  editing,
-  companies,
-  categories,
-  submitting,
-  onCancel,
-  onCreate,
-  onUpdate,
-}: {
+interface RetentionPolicyModalProps {
   open: boolean;
   editing: RetentionPolicyItem | null;
   companies: CompanySummaryItem[];
@@ -41,7 +32,23 @@ export function RetentionPolicyModal({
   onCancel: () => void;
   onCreate: (payload: CreateRetentionPolicyInput) => Promise<void>;
   onUpdate: (policyId: string, payload: UpdateRetentionPolicyInput) => Promise<void>;
-}) {
+}
+
+export function RetentionPolicyModal(props: RetentionPolicyModalProps) {
+  if (!props.open) return null;
+  return <RetentionPolicyModalContent {...props} />;
+}
+
+function RetentionPolicyModalContent({
+  open,
+  editing,
+  companies,
+  categories,
+  submitting,
+  onCancel,
+  onCreate,
+  onUpdate,
+}: RetentionPolicyModalProps) {
   const [form] = Form.useForm<PolicyValues>();
   const action = Form.useWatch('dispositionAction', form) ?? 'review_before_disposal';
 

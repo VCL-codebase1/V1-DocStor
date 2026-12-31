@@ -16,21 +16,28 @@ interface HoldFormValues {
   reason: string;
 }
 
-export function ApplyLegalHoldModal({
-  open,
-  presetDocument,
-  companies,
-  submitting,
-  onCancel,
-  onSubmit,
-}: {
+interface ApplyLegalHoldModalProps {
   open: boolean;
   presetDocument?: { documentId: string; reference: string; title: string } | null;
   companies: CompanySummaryItem[];
   submitting: boolean;
   onCancel: () => void;
   onSubmit: (payload: CreateLegalHoldInput) => Promise<void>;
-}) {
+}
+
+export function ApplyLegalHoldModal(props: ApplyLegalHoldModalProps) {
+  if (!props.open) return null;
+  return <ApplyLegalHoldModalContent {...props} />;
+}
+
+function ApplyLegalHoldModalContent({
+  open,
+  presetDocument,
+  companies,
+  submitting,
+  onCancel,
+  onSubmit,
+}: ApplyLegalHoldModalProps) {
   const [form] = Form.useForm<HoldFormValues>();
   const scopeType = Form.useWatch('scopeType', form) ?? (presetDocument ? 'document' : 'company');
 

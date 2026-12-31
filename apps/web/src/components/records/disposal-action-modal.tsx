@@ -47,21 +47,28 @@ const COPY: Record<
   },
 };
 
-export function DisposalActionModal({
-  open,
-  mode,
-  subjectLabel,
-  submitting,
-  onCancel,
-  onConfirm,
-}: {
+interface DisposalActionModalProps {
   open: boolean;
   mode: DisposalModalMode;
   subjectLabel: string;
   submitting: boolean;
   onCancel: () => void;
   onConfirm: (reason: string) => Promise<void>;
-}) {
+}
+
+export function DisposalActionModal(props: DisposalActionModalProps) {
+  if (!props.open) return null;
+  return <DisposalActionModalContent {...props} />;
+}
+
+function DisposalActionModalContent({
+  open,
+  mode,
+  subjectLabel,
+  submitting,
+  onCancel,
+  onConfirm,
+}: DisposalActionModalProps) {
   const [form] = Form.useForm<{ reason: string }>();
   const cfg = COPY[mode];
 
