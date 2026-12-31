@@ -6,9 +6,11 @@ import {
   type DatabaseClient,
   dbGetDocumentById,
   dbListDocumentVersions,
+  listActiveRoleAssignments,
 } from '@v1-docstor/database';
 import type { DatabaseService } from '../src/modules/database/database.service.js';
 import type { AuthenticatedPrincipal } from '../src/modules/auth/auth.types.js';
+import { MyAccessController } from '../src/modules/tenant-admin/my-access.controller.js';
 import { TenantScopeService } from '../src/modules/tenant-admin/tenant-scope.service.js';
 import { DocumentAccessService } from '../src/modules/documents/document-access.service.js';
 import { publish } from '../src/modules/documents/approvals/publication.js';
@@ -130,6 +132,25 @@ it('isolates a synthetic workflow, validates actors, publishes only the chosen r
         oversight: false,
       });
       expect((await service.configuration(author.p)).authorities).toHaveLength(2);
+      const personal = new MyAccessController(new TenantScopeService(runtime));
+      const executive = await personal.getMyAccess(md.p);
+      expect(executive.authority).toMatchObject({ level: 100, oversight: true, canPublish: true });
+      expect(executive.roles).toHaveLength(1);
+      expect(executive.roles[0]?.permissions).toContainEqual(
+        expect.objectContaining({ code: 'document:read', description: expect.any(String) }),
+      );
+      expect((await personal.getMyAccess(hr.p)).authority).toMatchObject({
+        level: 50,
+        oversight: false,
+      });
+      const own = await personal.getMyAccess(author.p);
+      expect(own.authority).toBeNull();
+      expect(own.roles[0]?.assignmentId).not.toBe(executive.roles[0]?.assignmentId);
+      expect(
+        (await listActiveRoleAssignments(db, { tenantId: t, membershipId: author.id })).map(
+          (row) => row.assignmentId,
+        ),
+      ).toEqual(own.roles.map((row) => row.assignmentId));
       const base = {
         ruleId: null,
         versionId,
@@ -267,6 +288,38 @@ it('isolates a synthetic workflow, validates actors, publishes only the chosen r
       expect(
         (await service.panel(author.p, doc)).history.filter((e) => e.action === 'published'),
       ).toHaveLength(3);
+      // Check a member with two company links, a group department and no active roles.
+      await runtime.withTenantContext(
+        t,
+        async (tx) => {
+          const company = randomUUID(),
+            other = randomUUID(),
+            department = randomUUID();
+          await tx.execute(sql`INSERT INTO app.companies(id,tenant_id,display_name,legal_name,company_code,company_type,status,country_code,timezone)
+        VALUES (${company},${t},'Main','Main','MAIN','holding','active','NG','Africa/Lagos'),
+         (${other},${t},'Branch','Branch','BR','operating_company','active','NG','Africa/Lagos')`);
+          await tx.execute(sql`INSERT INTO app.company_memberships(tenant_id,tenant_membership_id,company_id,is_primary,job_title)
+        VALUES (${t},${reader.id},${company},true,'Analyst'),(${t},${reader.id},${other},false,null)`);
+          await tx.execute(sql`INSERT INTO app.departments(id,tenant_id,name,code,coverage)
+         VALUES (${department},${t},'Finance','FIN','all')`);
+          await tx.execute(sql`INSERT INTO app.department_memberships(tenant_id,tenant_membership_id,department_id)
+         VALUES (${t},${reader.id},${department})`);
+          await tx.execute(
+            sql`UPDATE app.role_assignments SET expires_at=now() WHERE tenant_id=${t} AND tenant_membership_id=${reader.id}`,
+          );
+        },
+        author.user,
+      );
+      expect(await personal.getMyAccess(reader.p)).toMatchObject({
+        companies: [
+          { name: 'Main', primary: true, jobTitle: 'Analyst' },
+          { name: 'Branch', primary: false },
+        ],
+        roles: [],
+        groupDepartments: ['Finance'],
+        authority: null,
+      });
+      expect((await personal.getMyAccess(author.p)).companies).toEqual([]);
       throw rollback;
     });
     await run.catch((err) => {

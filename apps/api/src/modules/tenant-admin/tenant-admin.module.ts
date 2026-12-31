@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { EmailModule } from '../email/email.module.js';
+import { MyAccessController } from './my-access.controller.js';
 import { MembershipsController } from './memberships.controller.js';
 import { MembershipsService } from './memberships.service.js';
 import { OrganisationController } from './organisation.controller.js';
@@ -15,6 +16,7 @@ import { TenantScopeService } from './tenant-scope.service.js';
 @Module({
   imports: [EmailModule],
   controllers: [
+    MyAccessController,
     TenantAdminController,
     OrganisationController,
     MembershipsController,

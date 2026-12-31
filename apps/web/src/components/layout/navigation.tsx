@@ -174,6 +174,16 @@ export const NAV_ITEMS: NavItemWithMeta[] = [
 ];
 
 export function findNavItemByPath(pathname: string): NavItemWithMeta | undefined {
+  if (pathname === '/my-access')
+    return {
+      key: pathname,
+      href: pathname,
+      group: 'workspace',
+      label: 'My Access',
+      icon: <TeamOutlined />,
+      implemented: true,
+      description: 'Your role assignments and access in this workspace.',
+    };
   const exact = NAV_ITEMS.find((item) => item.href === pathname);
   if (exact) return exact;
   return NAV_ITEMS.find((item) => pathname.startsWith(`${item.href}/`));

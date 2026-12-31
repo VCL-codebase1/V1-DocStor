@@ -1,7 +1,10 @@
 'use client';
 
 import Link from 'next/link';
+import { useMyAccess } from '@/hooks/account/use-my-access';
+import { roleLabel } from '@/components/account/my-access/access-labels';
 import {
+  IdcardOutlined,
   CheckOutlined,
   DownOutlined,
   LogoutOutlined,
@@ -41,9 +44,13 @@ export function SidebarPanel({ collapsed, activeKey, onNavigate }: SidebarPanelP
   const effectivePermissions = userContext?.effectivePermissions ?? null;
   const tenantScopedPermissions = userContext?.tenantScopedPermissions ?? effectivePermissions;
   const visibleDisplayName = userContext?.displayName ?? userProfile.displayName;
-  const visibleScopeLabel =
-    userContext?.activeWorkspace?.tenantName ??
-    (userContext?.email ? userContext.email : userProfile.accessScopeLabel);
+  // Observe the page's snapshot without requesting it on every workspace screen.
+  const access = useMyAccess(false);
+  const workspace = userContext?.activeWorkspace;
+  const isTenant = workspace?.workspaceType === 'tenant';
+  const visibleScopeLabel = isTenant
+    ? roleLabel(access.data?.roles.map((r) => r.name) ?? workspace.roles.map((r) => r.roleName))
+    : (workspace?.tenantName ?? userProfile.accessScopeLabel);
   const visibleInitials =
     visibleDisplayName
       .split(/\s+/)
@@ -58,6 +65,16 @@ export function SidebarPanel({ collapsed, activeKey, onNavigate }: SidebarPanelP
     storage.quotaGb > 0 ? Math.min(100, Math.round((storage.usedGb / storage.quotaGb) * 100)) : 0;
 
   const userFooterMenuItems: MenuProps['items'] = [
+    ...(isTenant
+      ? [
+          {
+            key: 'my-access',
+            icon: <IdcardOutlined />,
+            label: 'My Access',
+            onClick: () => onNavigate('/my-access'),
+          },
+        ]
+      : []),
     {
       key: 'switch-workspace',
       icon: <SwapOutlined />,
@@ -235,7 +252,10 @@ export function SidebarPanel({ collapsed, activeKey, onNavigate }: SidebarPanelP
                     <div className="truncate text-[12.5px] font-semibold leading-tight text-white">
                       {visibleDisplayName}
                     </div>
-                    <div className="mt-0.5 truncate text-[10.5px] leading-tight text-white/85">
+                    <div
+                      title={visibleScopeLabel}
+                      className="mt-0.5 truncate text-[10.5px] leading-tight text-white/85"
+                    >
                       {visibleScopeLabel}
                     </div>
                   </div>

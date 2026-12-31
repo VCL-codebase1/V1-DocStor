@@ -2712,6 +2712,84 @@
         "description": "Requires platform_super_admin, AAL2 and platform:settings_update. Fresh MFA verification (AAL2) is required."
       }
     },
+    "/api/v1/tenant/my-access": {
+      "get": {
+        "operationId": "MyAccessController_getMyAccess",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Workspace tenantId from GET /api/v1/me/workspaces. Required when more than one tenant is available. Omit only when you have exactly one."
+          },
+          {
+            "name": "X-Workspace-Scope",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["tenant"]
+            },
+            "description": "Optional workspace context for this operation."
+          },
+          {
+            "in": "header",
+            "name": "X-Correlation-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional request tracking UUID. Leave blank to use a server-generated ID."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operation completed successfully.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyAccess"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "View your own roles, memberships, approval authority and clearance",
+        "tags": ["Identity & Context"],
+        "description": "Requires active workspace membership. Returns only your own roles and access. Workspace policy and privileged permissions may require MFA."
+      }
+    },
     "/api/v1/tenant/overview": {
       "get": {
         "operationId": "TenantAdminController_getOverview",
@@ -20633,6 +20711,59 @@
         },
         "required": ["id", "status"]
       },
+      "MyAccess": {
+        "type": "object",
+        "properties": {
+          "jobTitle": {
+            "type": "string",
+            "nullable": true
+          },
+          "companies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonalCompany"
+            }
+          },
+          "groupDepartments": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonalRole"
+            }
+          },
+          "clearances": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonalClearance"
+            }
+          },
+          "authority": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PersonalAuthority"
+              },
+              {
+                "type": "string",
+                "nullable": true,
+                "enum": [null]
+              }
+            ]
+          }
+        },
+        "required": [
+          "jobTitle",
+          "companies",
+          "groupDepartments",
+          "roles",
+          "clearances",
+          "authority"
+        ]
+      },
       "NotificationItem": {
         "type": "object",
         "properties": {
@@ -20894,6 +21025,139 @@
           "heldInScope",
           "heldAtTenant",
           "canDelegate"
+        ]
+      },
+      "PersonalAuthority": {
+        "type": "object",
+        "properties": {
+          "category": {
+            "type": "string",
+            "nullable": true
+          },
+          "level": {
+            "type": "number"
+          },
+          "canPublish": {
+            "type": "boolean"
+          },
+          "oversight": {
+            "type": "boolean"
+          },
+          "company": {
+            "type": "string",
+            "nullable": true
+          },
+          "department": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": ["category", "level", "canPublish", "oversight", "company", "department"]
+      },
+      "PersonalClearance": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "rank": {
+            "type": "number"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "company": {
+            "type": "string",
+            "nullable": true
+          },
+          "department": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": ["label", "rank", "expiresAt", "company", "department"]
+      },
+      "PersonalCompany": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "jobTitle": {
+            "type": "string",
+            "nullable": true
+          },
+          "primary": {
+            "type": "boolean"
+          },
+          "departments": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": ["name", "jobTitle", "primary", "departments"]
+      },
+      "PersonalPermission": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "available": {
+            "type": "boolean"
+          }
+        },
+        "required": ["code", "description", "available"]
+      },
+      "PersonalRole": {
+        "type": "object",
+        "properties": {
+          "assignmentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string",
+            "enum": ["company", "department", "tenant"]
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonalPermission"
+            }
+          },
+          "company": {
+            "type": "string",
+            "nullable": true
+          },
+          "department": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "assignmentId",
+          "name",
+          "scope",
+          "expiresAt",
+          "permissions",
+          "company",
+          "department"
         ]
       },
       "PlatformAdminItem": {

@@ -68,45 +68,59 @@ export async function listActiveRoleAssignments(
   db: DatabaseClient,
   params: { tenantId: string; membershipId: string },
 ): Promise<DbRoleAssignmentRow[]> {
-  return db
-    .select({
-      assignmentId: roleAssignments.id,
-      scopeLevel: roleAssignments.scopeType,
-      companyId: roleAssignments.companyId,
-      companyName: companies.displayName,
-      departmentId: roleAssignments.departmentId,
-      departmentName: departments.name,
-      roleCode: roles.code,
-      roleName: roles.name,
-    })
-    .from(roleAssignments)
-    .innerJoin(
-      roles,
-      and(eq(roles.tenantId, roleAssignments.tenantId), eq(roles.id, roleAssignments.roleId)),
-    )
-    .leftJoin(
-      companies,
-      and(
-        eq(companies.tenantId, roleAssignments.tenantId),
-        eq(companies.id, roleAssignments.companyId),
-      ),
-    )
-    .leftJoin(
-      departments,
-      and(
-        eq(departments.tenantId, roleAssignments.tenantId),
-        eq(departments.id, roleAssignments.departmentId),
-      ),
-    )
-    .where(
-      and(
-        eq(roleAssignments.tenantId, params.tenantId),
-        eq(roleAssignments.tenantMembershipId, params.membershipId),
-        eq(roleAssignments.status, 'active'),
-        eq(roles.status, 'active'),
-        or(isNull(roleAssignments.expiresAt), gt(roleAssignments.expiresAt, new Date())),
-      ),
-    );
+  return (
+    db
+      .select({
+        assignmentId: roleAssignments.id,
+        scopeLevel: roleAssignments.scopeType,
+        companyId: roleAssignments.companyId,
+        companyName: companies.displayName,
+        departmentId: roleAssignments.departmentId,
+        departmentName: departments.name,
+        roleCode: roles.code,
+        roleName: roles.name,
+      })
+      .from(roleAssignments)
+      .innerJoin(
+        roles,
+        and(eq(roles.tenantId, roleAssignments.tenantId), eq(roles.id, roleAssignments.roleId)),
+      )
+      .leftJoin(
+        companies,
+        and(
+          eq(companies.tenantId, roleAssignments.tenantId),
+          eq(companies.id, roleAssignments.companyId),
+        ),
+      )
+      .leftJoin(
+        departments,
+        and(
+          eq(departments.tenantId, roleAssignments.tenantId),
+          eq(departments.id, roleAssignments.departmentId),
+        ),
+      )
+      .where(
+        and(
+          eq(roleAssignments.tenantId, params.tenantId),
+          eq(roleAssignments.tenantMembershipId, params.membershipId),
+          eq(roleAssignments.status, 'active'),
+          eq(roles.status, 'active'),
+          or(isNull(roleAssignments.expiresAt), gt(roleAssignments.expiresAt, new Date())),
+        ),
+      )
+      // Presentation order for the account footer only. All roles still contribute grants.
+      .orderBy(
+        sql`(${roleAssignments.scopeType}='tenant') DESC`,
+        sql`EXISTS (SELECT 1 FROM app.company_memberships cm
+         WHERE cm.tenant_id=${roleAssignments.tenantId} AND cm.tenant_membership_id=${roleAssignments.tenantMembershipId}
+           AND cm.company_id=coalesce(${roleAssignments.companyId},${departments.companyId})
+           AND cm.status='active' AND cm.is_primary AND (cm.expires_at IS NULL OR cm.expires_at>now())
+           AND EXISTS (SELECT FROM app.companies c WHERE c.tenant_id=cm.tenant_id AND c.id=cm.company_id AND c.status='active')) DESC`,
+        sql`(${roleAssignments.scopeType}='company') DESC`,
+        roles.name,
+        roleAssignments.id,
+      )
+  );
 }
 
 type PermissionRow = {

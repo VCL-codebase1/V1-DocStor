@@ -21,6 +21,10 @@ describe(
   'getOverview getDashboardOverview',
   'Metrics depend on your scope. Reporting mode requires report:read. Document totals also respect clearance.',
 );
+describe(
+  'getMyAccess',
+  'Requires active workspace membership. Returns only your own roles and access.',
+);
 permissions('getSettings', 'tenant:read tenant:configure');
 permissions('updateSettings getOnboarding dismiss', 'tenant:configure');
 permissions('listAuditEvents', 'audit:read');
