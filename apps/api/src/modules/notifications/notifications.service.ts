@@ -293,16 +293,42 @@ export class NotificationsService {
         | undefined;
       if (!row) return null;
 
-      let allowed = row.membership_status === 'active' && row.user_status === 'active';
-      if (allowed && row.document_id) {
-        const doc = await dbGetDocumentById(db, tenantId, row.document_id);
-        const accessState = await readTenantAccess(db, {
-          tenantId,
-          userProfileId: row.user_profile_id,
-        });
-        if (!doc || !accessState) {
-          allowed = false;
-        } else {
+      const subsRes =
+        row.membership_status === 'active' && row.user_status === 'active' && row.push_enabled
+          ? await db.execute(sql`
+              SELECT id, endpoint, p256dh, auth
+              FROM app.push_subscriptions
+              WHERE tenant_id = ${tenantId}::uuid
+                AND membership_id = ${row.recipient_membership_id}::uuid
+            `)
+          : { rows: [] };
+
+      return {
+        row,
+        subs: subsRes.rows as Array<{ id: string; endpoint: string; p256dh: string; auth: string }>,
+      };
+    });
+
+    if (!prepared) return;
+    const { row } = prepared;
+    let subs = prepared.subs;
+    let allowed = row.membership_status === 'active' && row.user_status === 'active';
+
+    // Re-check document access under the recipient's actor context so PostgreSQL
+    // app.current_user_id() is populated for pre-publication controlled documents.
+    if (allowed && row.document_id) {
+      const documentId = row.document_id;
+      allowed = await this.databaseService.withTenantContext(
+        tenantId,
+        async (userDb) => {
+          const doc = await dbGetDocumentById(userDb, tenantId, documentId);
+          const accessState = await readTenantAccess(userDb, {
+            tenantId,
+            userProfileId: row.user_profile_id,
+          });
+          if (!doc || !accessState) {
+            return false;
+          }
           const scoped = groupPermissions(accessState.grants);
           const recipientAuth = {
             membershipId: row.recipient_membership_id,
@@ -317,35 +343,21 @@ export class NotificationsService {
           };
           const decision = await this.access
             .forDocument(
-              db,
+              userDb,
               recipientAuth,
               doc,
               row.recipient_membership_id,
             )('read')
             .catch(() => ({ allowed: false }));
-          allowed = decision.allowed;
-        }
+          return decision.allowed;
+        },
+        row.user_profile_id,
+      );
+      if (!allowed) {
+        subs = [];
       }
+    }
 
-      const subsRes =
-        allowed && row.push_enabled
-          ? await db.execute(sql`
-              SELECT id, endpoint, p256dh, auth
-              FROM app.push_subscriptions
-              WHERE tenant_id = ${tenantId}::uuid
-                AND membership_id = ${row.recipient_membership_id}::uuid
-            `)
-          : { rows: [] };
-
-      return {
-        row,
-        allowed,
-        subs: subsRes.rows as Array<{ id: string; endpoint: string; p256dh: string; auth: string }>,
-      };
-    });
-
-    if (!prepared) return;
-    const { row, allowed, subs } = prepared;
     let emailStatus: NotificationDeliveryStatus = row.email_status as NotificationDeliveryStatus;
     let emailError: string | null = null;
     let pushStatus: NotificationDeliveryStatus = row.push_status as NotificationDeliveryStatus;
