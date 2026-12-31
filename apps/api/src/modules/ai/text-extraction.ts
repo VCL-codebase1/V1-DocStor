@@ -3,6 +3,32 @@ import type { GeminiInputPart } from './gemini-client.service.js';
 
 const MAX_INLINE_GEMINI_BYTES = 15 * 1024 * 1024; // 15 MB inline limit
 
+const xmlEntities: Readonly<Record<string, string>> = {
+  '&amp;': '&',
+  '&lt;': '<',
+  '&gt;': '>',
+  '&quot;': '"',
+  '&apos;': "'",
+};
+
+// Word text runs are plain text. Decode each entity once, after selecting runs.
+function wordDocumentText(xml: string): string {
+  const parts: string[] = [];
+  const tokens = /<w:t(?:\s[^<>]*)?>([^<]*)<\/w:t>|<\/w:p>|<w:(tab|br|cr)\b[^<>]*\/>/g;
+  for (const token of xml.matchAll(tokens)) {
+    const content = token[1];
+    if (content !== undefined) {
+      parts.push(
+        content.replace(/&(?:amp|lt|gt|quot|apos);/g, (entity) => xmlEntities[entity] ?? entity),
+      );
+    } else parts.push(token[2] === 'tab' ? '\t' : '\n');
+  }
+  return parts
+    .join('')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
 /**
  * Extracts UTF-8 plain text from a `.docx` ZIP archive by reading `word/document.xml`
  * using only Node built-in `zlib` (zero extra dependencies).
@@ -24,19 +50,13 @@ export function extractDocxText(buffer: Buffer): string {
     const entryName = buffer.toString('utf8', nameStart, nameStart + fileNameLen);
     if (entryName === 'word/document.xml') {
       const rawSlice = buffer.subarray(dataStart, dataStart + compressedSize);
-      const xmlBuf = compressionMethod === 8 ? inflateRawSync(rawSlice) : rawSlice;
-      const xml = xmlBuf.toString('utf8');
-      return xml
-        .replace(/<\/w:p>/g, '\n')
-        .replace(/<w:tab\/>/g, '\t')
-        .replace(/<[^>]+>/g, '')
-        .replace(/&amp;/g, '&')
-        .replace(/&lt;/g, '<')
-        .replace(/&gt;/g, '>')
-        .replace(/&quot;/g, '"')
-        .replace(/&apos;/g, "'")
-        .replace(/\n{3,}/g, '\n\n')
-        .trim();
+      if (compressionMethod !== 0 && compressionMethod !== 8) return '';
+      const xmlBuf =
+        compressionMethod === 8
+          ? inflateRawSync(rawSlice, { maxOutputLength: 16 * 1024 * 1024 })
+          : rawSlice;
+      if (xmlBuf.length > 16 * 1024 * 1024) return '';
+      return wordDocumentText(xmlBuf.toString('utf8'));
     }
     offset = dataStart + compressedSize;
   }
