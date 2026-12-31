@@ -28,6 +28,7 @@ import type {
   TenantAiSettingsItem,
   UpdateTenantAiSettingsInput,
 } from '@v1-docstor/contracts';
+import { previewScope } from './preview-scope.js';
 import {
   buildAuthorisedDocumentPredicate,
   dbGetDocumentById,
@@ -309,14 +310,15 @@ export class AiService implements OnModuleInit {
       throw new NotFoundException({ code: 'NOT_FOUND', message: 'Document not found.' });
     }
     await this.access.assertDocumentAccess(db, auth, doc, 'read', auth.membershipId);
+    await this.access.assertDocumentAccess(db, auth, doc, 'preview', auth.membershipId);
     return doc;
   }
 
   private async loadVersionFile(
     db: DatabaseClient,
-    tenantId: string,
+    auth: TenantScopedAuthority,
     documentId: string,
-    versionId?: string,
+    versionId: string | null,
   ): Promise<FileMetaRow | null> {
     const res = await db.execute(sql`
       SELECT f.id, f.version_id, f.bucket_name, f.object_key, f.file_extension,
@@ -324,9 +326,12 @@ export class AiService implements OnModuleInit {
              f.processing_status, f.is_promoted, v.major_version, v.minor_version
       FROM app.document_files f
       JOIN app.document_versions v ON v.tenant_id = f.tenant_id AND v.id = f.version_id
-      WHERE f.tenant_id = ${tenantId}::uuid
+      WHERE f.tenant_id = ${auth.tenantId}::uuid
         AND f.document_id = ${documentId}::uuid
-        AND (${versionId ?? null}::uuid IS NULL OR f.version_id = ${versionId ?? null}::uuid)
+        AND f.version_id = ${versionId}::uuid
+        AND (v.status IN ('effective','superseded') OR
+          app.can_see_working_copy(f.tenant_id, f.document_id, ${auth.membershipId}::uuid, f.version_id))
+        AND f.scan_status = 'clean'
         AND f.is_promoted = true
         AND f.processing_status = 'available'
       ORDER BY v.major_version DESC, v.minor_version DESC, f.created_at DESC
@@ -745,7 +750,9 @@ export class AiService implements OnModuleInit {
                COALESCE(f.detected_mime_type, f.declared_mime_type) AS mime_type
         FROM app.documents d
         JOIN app.document_classifications cls ON cls.tenant_id = d.tenant_id AND cls.id = d.classification_id
-        JOIN app.document_files f ON f.tenant_id = d.tenant_id AND f.id = ${fileId}::uuid
+        JOIN app.document_files f ON f.tenant_id = d.tenant_id AND f.document_id = d.id
+          AND f.id = ${fileId}::uuid AND f.version_id = ${versionId}::uuid
+          AND f.is_promoted AND f.processing_status = 'available' AND f.scan_status = 'clean'
         WHERE d.tenant_id = ${tenantId}::uuid AND d.id = ${documentId}::uuid
         LIMIT 1
       `);
@@ -824,7 +831,12 @@ export class AiService implements OnModuleInit {
   ): Promise<AiMetadataSuggestion> {
     return this.scope.runInTenant(principal, async (db, auth) => {
       const doc = await this.loadAuthorisedDoc(db, auth, documentId);
-      const file = await this.loadVersionFile(db, auth.tenantId, documentId, input.versionId);
+      const file = await this.loadVersionFile(
+        db,
+        auth,
+        documentId,
+        input.versionId ?? doc.latest_version_id,
+      );
       if (!file) {
         throw new BadRequestException({
           code: 'NO_AVAILABLE_FILE',
@@ -950,7 +962,12 @@ export class AiService implements OnModuleInit {
   ): Promise<AiDocumentSummary> {
     return this.scope.runInTenant(principal, async (db, auth) => {
       const doc = await this.loadAuthorisedDoc(db, auth, documentId);
-      const file = await this.loadVersionFile(db, auth.tenantId, documentId, input.versionId);
+      const file = await this.loadVersionFile(
+        db,
+        auth,
+        documentId,
+        input.versionId ?? doc.latest_version_id,
+      );
       if (!file) {
         throw new BadRequestException({
           code: 'NO_AVAILABLE_FILE',
@@ -1049,18 +1066,8 @@ export class AiService implements OnModuleInit {
   ): Promise<AiRevisionDiff> {
     return this.scope.runInTenant(principal, async (db, auth) => {
       const doc = await this.loadAuthorisedDoc(db, auth, documentId);
-      const baseFile = await this.loadVersionFile(
-        db,
-        auth.tenantId,
-        documentId,
-        input.baseVersionId,
-      );
-      const targetFile = await this.loadVersionFile(
-        db,
-        auth.tenantId,
-        documentId,
-        input.targetVersionId,
-      );
+      const baseFile = await this.loadVersionFile(db, auth, documentId, input.baseVersionId);
+      const targetFile = await this.loadVersionFile(db, auth, documentId, input.targetVersionId);
       if (!baseFile || !targetFile) {
         throw new BadRequestException({
           code: 'NO_AVAILABLE_FILE',
@@ -1196,7 +1203,9 @@ export class AiService implements OnModuleInit {
       );
 
       const { visibility } = await this.access.buildVisibilityContext(db, auth);
-      const visPred = buildAuthorisedDocumentPredicate(visibility, 'd', 'cls');
+      // Metadata access alone must never send document excerpts to the provider.
+      const visPred = sql`${buildAuthorisedDocumentPredicate(visibility, 'd', 'cls')}
+        AND ${previewScope(auth)}`;
       const limit = Math.min(8, input.maxSources ?? 5);
 
       const history = (input.history ?? []).slice(-8);
@@ -1229,7 +1238,7 @@ export class AiService implements OnModuleInit {
           JOIN app.document_classifications cls ON cls.tenant_id = d.tenant_id AND cls.id = d.classification_id
           WHERE c.tenant_id = ${auth.tenantId}::uuid
             AND d.lifecycle_status = 'effective'
-            AND (d.effective_version_id IS NULL OR c.version_id = d.effective_version_id)
+            AND c.version_id = d.effective_version_id
             AND cls.security_rank <= ${Number(settings.max_classification_rank)}::integer
             AND (${input.companyId ?? null}::uuid IS NULL OR d.company_id = ${input.companyId ?? null}::uuid)
             AND ${visPred}
@@ -1252,7 +1261,7 @@ export class AiService implements OnModuleInit {
           LEFT JOIN LATERAL (
             SELECT c.content FROM app.document_content_chunks c
             WHERE c.tenant_id = d.tenant_id AND c.document_id = d.id
-              AND (d.effective_version_id IS NULL OR c.version_id = d.effective_version_id)
+              AND c.version_id = d.effective_version_id
             ORDER BY c.chunk_index ASC
             LIMIT 1
           ) first_chunk ON true
@@ -1279,7 +1288,7 @@ export class AiService implements OnModuleInit {
           LEFT JOIN LATERAL (
             SELECT c.content FROM app.document_content_chunks c
             WHERE c.tenant_id = d.tenant_id AND c.document_id = d.id
-              AND (d.effective_version_id IS NULL OR c.version_id = d.effective_version_id)
+              AND c.version_id = d.effective_version_id
             ORDER BY c.chunk_index ASC
             LIMIT 1
           ) first_chunk ON true

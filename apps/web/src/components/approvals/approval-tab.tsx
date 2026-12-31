@@ -65,7 +65,7 @@ export function ApprovalTab({
             <Alert showIcon title={p.blocker} />
           )}
         </Card>
-        <RevisionDiffCard doc={doc} />
+        {doc.capabilities.canPreview ? <RevisionDiffCard doc={doc} /> : null}
         {version?.files.map((f) => (
           <Card key={f.id} title={'Revision file · ' + p.version}>
             <DocumentPreviewPanel

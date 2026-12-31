@@ -16254,7 +16254,7 @@
             }
           }
         },
-        "description": "Requires workspace AI opt-in, GEMINI_API_KEY configuration, document:read, clearance and classification within the workspace AI ceiling. Zero server-side storage (store: false). Workspace policy and privileged permissions may require MFA."
+        "description": "Requires workspace AI opt-in, GEMINI_API_KEY configuration, document:read and document:preview within scope, clearance and classification within the workspace AI ceiling. Provider requests use store=false. Workspace policy and privileged permissions may require MFA."
       }
     },
     "/api/v1/ai/documents/{documentId}/summary": {
@@ -16359,7 +16359,7 @@
             }
           }
         },
-        "description": "Requires workspace AI opt-in, GEMINI_API_KEY configuration, document:read, clearance and classification within the workspace AI ceiling. Zero server-side storage (store: false). Workspace policy and privileged permissions may require MFA."
+        "description": "Requires workspace AI opt-in, GEMINI_API_KEY configuration, document:read and document:preview within scope, clearance and classification within the workspace AI ceiling. Provider requests use store=false. Workspace policy and privileged permissions may require MFA."
       }
     },
     "/api/v1/ai/documents/{documentId}/diff": {
@@ -16466,7 +16466,7 @@
             }
           }
         },
-        "description": "Requires workspace AI opt-in, GEMINI_API_KEY configuration, document:read, clearance and classification within the workspace AI ceiling. Zero server-side storage (store: false). Workspace policy and privileged permissions may require MFA."
+        "description": "Requires workspace AI opt-in, GEMINI_API_KEY configuration, document:read and document:preview within scope, clearance and classification within the workspace AI ceiling. Provider requests use store=false. Workspace policy and privileged permissions may require MFA."
       }
     },
     "/api/v1/ai/ask": {
@@ -16563,7 +16563,7 @@
             }
           }
         },
-        "description": "Requires workspace AI opt-in, GEMINI_API_KEY configuration, document:read, clearance and classification within the workspace AI ceiling. Zero server-side storage (store: false). Workspace policy and privileged permissions may require MFA."
+        "description": "Requires workspace AI opt-in, GEMINI_API_KEY configuration, document:read and document:preview within scope, clearance and classification within the workspace AI ceiling. Provider requests use store=false. Workspace policy and privileged permissions may require MFA."
       }
     }
   },

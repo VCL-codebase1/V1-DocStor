@@ -152,7 +152,7 @@ describe(
 );
 describe(
   'suggestDocumentMetadata generateDocumentSummary generateDocumentDiff askDocstor',
-  'Requires workspace AI opt-in, GEMINI_API_KEY configuration, document:read, clearance and classification within the workspace AI ceiling. Zero server-side storage (store: false).',
+  'Requires workspace AI opt-in, GEMINI_API_KEY configuration, document:read and document:preview within scope, clearance and classification within the workspace AI ceiling. Provider requests use store=false.',
 );
 export function scopeOf(id: string, op: Endpoint) {
   if (op.public) return 'public';

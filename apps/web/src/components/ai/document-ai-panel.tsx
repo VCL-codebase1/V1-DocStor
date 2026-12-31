@@ -19,11 +19,19 @@ export function DocumentAiPanel({
   onApplyMetadata?: (input: UpdateDocumentInput) => Promise<void>;
 }) {
   const { message } = App.useApp();
-  const settingsQ = useAiSettings(true);
+  const settingsQ = useAiSettings(doc.capabilities.canPreview);
   const { summarize, suggestMetadata } = useAiMutations();
   const [summary, setSummary] = useState<AiDocumentSummary | null>(null);
   const [suggestion, setSuggestion] = useState<AiMetadataSuggestion | null>(null);
 
+  if (!doc.capabilities.canPreview)
+    return (
+      <Alert
+        showIcon
+        type="info"
+        title="Document preview permission is required for AI summaries and suggestions."
+      />
+    );
   const settings = settingsQ.data;
   const blockedByCeiling =
     settings !== undefined && doc.classificationRank > settings.maxClassificationRank;

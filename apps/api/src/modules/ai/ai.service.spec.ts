@@ -5,6 +5,8 @@ import type { DocumentAccessService } from '../documents/document-access.service
 import type { DocumentJobWorkerService } from '../documents/document-job-worker.service.js';
 import type { SupabaseStorageService } from '../documents/supabase-storage.service.js';
 import type { TenantScopeService } from '../tenant-admin/tenant-scope.service.js';
+import { previewScope } from './preview-scope.js';
+import type { TenantScopedAuthority } from '../tenant-admin/tenant-scope.service.js';
 import { AiController } from './ai.controller.js';
 import { AiService } from './ai.service.js';
 import type { GeminiClientService } from './gemini-client.service.js';
@@ -31,7 +33,7 @@ describe('AiService governance, ceiling, caching, Ask Docstor & step-up MFA', ()
     actorUserId: '00000000-0000-4000-8000-000000000020',
     correlationId: 'corr-1',
     scoped: {
-      tenantPermissions: ['document:read'],
+      tenantPermissions: ['document:read', 'document:preview'],
       companyPermissions: {},
       departmentPermissions: {},
     },
@@ -41,6 +43,7 @@ describe('AiService governance, ceiling, caching, Ask Docstor & step-up MFA', ()
   function makeService(
     db: { execute: (q: { queryChunks?: unknown[] }) => Promise<{ rows: unknown[] }> },
     geminiOverrides?: Partial<GeminiClientService>,
+    checkAccess?: (action: string) => void,
   ) {
     return new AiService(
       {} as DatabaseService,
@@ -49,7 +52,15 @@ describe('AiService governance, ceiling, caching, Ask Docstor & step-up MFA', ()
           fn(db, auth),
       } as unknown as TenantScopeService,
       {
-        assertDocumentAccess: async () => ({ allowed: true }),
+        assertDocumentAccess: async (
+          _db: unknown,
+          _auth: unknown,
+          _doc: unknown,
+          action: string,
+        ) => {
+          checkAccess?.(action);
+          return { allowed: true };
+        },
         buildVisibilityContext: async () => ({
           membershipId: auth.membershipId,
           visibility: {
@@ -81,6 +92,57 @@ describe('AiService governance, ceiling, caching, Ask Docstor & step-up MFA', ()
     expect(Reflect.getMetadata(REQUIRE_STEP_UP_KEY, AiController.prototype.updateAiSettings)).toBe(
       true,
     );
+  });
+
+  it('requires preview before looking up files or cached summaries', async () => {
+    const calls: string[] = [];
+    const db = { execute: async () => ({ rows: [{ id: 'doc-1', latest_version_id: 'v-1' }] }) };
+    const service = makeService(db, undefined, (action) => {
+      calls.push(action);
+      if (action === 'preview') throw new ForbiddenException();
+    });
+    await expect(service.generateSummary(principal, 'doc-1', {})).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+    expect(calls).toEqual(['read', 'preview']);
+  });
+
+  it('defaults to the visible revision and checks working copy access before cache lookup', async () => {
+    const queries: string[] = [];
+    const db = {
+      execute: async (query: { queryChunks?: unknown[] }) => {
+        const text = sqlTextOf(query);
+        queries.push(text);
+        if (text.includes('FROM app.documents d'))
+          return { rows: [{ id: 'doc-1', latest_version_id: 'effective-1' }] };
+        if (text.includes('FROM app.document_files f')) {
+          expect(query.queryChunks).toContain('effective-1');
+          expect(query.queryChunks).toContain(auth.membershipId);
+          expect(text).toContain('app.can_see_working_copy');
+          expect(text).toContain("f.scan_status = 'clean'");
+        }
+        return { rows: [] };
+      },
+    };
+    await expect(makeService(db).generateSummary(principal, 'doc-1', {})).rejects.toThrow(
+      'Upload and scan',
+    );
+    expect(queries.some((q) => q.includes('FROM app.document_files f'))).toBe(true);
+    expect(queries.some((q) => q.includes('app.document_ai_artifacts'))).toBe(false);
+  });
+
+  it('excludes metadata-only access from answer sources and scopes explicit preview grants', () => {
+    const scoped = { ...auth.scoped, tenantPermissions: ['document:read'] };
+    expect(sqlTextOf(previewScope({ ...auth, scoped } as unknown as TenantScopedAuthority))).toBe(
+      'false',
+    );
+    const limited = { ...scoped, companyPermissions: { [auth.tenantId]: ['document:preview'] } };
+    const predicate = sqlTextOf(
+      previewScope({ ...auth, scoped: limited } as unknown as TenantScopedAuthority),
+    );
+    expect(predicate).toContain('d.company_id=ANY');
+    expect(predicate).toContain('g.can_preview');
+    expect(predicate).not.toContain('can_read_metadata');
   });
 
   it('denies AI calls when workspace AI is disabled', async () => {
