@@ -14,9 +14,14 @@ import { AdministrationTabs } from '@/components/tenant/shared/tenant-section-ta
 import { useRoleEditor } from '@/hooks/tenant/use-roles';
 import { UI_COLORS } from '@/theme/brand-theme';
 
-export function RoleEditorView({ roleId }: { roleId: string }) {
+function RoleEditorContent({
+  vm,
+  role,
+}: {
+  vm: ReturnType<typeof useRoleEditor>;
+  role: NonNullable<ReturnType<typeof useRoleEditor>['roleQuery']['data']>;
+}) {
   const { message } = App.useApp();
-  const vm = useRoleEditor(roleId);
   const [form] = Form.useForm<{
     name: string;
     description: string;
@@ -24,43 +29,13 @@ export function RoleEditorView({ roleId }: { roleId: string }) {
   }>();
 
   useEffect(() => {
-    const r = vm.roleQuery.data;
-    if (!r) return;
     form.setFieldsValue({
-      name: r.name,
-      description: r.description ?? '',
-      allowedScopes: r.allowedScopes,
+      name: role.name,
+      description: role.description ?? '',
+      allowedScopes: role.allowedScopes,
     });
-  }, [vm.roleQuery.data, form]);
+  }, [role, form]);
 
-  if (vm.roleQuery.isLoading) {
-    return (
-      <div>
-        <AdministrationTabs />
-        <Skeleton active paragraph={{ rows: 10 }} />
-      </div>
-    );
-  }
-
-  if (vm.roleQuery.isError || !vm.roleQuery.data) {
-    return (
-      <div>
-        <AdministrationTabs />
-        <ErrorState
-          title="Unable to load role details"
-          description={
-            vm.roleQuery.error instanceof Error ? vm.roleQuery.error.message : 'Unexpected error.'
-          }
-          onRetry={() => {
-            void vm.roleQuery.refetch();
-            void vm.permissionsQuery.refetch();
-          }}
-        />
-      </div>
-    );
-  }
-
-  const role = vm.roleQuery.data;
   const isReadOnly = !vm.canEdit;
   const readOnlyReason = role.isSystemTemplate
     ? 'System templates are protected. A workspace administrator can duplicate this role to create an editable copy.'
@@ -171,4 +146,37 @@ export function RoleEditorView({ roleId }: { roleId: string }) {
       />
     </div>
   );
+}
+
+export function RoleEditorView({ roleId }: { roleId: string }) {
+  const vm = useRoleEditor(roleId);
+
+  if (vm.roleQuery.isLoading) {
+    return (
+      <div>
+        <AdministrationTabs />
+        <Skeleton active paragraph={{ rows: 10 }} />
+      </div>
+    );
+  }
+
+  if (vm.roleQuery.isError || !vm.roleQuery.data) {
+    return (
+      <div>
+        <AdministrationTabs />
+        <ErrorState
+          title="Unable to load role details"
+          description={
+            vm.roleQuery.error instanceof Error ? vm.roleQuery.error.message : 'Unexpected error.'
+          }
+          onRetry={() => {
+            void vm.roleQuery.refetch();
+            void vm.permissionsQuery.refetch();
+          }}
+        />
+      </div>
+    );
+  }
+
+  return <RoleEditorContent vm={vm} role={vm.roleQuery.data} />;
 }

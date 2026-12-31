@@ -93,6 +93,28 @@ export const examples: Record<string, Record<string, unknown>> = {
   disposalActionSchema: {
     reason: 'Approved for controlled disposition after retention maturity.',
   },
+  updateTenantAiSettingsSchema: {
+    aiEnabled: true,
+    maxClassificationRank: 3,
+    autoIndexOnUpload: true,
+    dailyRequestLimit: 200,
+  },
+  documentAiRequestSchema: {
+    forceRefresh: false,
+  },
+  documentDiffRequestSchema: {
+    baseVersionId: roleId,
+    targetVersionId: companyId,
+    forceRefresh: false,
+  },
+  askDocstorSchema: {
+    question: 'What is the policy review frequency for operational procedures?',
+    maxSources: 5,
+    history: [],
+  },
+  reindexAiSchema: {
+    force: false,
+  },
   forgotPasswordSchema: { email: invitation.email },
   acceptInvitationRequestSchema: {
     displayName: invitation.displayName,

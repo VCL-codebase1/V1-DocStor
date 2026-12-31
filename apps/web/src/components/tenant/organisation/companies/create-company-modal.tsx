@@ -16,7 +16,12 @@ interface CreateCompanyModalProps {
   onSubmit: (values: CreateCompanyInput) => void;
 }
 
-export function CreateCompanyModal({
+export function CreateCompanyModal(props: CreateCompanyModalProps) {
+  if (!props.open) return null;
+  return <CreateCompanyModalContent {...props} />;
+}
+
+function CreateCompanyModalContent({
   open,
   allCompanies,
   confirmLoading,

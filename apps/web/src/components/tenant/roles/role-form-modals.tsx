@@ -16,7 +16,12 @@ interface CreateRoleModalProps {
   onSubmit: (values: CreateRoleInput) => void;
 }
 
-export function CreateRoleModal({ open, loading, onCancel, onSubmit }: CreateRoleModalProps) {
+export function CreateRoleModal(props: CreateRoleModalProps) {
+  if (!props.open) return null;
+  return <CreateRoleModalContent {...props} />;
+}
+
+function CreateRoleModalContent({ open, loading, onCancel, onSubmit }: CreateRoleModalProps) {
   const [form] = Form.useForm<CreateRoleInput>();
 
   useEffect(() => {
@@ -79,7 +84,12 @@ interface DuplicateRoleModalProps {
   onSubmit: (roleId: string, values: DuplicateRoleInput) => void;
 }
 
-export function DuplicateRoleModal({
+export function DuplicateRoleModal(props: DuplicateRoleModalProps) {
+  if (!props.target) return null;
+  return <DuplicateRoleModalContent {...props} />;
+}
+
+function DuplicateRoleModalContent({
   target,
   loading,
   onCancel,

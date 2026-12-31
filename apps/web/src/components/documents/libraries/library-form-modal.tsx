@@ -18,7 +18,12 @@ interface LibraryFormModalProps {
   onSubmit: (values: CreateLibraryInput) => Promise<void>;
 }
 
-export function LibraryFormModal({
+export function LibraryFormModal(props: LibraryFormModalProps) {
+  if (!props.open) return null;
+  return <LibraryFormModalContent {...props} />;
+}
+
+function LibraryFormModalContent({
   open,
   editing,
   companies,

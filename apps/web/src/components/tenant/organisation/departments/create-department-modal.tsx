@@ -23,7 +23,12 @@ interface CreateDepartmentModalProps {
   onSubmit: (values: CreateDepartmentInput) => void;
 }
 
-export function CreateDepartmentModal({
+export function CreateDepartmentModal(props: CreateDepartmentModalProps) {
+  if (!props.open) return null;
+  return <CreateDepartmentModalContent {...props} />;
+}
+
+function CreateDepartmentModalContent({
   open,
   editing,
   companies,

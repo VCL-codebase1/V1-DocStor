@@ -16,7 +16,12 @@ interface GrantAccessModalProps {
   onSubmit: (input: CreateDocumentAccessGrantInput) => Promise<void>;
 }
 
-export function GrantAccessModal({
+export function GrantAccessModal(props: GrantAccessModalProps) {
+  if (!props.open) return null;
+  return <GrantAccessModalContent {...props} />;
+}
+
+function GrantAccessModalContent({
   open,
   title,
   description,

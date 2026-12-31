@@ -12,7 +12,12 @@ interface AssignCompanyModalProps {
   onSubmit: (v: { companyId: string; jobTitle?: string }) => void;
 }
 
-export function AssignCompanyModal({
+export function AssignCompanyModal(props: AssignCompanyModalProps) {
+  if (!props.open) return null;
+  return <AssignCompanyModalContent {...props} />;
+}
+
+function AssignCompanyModalContent({
   open,
   companies,
   loading,

@@ -39,6 +39,7 @@ export function SidebarPanel({ collapsed, activeKey, onNavigate }: SidebarPanelP
   const { userContext, signOut } = useAuthSession();
 
   const effectivePermissions = userContext?.effectivePermissions ?? null;
+  const tenantScopedPermissions = userContext?.tenantScopedPermissions ?? effectivePermissions;
   const visibleDisplayName = userContext?.displayName ?? userProfile.displayName;
   const visibleScopeLabel =
     userContext?.activeWorkspace?.tenantName ??
@@ -96,14 +97,17 @@ export function SidebarPanel({ collapsed, activeKey, onNavigate }: SidebarPanelP
     label: collapsed ? undefined : NAV_GROUP_LABELS[groupId],
     children: NAV_ITEMS.filter((item) => {
       if (item.group !== groupId) return false;
-      if (!effectivePermissions || effectivePermissions.length === 0) {
+      const permissionPool = item.requireTenantScope
+        ? tenantScopedPermissions
+        : effectivePermissions;
+      if (!permissionPool || permissionPool.length === 0) {
         return isDemoTenant || (!item.requiredPermission && !item.requiredAnyPermissions);
       }
       if (item.requiredAnyPermissions && item.requiredAnyPermissions.length > 0) {
-        return item.requiredAnyPermissions.some((code) => effectivePermissions.includes(code));
+        return item.requiredAnyPermissions.some((code) => permissionPool.includes(code));
       }
       if (item.requiredPermission) {
-        return effectivePermissions.includes(item.requiredPermission);
+        return permissionPool.includes(item.requiredPermission);
       }
       return true;
     }).map((item) => ({

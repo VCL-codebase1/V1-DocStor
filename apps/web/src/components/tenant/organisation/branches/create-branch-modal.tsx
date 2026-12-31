@@ -16,7 +16,12 @@ interface CreateBranchModalProps {
   onSubmit: (values: CreateBranchInput) => void;
 }
 
-export function CreateBranchModal({
+export function CreateBranchModal(props: CreateBranchModalProps) {
+  if (!props.open) return null;
+  return <CreateBranchModalContent {...props} />;
+}
+
+function CreateBranchModalContent({
   open,
   companies,
   confirmLoading,

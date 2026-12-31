@@ -12,7 +12,12 @@ interface StepUpMfaModalProps {
   onVerified: () => void;
 }
 
-export function StepUpMfaModal({ open, onCancel, onVerified }: StepUpMfaModalProps) {
+export function StepUpMfaModal(props: StepUpMfaModalProps) {
+  if (!props.open) return null;
+  return <StepUpMfaModalContent {...props} />;
+}
+
+function StepUpMfaModalContent({ open, onCancel, onVerified }: StepUpMfaModalProps) {
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [form] = Form.useForm<{ code: string }>();

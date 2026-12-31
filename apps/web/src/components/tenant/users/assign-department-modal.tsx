@@ -14,7 +14,12 @@ interface AssignDepartmentModalProps {
   onSubmit: (v: { companyId: string | null; departmentId: string }) => void;
 }
 
-export function AssignDepartmentModal({
+export function AssignDepartmentModal(props: AssignDepartmentModalProps) {
+  if (!props.open) return null;
+  return <AssignDepartmentModalContent {...props} />;
+}
+
+function AssignDepartmentModalContent({
   open,
   companies,
   departments,

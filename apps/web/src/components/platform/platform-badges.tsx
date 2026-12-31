@@ -115,7 +115,12 @@ interface ReasonConfirmModalProps {
   onConfirm: (reason: string) => Promise<void> | void;
 }
 
-export function ReasonConfirmModal({
+export function ReasonConfirmModal(props: ReasonConfirmModalProps) {
+  if (!props.open) return null;
+  return <ReasonConfirmModalContent {...props} />;
+}
+
+function ReasonConfirmModalContent({
   open,
   title,
   description,

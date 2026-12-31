@@ -45,6 +45,7 @@ export interface IdentityStorePort {
     userProfileId: string;
     companyId?: string | null;
     departmentId?: string | null;
+    strictTenantScope?: boolean;
   }): Promise<string[]>;
   activateProfile(params: {
     authUserId: string;
@@ -268,6 +269,7 @@ export class IdentityResolutionService {
     userProfileId: string;
     companyId?: string | null;
     departmentId?: string | null;
+    strictTenantScope?: boolean;
   }): Promise<string[]> {
     if (this.customStore) {
       return this.customStore.evaluatePermissions(params);

@@ -26,6 +26,7 @@ import { DocumentVersionsPanel } from './document-versions-panel';
 import { EditMetadataModal } from './edit-metadata-modal';
 import { UploadRevisionModal } from './upload-revision-modal';
 import { DocumentReviewTab } from '@/components/review-expiry/document-review-tab';
+import { DocumentAiPanel } from '@/components/ai/document-ai-panel';
 
 export function DocumentDetailView({
   documentId,
@@ -149,6 +150,18 @@ export function DocumentDetailView({
               key: 'review',
               label: 'Review & Expiry',
               children: <DocumentReviewTab documentId={doc.id} />,
+            },
+            {
+              key: 'ai',
+              label: 'AI Assistant',
+              children: (
+                <DocumentAiPanel
+                  doc={doc}
+                  onApplyMetadata={async (input) => {
+                    await muts.update.mutateAsync(input);
+                  }}
+                />
+              ),
             },
             {
               key: 'access',

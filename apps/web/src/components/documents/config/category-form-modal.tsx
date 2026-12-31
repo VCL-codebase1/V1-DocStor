@@ -16,7 +16,12 @@ interface CategoryFormModalProps {
   onSubmit: (values: CreateDocumentCategoryInput) => Promise<void>;
 }
 
-export function CategoryFormModal({
+export function CategoryFormModal(props: CategoryFormModalProps) {
+  if (!props.open) return null;
+  return <CategoryFormModalContent {...props} />;
+}
+
+function CategoryFormModalContent({
   open,
   editing,
   submitting,

@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { NotificationBell } from '@/components/notifications/notification-bell';
+import { AskDocstorButton } from '@/components/ai/ask-docstor-drawer';
 import { GlobalSearch } from './global-search';
 import {
   BellOutlined,
@@ -9,7 +10,6 @@ import {
   LogoutOutlined,
   MenuFoldOutlined,
   MenuUnfoldOutlined,
-  QuestionCircleOutlined,
   SafetyCertificateOutlined,
   SwapOutlined,
 } from '@ant-design/icons';
@@ -22,7 +22,6 @@ import {
   Layout,
   Popover,
   Space,
-  Tag,
   type MenuProps,
 } from 'antd';
 
@@ -153,37 +152,12 @@ export function AppHeader({ isDesktop, collapsed, onToggleSidebar, activeItem }:
       </div>
 
       <Space size="small" wrap={false}>
-        {!isDemoTenant && userContext?.activeWorkspace?.workspaceType === 'tenant' && (
-          <GlobalSearch key={userContext.activeWorkspace.tenantId} />
+        {userContext?.activeWorkspace?.workspaceType === 'tenant' && (
+          <>
+            <GlobalSearch key={`global-search-${userContext.activeWorkspace.tenantId}`} />
+            <AskDocstorButton key={`ask-docstor-${userContext.activeWorkspace.tenantId}`} />
+          </>
         )}
-        {isDemoTenant ? (
-          <Tag
-            className="hidden sm:inline-block"
-            style={{
-              backgroundColor: BRAND_COLORS.sunsetYellowSoft,
-              color: BRAND_COLORS.sunsetYellowInk,
-              borderColor: BRAND_COLORS.sunsetYellow,
-              marginInlineEnd: 0,
-            }}
-          >
-            Demo Mode
-          </Tag>
-        ) : null}
-
-        <Popover
-          placement="bottomRight"
-          title="Help & Documentation"
-          content={
-            <div className="max-w-xs text-xs text-[#5F5F5F]">
-              Interactive support is not yet connected. Contact your organisation administrator for
-              workspace assistance.
-            </div>
-          }
-          trigger="click"
-        >
-          <Button type="text" aria-label="Help information" icon={<QuestionCircleOutlined />} />
-        </Popover>
-
         {!isDemoTenant ? (
           <NotificationBell />
         ) : (

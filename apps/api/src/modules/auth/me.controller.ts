@@ -81,6 +81,7 @@ export class MeController {
 
     let activeWorkspace: WorkspaceSummary | null = null;
     let effectivePermissions: string[] = [];
+    let tenantScopedPermissions: string[] = [];
 
     if (targetTenantId) {
       const matched = principal.workspaces.find((ws) => ws.tenantId === targetTenantId);
@@ -104,6 +105,11 @@ export class MeController {
           tenantId: activeWorkspace.tenantId,
           userProfileId: principal.identity.userProfileId,
         }));
+      tenantScopedPermissions = await this.identityResolution.evaluatePermissions({
+        tenantId: activeWorkspace.tenantId,
+        userProfileId: principal.identity.userProfileId,
+        strictTenantScope: true,
+      });
       if (hasPrivilegedTenantAdminPermission(effectivePermissions)) {
         const normalizedWorkspace: WorkspaceSummary = {
           ...activeWorkspace,
@@ -168,6 +174,7 @@ export class MeController {
       activeWorkspace,
       availableWorkspaces,
       effectivePermissions,
+      tenantScopedPermissions,
       resolvedAt: new Date().toISOString(),
     };
   }

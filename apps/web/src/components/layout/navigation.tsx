@@ -21,6 +21,7 @@ export interface NavItemWithMeta extends NavItemConfig {
   icon: ReactNode;
   requiredPermission?: string;
   requiredAnyPermissions?: string[];
+  requireTenantScope?: boolean;
 }
 
 export const NAV_GROUP_LABELS: Record<NavGroupId, string> = {
@@ -166,6 +167,7 @@ export const NAV_ITEMS: NavItemWithMeta[] = [
     group: 'administration',
     implemented: true,
     requiredAnyPermissions: ['tenant:configure', 'tenant:read'],
+    requireTenantScope: true,
     icon: <SettingOutlined />,
     description: 'Workspace configuration, governance defaults and security policies.',
   },

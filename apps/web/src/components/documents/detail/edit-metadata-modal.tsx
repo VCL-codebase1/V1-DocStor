@@ -19,7 +19,12 @@ interface EditMetadataModalProps {
   onSubmit: (input: UpdateDocumentInput) => Promise<void>;
 }
 
-export function EditMetadataModal({
+export function EditMetadataModal(props: EditMetadataModalProps) {
+  if (!props.open) return null;
+  return <EditMetadataModalContent {...props} />;
+}
+
+function EditMetadataModalContent({
   open,
   doc,
   categories,
