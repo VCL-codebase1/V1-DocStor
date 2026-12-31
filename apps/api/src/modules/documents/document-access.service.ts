@@ -178,8 +178,15 @@ export class DocumentAccessService {
           reason: 'Finish or withdraw the open approval first.',
         };
       }
+      if (doc.lifecycle_status === 'disposed' && (action === 'preview' || action === 'download')) {
+        return {
+          allowed: false,
+          code: 'DOCUMENT_DISPOSED',
+          reason: 'This record has been formally disposed and its files are no longer available.',
+        };
+      }
       if (
-        doc.lifecycle_status === 'archived' &&
+        ['archived', 'pending_disposal', 'disposed'].includes(doc.lifecycle_status) &&
         (action === 'update' ||
           action === 'upload' ||
           action === 'create_version' ||
@@ -188,7 +195,8 @@ export class DocumentAccessService {
         return {
           allowed: false,
           code: 'INVALID_LIFECYCLE_TRANSITION',
-          reason: 'Archived documents are read-only and cannot be modified or archived again.',
+          reason:
+            'Archived, pending disposal and disposed records are read-only and cannot be modified or archived again.',
         };
       }
 

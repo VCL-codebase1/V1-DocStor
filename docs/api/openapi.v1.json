@@ -9393,6 +9393,1209 @@
         "description": "Requires document:read and clearance. Updating schedules or escalating requires governance:review or document ownership. Completing a review also allows the assigned reviewer. Workspace policy and privileged permissions may require MFA."
       }
     },
+    "/api/v1/records": {
+      "get": {
+        "operationId": "RecordsController_listRecordsOverview",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Workspace tenantId from GET /api/v1/me/workspaces. Required when more than one tenant is available. Omit only when you have exactly one."
+          },
+          {
+            "name": "X-Workspace-Scope",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["tenant"]
+            },
+            "description": "Optional workspace context for this operation."
+          },
+          {
+            "in": "header",
+            "name": "X-Correlation-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional request tracking UUID. Leave blank to use a server-generated ID."
+          },
+          {
+            "in": "query",
+            "name": "tab",
+            "required": false,
+            "schema": {
+              "default": "all",
+              "type": "string",
+              "enum": [
+                "all",
+                "archived",
+                "eligible_for_disposal",
+                "pending_disposal",
+                "on_hold",
+                "disposed"
+              ]
+            },
+            "description": "Filter by tab."
+          },
+          {
+            "in": "query",
+            "name": "companyId",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "description": "Company UUID within the selected tenant."
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 120
+            },
+            "description": "Search text. Omit to browse all authorised results."
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "description": "Page number, starting at 1."
+          },
+          {
+            "in": "query",
+            "name": "pageSize",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            },
+            "description": "Maximum results per page."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operation completed successfully.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordsOverviewResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List records, retention status, legal holds and disposition queue",
+        "tags": ["Records & Archives Governance"],
+        "description": "Requires scoped record:manage permission. Document operations also enforce document:read and clearance. Applying/releasing legal holds and executing final disposal require fresh MFA verification. Workspace policy and privileged permissions may require MFA."
+      }
+    },
+    "/api/v1/records/policies": {
+      "get": {
+        "operationId": "RecordsController_listRetentionPolicies",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Workspace tenantId from GET /api/v1/me/workspaces. Required when more than one tenant is available. Omit only when you have exactly one."
+          },
+          {
+            "name": "X-Workspace-Scope",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["tenant"]
+            },
+            "description": "Optional workspace context for this operation."
+          },
+          {
+            "in": "header",
+            "name": "X-Correlation-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional request tracking UUID. Leave blank to use a server-generated ID."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operation completed successfully.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Records_listRetentionPoliciesResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List retention policies",
+        "tags": ["Records & Archives Governance"],
+        "description": "Requires scoped record:manage permission. Document operations also enforce document:read and clearance. Applying/releasing legal holds and executing final disposal require fresh MFA verification. Workspace policy and privileged permissions may require MFA."
+      },
+      "post": {
+        "operationId": "RecordsController_createRetentionPolicy",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Workspace tenantId from GET /api/v1/me/workspaces. Required when more than one tenant is available. Omit only when you have exactly one."
+          },
+          {
+            "name": "X-Workspace-Scope",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["tenant"]
+            },
+            "description": "Optional workspace context for this operation."
+          },
+          {
+            "in": "header",
+            "name": "X-Correlation-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional request tracking UUID. Leave blank to use a server-generated ID."
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Operation completed successfully.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetentionPolicyItem"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a retention policy",
+        "tags": ["Records & Archives Governance"],
+        "requestBody": {
+          "required": true,
+          "description": "Supply the fields shown in the schema. Replace example values with your own data.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateRetentionPolicyRequest"
+              },
+              "example": {
+                "name": "Financial Records — 7 Years",
+                "description": "Statutory retention schedule for financial statements and ledgers.",
+                "companyId": null,
+                "categoryId": null,
+                "retentionYears": 7,
+                "retentionMonths": 0,
+                "triggerEvent": "archived",
+                "dispositionAction": "review_before_disposal"
+              }
+            }
+          }
+        },
+        "description": "Requires scoped record:manage permission. Document operations also enforce document:read and clearance. Applying/releasing legal holds and executing final disposal require fresh MFA verification. Workspace policy and privileged permissions may require MFA."
+      }
+    },
+    "/api/v1/records/policies/{policyId}": {
+      "patch": {
+        "operationId": "RecordsController_updateRetentionPolicy",
+        "parameters": [
+          {
+            "name": "policyId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "UUID of the policy."
+          },
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Workspace tenantId from GET /api/v1/me/workspaces. Required when more than one tenant is available. Omit only when you have exactly one."
+          },
+          {
+            "name": "X-Workspace-Scope",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["tenant"]
+            },
+            "description": "Optional workspace context for this operation."
+          },
+          {
+            "in": "header",
+            "name": "X-Correlation-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional request tracking UUID. Leave blank to use a server-generated ID."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operation completed successfully.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetentionPolicyItem"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update a retention policy",
+        "tags": ["Records & Archives Governance"],
+        "requestBody": {
+          "required": true,
+          "description": "Supply the fields shown in the schema. Replace example values with your own data.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateRetentionPolicyRequest"
+              },
+              "example": {
+                "retentionYears": 10
+              }
+            }
+          }
+        },
+        "description": "Requires scoped record:manage permission. Document operations also enforce document:read and clearance. Applying/releasing legal holds and executing final disposal require fresh MFA verification. Workspace policy and privileged permissions may require MFA."
+      }
+    },
+    "/api/v1/records/policies/{policyId}/archive": {
+      "post": {
+        "operationId": "RecordsController_archiveRetentionPolicy",
+        "parameters": [
+          {
+            "name": "policyId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "UUID of the policy."
+          },
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Workspace tenantId from GET /api/v1/me/workspaces. Required when more than one tenant is available. Omit only when you have exactly one."
+          },
+          {
+            "name": "X-Workspace-Scope",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["tenant"]
+            },
+            "description": "Optional workspace context for this operation."
+          },
+          {
+            "in": "header",
+            "name": "X-Correlation-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional request tracking UUID. Leave blank to use a server-generated ID."
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Operation completed successfully.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Records_archiveRetentionPolicyResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Archive a retention policy",
+        "tags": ["Records & Archives Governance"],
+        "requestBody": {
+          "required": true,
+          "description": "Supply the fields shown in the schema. Replace example values with your own data.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DisposalActionRequest"
+              },
+              "example": {
+                "reason": "Approved for controlled disposition after retention maturity."
+              }
+            }
+          }
+        },
+        "description": "Requires scoped record:manage permission. Document operations also enforce document:read and clearance. Applying/releasing legal holds and executing final disposal require fresh MFA verification. Workspace policy and privileged permissions may require MFA."
+      }
+    },
+    "/api/v1/records/legal-holds": {
+      "get": {
+        "operationId": "RecordsController_listLegalHolds",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Workspace tenantId from GET /api/v1/me/workspaces. Required when more than one tenant is available. Omit only when you have exactly one."
+          },
+          {
+            "name": "X-Workspace-Scope",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["tenant"]
+            },
+            "description": "Optional workspace context for this operation."
+          },
+          {
+            "in": "header",
+            "name": "X-Correlation-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional request tracking UUID. Leave blank to use a server-generated ID."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operation completed successfully.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Records_listLegalHoldsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List active and released legal holds",
+        "tags": ["Records & Archives Governance"],
+        "description": "Requires scoped record:manage permission. Document operations also enforce document:read and clearance. Applying/releasing legal holds and executing final disposal require fresh MFA verification. Workspace policy and privileged permissions may require MFA."
+      },
+      "post": {
+        "operationId": "RecordsController_createLegalHold",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Workspace tenantId from GET /api/v1/me/workspaces. Required when more than one tenant is available. Omit only when you have exactly one."
+          },
+          {
+            "name": "X-Workspace-Scope",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["tenant"]
+            },
+            "description": "Optional workspace context for this operation."
+          },
+          {
+            "in": "header",
+            "name": "X-Correlation-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional request tracking UUID. Leave blank to use a server-generated ID."
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Operation completed successfully.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LegalHoldItem"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Apply a legal hold (requires fresh MFA step-up)",
+        "tags": ["Records & Archives Governance"],
+        "requestBody": {
+          "required": true,
+          "description": "Supply the fields shown in the schema. Replace example values with your own data.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateLegalHoldRequest"
+              },
+              "example": {
+                "title": "FY26 Regulatory Inquiry",
+                "referenceCode": "HOLD-2026-001",
+                "reason": "Preserve all covered records until regulatory inquiry concludes.",
+                "scopeType": "company",
+                "companyId": "11111111-1111-4111-8111-111111111111",
+                "documentId": null
+              }
+            }
+          }
+        },
+        "description": "Requires scoped record:manage permission. Document operations also enforce document:read and clearance. Applying/releasing legal holds and executing final disposal require fresh MFA verification. Fresh MFA verification (AAL2) is required."
+      }
+    },
+    "/api/v1/records/legal-holds/{holdId}/release": {
+      "post": {
+        "operationId": "RecordsController_releaseLegalHold",
+        "parameters": [
+          {
+            "name": "holdId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "UUID of the hold."
+          },
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Workspace tenantId from GET /api/v1/me/workspaces. Required when more than one tenant is available. Omit only when you have exactly one."
+          },
+          {
+            "name": "X-Workspace-Scope",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["tenant"]
+            },
+            "description": "Optional workspace context for this operation."
+          },
+          {
+            "in": "header",
+            "name": "X-Correlation-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional request tracking UUID. Leave blank to use a server-generated ID."
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Operation completed successfully.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LegalHoldItem"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Release an active legal hold (requires fresh MFA step-up)",
+        "tags": ["Records & Archives Governance"],
+        "requestBody": {
+          "required": true,
+          "description": "Supply the fields shown in the schema. Replace example values with your own data.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReleaseLegalHoldRequest"
+              },
+              "example": {
+                "releaseReason": "External counsel confirmed inquiry closure."
+              }
+            }
+          }
+        },
+        "description": "Requires scoped record:manage permission. Document operations also enforce document:read and clearance. Applying/releasing legal holds and executing final disposal require fresh MFA verification. Fresh MFA verification (AAL2) is required."
+      }
+    },
+    "/api/v1/records/documents/{documentId}/queue-disposal": {
+      "post": {
+        "operationId": "RecordsController_queueDocumentDisposal",
+        "parameters": [
+          {
+            "name": "documentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "UUID of the document."
+          },
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Workspace tenantId from GET /api/v1/me/workspaces. Required when more than one tenant is available. Omit only when you have exactly one."
+          },
+          {
+            "name": "X-Workspace-Scope",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["tenant"]
+            },
+            "description": "Optional workspace context for this operation."
+          },
+          {
+            "in": "header",
+            "name": "X-Correlation-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional request tracking UUID. Leave blank to use a server-generated ID."
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Operation completed successfully.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Records_queueDocumentDisposalResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Queue an archived or expired document for controlled disposal",
+        "tags": ["Records & Archives Governance"],
+        "requestBody": {
+          "required": true,
+          "description": "Supply the fields shown in the schema. Replace example values with your own data.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DisposalActionRequest"
+              },
+              "example": {
+                "reason": "Approved for controlled disposition after retention maturity."
+              }
+            }
+          }
+        },
+        "description": "Requires scoped record:manage permission. Document operations also enforce document:read and clearance. Applying/releasing legal holds and executing final disposal require fresh MFA verification. Workspace policy and privileged permissions may require MFA."
+      }
+    },
+    "/api/v1/records/documents/{documentId}/cancel-disposal": {
+      "post": {
+        "operationId": "RecordsController_cancelDocumentDisposal",
+        "parameters": [
+          {
+            "name": "documentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "UUID of the document."
+          },
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Workspace tenantId from GET /api/v1/me/workspaces. Required when more than one tenant is available. Omit only when you have exactly one."
+          },
+          {
+            "name": "X-Workspace-Scope",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["tenant"]
+            },
+            "description": "Optional workspace context for this operation."
+          },
+          {
+            "in": "header",
+            "name": "X-Correlation-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional request tracking UUID. Leave blank to use a server-generated ID."
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Operation completed successfully.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Records_cancelDocumentDisposalResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Cancel queued disposal and return record to archive",
+        "tags": ["Records & Archives Governance"],
+        "requestBody": {
+          "required": true,
+          "description": "Supply the fields shown in the schema. Replace example values with your own data.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DisposalActionRequest"
+              },
+              "example": {
+                "reason": "Approved for controlled disposition after retention maturity."
+              }
+            }
+          }
+        },
+        "description": "Requires scoped record:manage permission. Document operations also enforce document:read and clearance. Applying/releasing legal holds and executing final disposal require fresh MFA verification. Workspace policy and privileged permissions may require MFA."
+      }
+    },
+    "/api/v1/records/documents/{documentId}/dispose": {
+      "post": {
+        "operationId": "RecordsController_executeDocumentDisposal",
+        "parameters": [
+          {
+            "name": "documentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "UUID of the document."
+          },
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Workspace tenantId from GET /api/v1/me/workspaces. Required when more than one tenant is available. Omit only when you have exactly one."
+          },
+          {
+            "name": "X-Workspace-Scope",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["tenant"]
+            },
+            "description": "Optional workspace context for this operation."
+          },
+          {
+            "in": "header",
+            "name": "X-Correlation-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional request tracking UUID. Leave blank to use a server-generated ID."
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Operation completed successfully.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DisposalCertificateItem"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Execute final disposal, remove stored files and issue immutable Certificate of Destruction (requires fresh MFA)",
+        "tags": ["Records & Archives Governance"],
+        "requestBody": {
+          "required": true,
+          "description": "Supply the fields shown in the schema. Replace example values with your own data.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DisposalActionRequest"
+              },
+              "example": {
+                "reason": "Approved for controlled disposition after retention maturity."
+              }
+            }
+          }
+        },
+        "description": "Requires scoped record:manage permission. Document operations also enforce document:read and clearance. Applying/releasing legal holds and executing final disposal require fresh MFA verification. Fresh MFA verification (AAL2) is required."
+      }
+    },
+    "/api/v1/records/certificates": {
+      "get": {
+        "operationId": "RecordsController_listDisposalCertificates",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Workspace tenantId from GET /api/v1/me/workspaces. Required when more than one tenant is available. Omit only when you have exactly one."
+          },
+          {
+            "name": "X-Workspace-Scope",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["tenant"]
+            },
+            "description": "Optional workspace context for this operation."
+          },
+          {
+            "in": "header",
+            "name": "X-Correlation-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional request tracking UUID. Leave blank to use a server-generated ID."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operation completed successfully.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Records_listDisposalCertificatesResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List immutable Certificates of Destruction",
+        "tags": ["Records & Archives Governance"],
+        "description": "Requires scoped record:manage permission. Document operations also enforce document:read and clearance. Applying/releasing legal holds and executing final disposal require fresh MFA verification. Workspace policy and privileged permissions may require MFA."
+      }
+    },
     "/api/v1/libraries": {
       "get": {
         "operationId": "LibrariesFoldersController_listLibraries",
@@ -15598,6 +16801,99 @@
         },
         "required": ["items", "total", "page", "pageSize"]
       },
+      "DisposalCertificateFileSnapshot": {
+        "type": "object",
+        "properties": {
+          "fileId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "originalFilename": {
+            "type": "string"
+          },
+          "sha256Checksum": {
+            "type": "string",
+            "nullable": true
+          },
+          "sizeBytes": {
+            "type": "number"
+          }
+        },
+        "required": ["fileId", "originalFilename", "sha256Checksum", "sizeBytes"]
+      },
+      "DisposalCertificateItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "certificateNumber": {
+            "type": "string"
+          },
+          "documentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "documentReference": {
+            "type": "string"
+          },
+          "documentTitle": {
+            "type": "string"
+          },
+          "companyId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "companyName": {
+            "type": "string",
+            "nullable": true
+          },
+          "policyName": {
+            "type": "string",
+            "nullable": true
+          },
+          "disposedByDisplayName": {
+            "type": "string"
+          },
+          "disposalReason": {
+            "type": "string"
+          },
+          "filesDeletedCount": {
+            "type": "number"
+          },
+          "bytesFreed": {
+            "type": "number"
+          },
+          "fileChecksums": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DisposalCertificateFileSnapshot"
+            }
+          },
+          "disposedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "certificateNumber",
+          "documentId",
+          "documentReference",
+          "documentTitle",
+          "companyId",
+          "companyName",
+          "policyName",
+          "disposedByDisplayName",
+          "disposalReason",
+          "filesDeletedCount",
+          "bytesFreed",
+          "fileChecksums",
+          "disposedAt"
+        ]
+      },
       "DocumentAccessGrantItem": {
         "type": "object",
         "properties": {
@@ -17284,6 +18580,92 @@
           "processingStatus"
         ]
       },
+      "LegalHoldItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "referenceCode": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "scopeType": {
+            "type": "string",
+            "enum": ["company", "document", "tenant"]
+          },
+          "companyId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "companyName": {
+            "type": "string",
+            "nullable": true
+          },
+          "documentId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "documentReference": {
+            "type": "string",
+            "nullable": true
+          },
+          "documentTitle": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "type": "string",
+            "enum": ["active", "released"]
+          },
+          "placedByDisplayName": {
+            "type": "string"
+          },
+          "placedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "releasedByDisplayName": {
+            "type": "string",
+            "nullable": true
+          },
+          "releasedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "releaseReason": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "referenceCode",
+          "reason",
+          "scopeType",
+          "companyId",
+          "companyName",
+          "documentId",
+          "documentReference",
+          "documentTitle",
+          "status",
+          "placedByDisplayName",
+          "placedAt",
+          "releasedByDisplayName",
+          "releasedAt",
+          "releaseReason"
+        ]
+      },
       "LibrariesFolders_listFoldersResponse": {
         "type": "array",
         "items": {
@@ -18204,6 +19586,9 @@
               "approval.withdrawn",
               "expiry.expired",
               "expiry.reminder",
+              "records.disposal_queued",
+              "records.hold_applied",
+              "records.hold_released",
               "review.assigned",
               "review.escalated",
               "review.overdue",
@@ -18977,6 +20362,337 @@
           }
         },
         "required": ["tenantId", "status"]
+      },
+      "RecordsDocumentItem": {
+        "type": "object",
+        "properties": {
+          "documentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "lifecycleStatus": {
+            "type": "string"
+          },
+          "ownershipScope": {
+            "type": "string",
+            "enum": ["company", "tenant"]
+          },
+          "companyId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "companyName": {
+            "type": "string",
+            "nullable": true
+          },
+          "categoryCode": {
+            "type": "string"
+          },
+          "categoryName": {
+            "type": "string"
+          },
+          "classificationCode": {
+            "type": "string"
+          },
+          "classificationLabel": {
+            "type": "string"
+          },
+          "ownerDisplayName": {
+            "type": "string"
+          },
+          "policyId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "policyName": {
+            "type": "string",
+            "nullable": true
+          },
+          "retentionLabel": {
+            "type": "string"
+          },
+          "dispositionAction": {
+            "type": "string",
+            "enum": ["permanent_archive", "review_before_disposal", null],
+            "nullable": true
+          },
+          "retentionEligibleDate": {
+            "type": "string",
+            "nullable": true
+          },
+          "daysUntilEligible": {
+            "type": "number",
+            "nullable": true
+          },
+          "isEligibleForDisposal": {
+            "type": "boolean"
+          },
+          "activeHoldCount": {
+            "type": "number"
+          },
+          "activeHoldLabels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "totalFileBytes": {
+            "type": "number"
+          },
+          "fileCount": {
+            "type": "number"
+          },
+          "canQueueDisposal": {
+            "type": "boolean"
+          },
+          "canCancelDisposal": {
+            "type": "boolean"
+          },
+          "canExecuteDisposal": {
+            "type": "boolean"
+          },
+          "canApplyHold": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "documentId",
+          "reference",
+          "title",
+          "lifecycleStatus",
+          "ownershipScope",
+          "companyId",
+          "companyName",
+          "categoryCode",
+          "categoryName",
+          "classificationCode",
+          "classificationLabel",
+          "ownerDisplayName",
+          "policyId",
+          "policyName",
+          "retentionLabel",
+          "dispositionAction",
+          "retentionEligibleDate",
+          "daysUntilEligible",
+          "isEligibleForDisposal",
+          "activeHoldCount",
+          "activeHoldLabels",
+          "totalFileBytes",
+          "fileCount",
+          "canQueueDisposal",
+          "canCancelDisposal",
+          "canExecuteDisposal",
+          "canApplyHold"
+        ]
+      },
+      "RecordsOverviewResponse": {
+        "type": "object",
+        "properties": {
+          "timezone": {
+            "type": "string"
+          },
+          "todayLocalDate": {
+            "type": "string"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/RecordsSummary"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecordsDocumentItem"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": ["timezone", "todayLocalDate", "summary", "items", "total", "page", "pageSize"]
+      },
+      "RecordsSummary": {
+        "type": "object",
+        "properties": {
+          "archivedCount": {
+            "type": "number"
+          },
+          "eligibleForDisposalCount": {
+            "type": "number"
+          },
+          "pendingDisposalCount": {
+            "type": "number"
+          },
+          "onHoldCount": {
+            "type": "number"
+          },
+          "disposedCount": {
+            "type": "number"
+          },
+          "activePoliciesCount": {
+            "type": "number"
+          },
+          "activeHoldsCount": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "archivedCount",
+          "eligibleForDisposalCount",
+          "pendingDisposalCount",
+          "onHoldCount",
+          "disposedCount",
+          "activePoliciesCount",
+          "activeHoldsCount"
+        ]
+      },
+      "Records_archiveRetentionPolicyResponse": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": ["ok"]
+      },
+      "Records_cancelDocumentDisposalResponse": {
+        "type": "object",
+        "properties": {
+          "documentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "lifecycleStatus": {
+            "type": "string",
+            "enum": ["archived"]
+          }
+        },
+        "required": ["documentId", "lifecycleStatus"]
+      },
+      "Records_listDisposalCertificatesResponse": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/DisposalCertificateItem"
+        }
+      },
+      "Records_listLegalHoldsResponse": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/LegalHoldItem"
+        }
+      },
+      "Records_listRetentionPoliciesResponse": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/RetentionPolicyItem"
+        }
+      },
+      "Records_queueDocumentDisposalResponse": {
+        "type": "object",
+        "properties": {
+          "documentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "lifecycleStatus": {
+            "type": "string",
+            "enum": ["pending_disposal"]
+          }
+        },
+        "required": ["documentId", "lifecycleStatus"]
+      },
+      "RetentionPolicyItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "companyId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "companyName": {
+            "type": "string",
+            "nullable": true
+          },
+          "categoryId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "categoryCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "categoryName": {
+            "type": "string",
+            "nullable": true
+          },
+          "retentionYears": {
+            "type": "number"
+          },
+          "retentionMonths": {
+            "type": "number"
+          },
+          "triggerEvent": {
+            "type": "string",
+            "enum": ["archived", "created", "effective", "expired"]
+          },
+          "dispositionAction": {
+            "type": "string",
+            "enum": ["permanent_archive", "review_before_disposal"]
+          },
+          "status": {
+            "type": "string",
+            "enum": ["active", "archived"]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "companyId",
+          "companyName",
+          "categoryId",
+          "categoryCode",
+          "categoryName",
+          "retentionYears",
+          "retentionMonths",
+          "triggerEvent",
+          "dispositionAction",
+          "status",
+          "createdAt",
+          "updatedAt"
+        ]
       },
       "ReviewExpiryListItem": {
         "type": "object",
@@ -22300,6 +24016,159 @@
           }
         },
         "required": ["reason"],
+        "additionalProperties": false,
+        "description": "Supply the fields shown in the schema. Replace example values with your own data."
+      },
+      "CreateRetentionPolicyRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 160
+          },
+          "description": {
+            "nullable": true,
+            "type": "string",
+            "maxLength": 1000
+          },
+          "companyId": {
+            "nullable": true,
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "categoryId": {
+            "nullable": true,
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "retentionYears": {
+            "default": 7,
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "retentionMonths": {
+            "default": 0,
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 11
+          },
+          "triggerEvent": {
+            "default": "archived",
+            "type": "string",
+            "enum": ["created", "effective", "expired", "archived"]
+          },
+          "dispositionAction": {
+            "default": "review_before_disposal",
+            "type": "string",
+            "enum": ["review_before_disposal", "permanent_archive"]
+          }
+        },
+        "required": ["name"],
+        "additionalProperties": false,
+        "description": "Supply the fields shown in the schema. Replace example values with your own data."
+      },
+      "UpdateRetentionPolicyRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 160
+          },
+          "description": {
+            "nullable": true,
+            "type": "string",
+            "maxLength": 1000
+          },
+          "retentionYears": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "retentionMonths": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 11
+          },
+          "triggerEvent": {
+            "type": "string",
+            "enum": ["created", "effective", "expired", "archived"]
+          },
+          "dispositionAction": {
+            "type": "string",
+            "enum": ["review_before_disposal", "permanent_archive"]
+          }
+        },
+        "additionalProperties": false,
+        "description": "Supply the fields shown in the schema. Replace example values with your own data."
+      },
+      "DisposalActionRequest": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 6,
+            "maxLength": 1000
+          }
+        },
+        "required": ["reason"],
+        "additionalProperties": false,
+        "description": "Supply the fields shown in the schema. Replace example values with your own data."
+      },
+      "CreateLegalHoldRequest": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 200
+          },
+          "referenceCode": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 60,
+            "pattern": "^[A-Za-z0-9\\-_/]+$"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 6,
+            "maxLength": 2000
+          },
+          "scopeType": {
+            "type": "string",
+            "enum": ["tenant", "company", "document"]
+          },
+          "companyId": {
+            "nullable": true,
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "documentId": {
+            "nullable": true,
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          }
+        },
+        "required": ["title", "referenceCode", "reason", "scopeType"],
+        "additionalProperties": false,
+        "description": "Supply the fields shown in the schema. Replace example values with your own data."
+      },
+      "ReleaseLegalHoldRequest": {
+        "type": "object",
+        "properties": {
+          "releaseReason": {
+            "type": "string",
+            "minLength": 6,
+            "maxLength": 2000
+          }
+        },
+        "required": ["releaseReason"],
         "additionalProperties": false,
         "description": "Supply the fields shown in the schema. Replace example values with your own data."
       },

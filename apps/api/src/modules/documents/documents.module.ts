@@ -22,12 +22,15 @@ import { UploadsFilesController } from './uploads-files.controller.js';
 import { UploadsFilesService } from './uploads-files.service.js';
 import { ReviewExpiryController } from './review-expiry/review-expiry.controller.js';
 import { ReviewExpiryService } from './review-expiry/review-expiry.service.js';
+import { RecordsController } from './records/records.controller.js';
+import { RecordsService } from './records/records.service.js';
 
 @Module({
   imports: [DatabaseModule, AuthModule, TenantAdminModule],
   controllers: [
     ApprovalsController,
     ReviewExpiryController,
+    RecordsController,
     LibrariesFoldersController,
     DocumentConfigController,
     DocumentsController,
@@ -37,6 +40,7 @@ import { ReviewExpiryService } from './review-expiry/review-expiry.service.js';
   providers: [
     ApprovalsService,
     ReviewExpiryService,
+    RecordsService,
     SupabaseStorageService,
     FileValidationService,
     MalwareScannerService,

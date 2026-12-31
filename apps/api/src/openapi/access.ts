@@ -138,6 +138,10 @@ describe(
   'listReviewExpiry getDocumentReview updateDocumentReviewSchedule completeDocumentReview escalateDocumentReview',
   'Requires document:read and clearance. Updating schedules or escalating requires governance:review or document ownership. Completing a review also allows the assigned reviewer.',
 );
+describe(
+  'listRecordsOverview listRetentionPolicies createRetentionPolicy updateRetentionPolicy archiveRetentionPolicy listLegalHolds createLegalHold releaseLegalHold queueDocumentDisposal cancelDocumentDisposal executeDocumentDisposal listDisposalCertificates',
+  'Requires scoped record:manage permission. Document operations also enforce document:read and clearance. Applying/releasing legal holds and executing final disposal require fresh MFA verification.',
+);
 export function scopeOf(id: string, op: Endpoint) {
   if (op.public) return 'public';
   if (op.platform) return 'platform';
