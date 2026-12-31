@@ -13374,6 +13374,665 @@
         },
         "description": "Relevant scoped permissions include `document:clearance_manage`. Document access is subject to clearance. Fresh MFA verification (AAL2) is required."
       }
+    },
+    "/api/v1/notifications": {
+      "get": {
+        "operationId": "NotificationsController_listNotifications",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Workspace tenantId from GET /api/v1/me/workspaces. Required when more than one tenant is available. Omit only when you have exactly one."
+          },
+          {
+            "name": "X-Workspace-Scope",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["tenant"]
+            },
+            "description": "Optional workspace context for this operation."
+          },
+          {
+            "in": "header",
+            "name": "X-Correlation-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional request tracking UUID. Leave blank to use a server-generated ID."
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "description": "Page number, starting at 1."
+          },
+          {
+            "in": "query",
+            "name": "pageSize",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50
+            },
+            "description": "Maximum results per page."
+          },
+          {
+            "in": "query",
+            "name": "unreadOnly",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "string",
+                  "enum": ["true", "false"]
+                }
+              ]
+            },
+            "description": "Filter by unread only."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operation completed successfully.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List the current member notifications and unread count",
+        "tags": ["Notifications"],
+        "description": "Available to active workspace members for their own notifications, preferences and device push subscriptions. Workspace policy and privileged permissions may require MFA."
+      }
+    },
+    "/api/v1/notifications/{notificationId}/read": {
+      "post": {
+        "operationId": "NotificationsController_markNotificationRead",
+        "parameters": [
+          {
+            "name": "notificationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "UUID of the notification."
+          },
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Workspace tenantId from GET /api/v1/me/workspaces. Required when more than one tenant is available. Omit only when you have exactly one."
+          },
+          {
+            "name": "X-Workspace-Scope",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["tenant"]
+            },
+            "description": "Optional workspace context for this operation."
+          },
+          {
+            "in": "header",
+            "name": "X-Correlation-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional request tracking UUID. Leave blank to use a server-generated ID."
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Operation completed successfully.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Notifications_markNotificationReadResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Mark a notification as read",
+        "tags": ["Notifications"],
+        "description": "Available to active workspace members for their own notifications, preferences and device push subscriptions. Workspace policy and privileged permissions may require MFA.\n\nNo request body. Use only the parameters shown."
+      }
+    },
+    "/api/v1/notifications/read-all": {
+      "post": {
+        "operationId": "NotificationsController_markAllNotificationsRead",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Workspace tenantId from GET /api/v1/me/workspaces. Required when more than one tenant is available. Omit only when you have exactly one."
+          },
+          {
+            "name": "X-Workspace-Scope",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["tenant"]
+            },
+            "description": "Optional workspace context for this operation."
+          },
+          {
+            "in": "header",
+            "name": "X-Correlation-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional request tracking UUID. Leave blank to use a server-generated ID."
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Operation completed successfully.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Notifications_markAllNotificationsReadResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Mark all unread notifications as read for the current member",
+        "tags": ["Notifications"],
+        "description": "Available to active workspace members for their own notifications, preferences and device push subscriptions. Workspace policy and privileged permissions may require MFA.\n\nNo request body. Use only the parameters shown."
+      }
+    },
+    "/api/v1/notifications/preferences": {
+      "get": {
+        "operationId": "NotificationsController_getNotificationPreferences",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Workspace tenantId from GET /api/v1/me/workspaces. Required when more than one tenant is available. Omit only when you have exactly one."
+          },
+          {
+            "name": "X-Workspace-Scope",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["tenant"]
+            },
+            "description": "Optional workspace context for this operation."
+          },
+          {
+            "in": "header",
+            "name": "X-Correlation-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional request tracking UUID. Leave blank to use a server-generated ID."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operation completed successfully.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationPreferencesItem"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get notification channel preferences and Web Push configuration",
+        "tags": ["Notifications"],
+        "description": "Available to active workspace members for their own notifications, preferences and device push subscriptions. Workspace policy and privileged permissions may require MFA."
+      },
+      "patch": {
+        "operationId": "NotificationsController_updateNotificationPreferences",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Workspace tenantId from GET /api/v1/me/workspaces. Required when more than one tenant is available. Omit only when you have exactly one."
+          },
+          {
+            "name": "X-Workspace-Scope",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["tenant"]
+            },
+            "description": "Optional workspace context for this operation."
+          },
+          {
+            "in": "header",
+            "name": "X-Correlation-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional request tracking UUID. Leave blank to use a server-generated ID."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operation completed successfully.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationPreferencesItem"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update notification channel preferences for the current member",
+        "tags": ["Notifications"],
+        "requestBody": {
+          "required": true,
+          "description": "Supply the fields shown in the schema. Replace example values with your own data.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateNotificationPreferencesRequest"
+              },
+              "example": {
+                "inAppEnabled": true,
+                "emailEnabled": true,
+                "pushEnabled": false
+              }
+            }
+          }
+        },
+        "description": "Available to active workspace members for their own notifications, preferences and device push subscriptions. Workspace policy and privileged permissions may require MFA."
+      }
+    },
+    "/api/v1/notifications/push-subscriptions": {
+      "post": {
+        "operationId": "NotificationsController_registerPushSubscription",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Workspace tenantId from GET /api/v1/me/workspaces. Required when more than one tenant is available. Omit only when you have exactly one."
+          },
+          {
+            "name": "X-Workspace-Scope",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["tenant"]
+            },
+            "description": "Optional workspace context for this operation."
+          },
+          {
+            "in": "header",
+            "name": "X-Correlation-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional request tracking UUID. Leave blank to use a server-generated ID."
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Operation completed successfully.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationPreferencesItem"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Register an opt-in browser Web Push subscription for this device",
+        "tags": ["Notifications"],
+        "requestBody": {
+          "required": true,
+          "description": "Supply the fields shown in the schema. Replace example values with your own data.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterPushSubscriptionRequest"
+              },
+              "example": {
+                "endpoint": "https://fcm.googleapis.com/fcm/send/example-subscription-id",
+                "keys": {
+                  "p256dh": "BOr7rExamplePublicKeyValueForOpenApiSchema1234567890",
+                  "auth": "ExampleAuthSecret123"
+                },
+                "userAgent": "Example Browser"
+              }
+            }
+          }
+        },
+        "description": "Available to active workspace members for their own notifications, preferences and device push subscriptions. Workspace policy and privileged permissions may require MFA."
+      }
+    },
+    "/api/v1/notifications/push-subscriptions/unsubscribe": {
+      "post": {
+        "operationId": "NotificationsController_unregisterPushSubscription",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Workspace tenantId from GET /api/v1/me/workspaces. Required when more than one tenant is available. Omit only when you have exactly one."
+          },
+          {
+            "name": "X-Workspace-Scope",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["tenant"]
+            },
+            "description": "Optional workspace context for this operation."
+          },
+          {
+            "in": "header",
+            "name": "X-Correlation-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional request tracking UUID. Leave blank to use a server-generated ID."
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Operation completed successfully.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Notifications_unregisterPushSubscriptionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Unregister a browser Web Push subscription for the current member",
+        "tags": ["Notifications"],
+        "requestBody": {
+          "required": true,
+          "description": "Supply the fields shown in the schema. Replace example values with your own data.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnregisterPushSubscriptionRequest"
+              },
+              "example": {
+                "endpoint": "https://fcm.googleapis.com/fcm/send/example-subscription-id"
+              }
+            }
+          }
+        },
+        "description": "Available to active workspace members for their own notifications, preferences and device push subscriptions. Workspace policy and privileged permissions may require MFA."
+      }
     }
   },
   "info": {
@@ -16723,6 +17382,176 @@
           }
         },
         "required": ["id", "status"]
+      },
+      "NotificationItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "eventType": {
+            "type": "string",
+            "enum": [
+              "approval.approved",
+              "approval.assigned",
+              "approval.forwarded",
+              "approval.published",
+              "approval.reassigned",
+              "approval.recommended",
+              "approval.rejected",
+              "approval.returned",
+              "approval.withdrawn"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "actionUrl": {
+            "type": "string"
+          },
+          "documentId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "approvalRequestId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "isSensitive": {
+            "type": "boolean"
+          },
+          "readAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "emailStatus": {
+            "type": "string",
+            "enum": ["failed", "pending", "sent", "skipped"]
+          },
+          "pushStatus": {
+            "type": "string",
+            "enum": ["failed", "pending", "sent", "skipped"]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "eventType",
+          "title",
+          "body",
+          "actionUrl",
+          "documentId",
+          "approvalRequestId",
+          "isSensitive",
+          "readAt",
+          "emailStatus",
+          "pushStatus",
+          "createdAt"
+        ]
+      },
+      "NotificationListResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotificationItem"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "unreadCount": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": ["items", "total", "unreadCount", "page", "pageSize"]
+      },
+      "NotificationPreferencesItem": {
+        "type": "object",
+        "properties": {
+          "inAppEnabled": {
+            "type": "boolean"
+          },
+          "emailEnabled": {
+            "type": "boolean"
+          },
+          "pushEnabled": {
+            "type": "boolean"
+          },
+          "activePushSubscriptions": {
+            "type": "number"
+          },
+          "webPushConfigured": {
+            "type": "boolean"
+          },
+          "vapidPublicKey": {
+            "type": "string",
+            "nullable": true
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "required": [
+          "inAppEnabled",
+          "emailEnabled",
+          "pushEnabled",
+          "activePushSubscriptions",
+          "webPushConfigured",
+          "vapidPublicKey",
+          "updatedAt"
+        ]
+      },
+      "Notifications_markAllNotificationsReadResponse": {
+        "type": "object",
+        "properties": {
+          "updatedCount": {
+            "type": "number"
+          }
+        },
+        "required": ["updatedCount"]
+      },
+      "Notifications_markNotificationReadResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "readAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": ["id", "readAt"]
+      },
+      "Notifications_unregisterPushSubscriptionResponse": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": ["ok"]
       },
       "Participant": {
         "type": "object",
@@ -20950,6 +21779,68 @@
         "required": ["membershipId", "classificationCode", "scopeType", "reason"],
         "additionalProperties": false,
         "description": "For tenant scope omit both IDs. Company scope needs companyId. Department scope needs both companyId and departmentId."
+      },
+      "UpdateNotificationPreferencesRequest": {
+        "type": "object",
+        "properties": {
+          "inAppEnabled": {
+            "type": "boolean"
+          },
+          "emailEnabled": {
+            "type": "boolean"
+          },
+          "pushEnabled": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false,
+        "description": "Supply the fields shown in the schema. Replace example values with your own data."
+      },
+      "RegisterPushSubscriptionRequest": {
+        "type": "object",
+        "properties": {
+          "endpoint": {
+            "type": "string",
+            "maxLength": 2000,
+            "format": "uri"
+          },
+          "keys": {
+            "type": "object",
+            "properties": {
+              "p256dh": {
+                "type": "string",
+                "minLength": 16,
+                "maxLength": 256
+              },
+              "auth": {
+                "type": "string",
+                "minLength": 8,
+                "maxLength": 128
+              }
+            },
+            "required": ["p256dh", "auth"],
+            "additionalProperties": false
+          },
+          "userAgent": {
+            "type": "string",
+            "maxLength": 240
+          }
+        },
+        "required": ["endpoint", "keys"],
+        "additionalProperties": false,
+        "description": "Supply the fields shown in the schema. Replace example values with your own data."
+      },
+      "UnregisterPushSubscriptionRequest": {
+        "type": "object",
+        "properties": {
+          "endpoint": {
+            "type": "string",
+            "maxLength": 2000,
+            "format": "uri"
+          }
+        },
+        "additionalProperties": false,
+        "description": "Supply the fields shown in the schema. Replace example values with your own data."
       }
     },
     "responses": {

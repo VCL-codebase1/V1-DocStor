@@ -20,6 +20,7 @@ import {
   type TenantScopedAuthority,
 } from '../../tenant-admin/tenant-scope.service.js';
 import { DocumentAccessService } from '../document-access.service.js';
+import { enqueueApprovalNotification } from '../../notifications/notification-dispatch.js';
 import { changeConfig, config } from './configuration.js';
 import { context, inbox, history, taskView } from './queries.js';
 import { decisionOptions, eligible, recipients, plan } from './routing.js';
@@ -113,6 +114,15 @@ export class ApprovalsService {
  FROM app.documents d WHERE v.id=${input.versionId} AND v.tenant_id=${t} AND d.tenant_id=v.tenant_id AND d.id=v.document_id`);
       await setRevisionState(db, t, id, input.versionId, state);
       await event(db, a, id, requestId, 0, 'submitted', input.message, first.id);
+      await enqueueApprovalNotification(db, {
+        tenantId: t,
+        recipientMembershipId: first.id,
+        actorMembershipId: a.membershipId,
+        eventType: 'approval.assigned',
+        documentId: id,
+        approvalRequestId: requestId,
+        dedupeKey: `req:${requestId}:turn:0:assigned:${first.id}`,
+      });
       return { id: requestId };
     });
   }
@@ -177,8 +187,53 @@ export class ApprovalsService {
         recipient,
       );
       await setRevisionState(db, t, id, q.versionId, state);
+      if (recipient) {
+        const assignEvent =
+          action === 'forward'
+            ? 'approval.forwarded'
+            : action === 'reassign'
+              ? 'approval.reassigned'
+              : action === 'recommend'
+                ? 'approval.recommended'
+                : 'approval.assigned';
+        await enqueueApprovalNotification(db, {
+          tenantId: t,
+          recipientMembershipId: recipient,
+          actorMembershipId: a.membershipId,
+          eventType: assignEvent,
+          documentId: id,
+          approvalRequestId: q.id,
+          dedupeKey: `req:${q.id}:turn:${q.turn}:${assignEvent}:${recipient}`,
+        });
+      }
+      if (action === 'return' || action === 'reject' || action === 'withdraw') {
+        const outcomeEvent =
+          action === 'return'
+            ? 'approval.returned'
+            : action === 'reject'
+              ? 'approval.rejected'
+              : 'approval.withdrawn';
+        await enqueueApprovalNotification(db, {
+          tenantId: t,
+          recipientMembershipId: q.submitterId,
+          actorMembershipId: a.membershipId,
+          eventType: outcomeEvent,
+          documentId: id,
+          approvalRequestId: q.id,
+          dedupeKey: `req:${q.id}:turn:${q.turn}:${outcomeEvent}:${q.submitterId}`,
+        });
+      }
       if (state === 'approved') {
         if (updated.rows[0]?.scheduled) {
+          await enqueueApprovalNotification(db, {
+            tenantId: t,
+            recipientMembershipId: q.submitterId,
+            actorMembershipId: a.membershipId,
+            eventType: 'approval.approved',
+            documentId: id,
+            approvalRequestId: q.id,
+            dedupeKey: `req:${q.id}:turn:${q.turn}:approved:${q.submitterId}`,
+          });
           await db.execute(sql`INSERT INTO app.document_processing_jobs(tenant_id,job_type,idempotency_key,payload,run_after)
  VALUES(${t},'publish_revision',${'publish-' + q.id},${JSON.stringify({ requestId: q.id, documentId: id })}::jsonb,${q.effectiveAt})`);
         } else await publish(db, t, id, q.id);

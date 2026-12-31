@@ -277,3 +277,60 @@ export function renderSecurityNotificationEmail(params: {
   const text = `${greeting}\n\n${params.eventTitle}\n\n${params.eventSummary}`;
   return { subject, html, text };
 }
+
+export function renderWorkflowNotificationEmail(params: {
+  recipientName?: string | null;
+  tenantName: string;
+  heading: string;
+  summary: string;
+  documentReference?: string | null;
+  actionLabel: string;
+  actionUrl: string;
+  isSensitive: boolean;
+}): RenderedEmail {
+  const greeting = params.recipientName ? `Hello ${params.recipientName},` : 'Hello,';
+  const safeSubject = params.isSensitive
+    ? `Docstor Notification: Action required in ${params.tenantName}`
+    : `Docstor: ${params.heading}`;
+  const contextRows: Array<{ label: string; value: string }> = [
+    { label: 'Workspace', value: params.tenantName },
+  ];
+  if (params.documentReference) {
+    contextRows.push({ label: 'Reference', value: params.documentReference });
+  }
+  const bodyParagraphs = params.isSensitive
+    ? [
+        'A workflow update requires your attention in Docstor. Sensitive document details are withheld from email for confidentiality.',
+        'Sign in to review the full record and take action securely.',
+      ]
+    : [params.summary];
+
+  const html = renderBrandedLayout({
+    preheader: params.isSensitive
+      ? `You have a workflow update in ${params.tenantName}.`
+      : params.heading,
+    eyebrow: 'Workflow Notification',
+    heading: params.isSensitive ? 'Document workflow update' : params.heading,
+    greeting,
+    bodyParagraphs,
+    contextRows,
+    ctaLabel: params.actionLabel,
+    ctaUrl: params.actionUrl,
+    securityNote:
+      'Access is always re-verified after sign-in. Never forward workflow notification emails outside your organisation.',
+  });
+
+  const text = [
+    greeting,
+    '',
+    params.isSensitive ? 'Document workflow update' : params.heading,
+    ...bodyParagraphs,
+    params.documentReference ? `Reference: ${params.documentReference}` : '',
+    '',
+    `${params.actionLabel}: ${sanitizeActionUrl(params.actionUrl)}`,
+  ]
+    .filter((line, idx, arr) => !(line === '' && arr[idx - 1] === ''))
+    .join('\n');
+
+  return { subject: safeSubject, html, text };
+}

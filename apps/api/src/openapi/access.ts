@@ -130,6 +130,10 @@ describe(
   'approvalPanel submitApproval decideApproval',
   'Requires document access and clearance. Submission requires document:update. Approval requires scoped document:approve and explicit authority.',
 );
+describe(
+  'listNotifications markNotificationRead markAllNotificationsRead getNotificationPreferences updateNotificationPreferences registerPushSubscription unregisterPushSubscription',
+  'Available to active workspace members for their own notifications, preferences and device push subscriptions.',
+);
 export function scopeOf(id: string, op: Endpoint) {
   if (op.public) return 'public';
   if (op.platform) return 'platform';

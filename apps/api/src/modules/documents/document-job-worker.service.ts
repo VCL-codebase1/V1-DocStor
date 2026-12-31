@@ -25,10 +25,21 @@ export class DocumentJobWorkerService implements OnModuleInit, OnModuleDestroy {
   private readonly pollIntervalMs: number;
   private readonly staleLockSeconds: number;
   private readonly workerId: string;
+  private readonly customHandlers = new Map<
+    string,
+    (job: { tenant_id: string; payload: Record<string, unknown> | null }) => Promise<void>
+  >();
   private timer: NodeJS.Timeout | null = null;
   private running = false;
   private stopped = false;
   private tickCount = 0;
+
+  registerJobHandler(
+    jobType: string,
+    handler: (job: { tenant_id: string; payload: Record<string, unknown> | null }) => Promise<void>,
+  ): void {
+    this.customHandlers.set(jobType, handler);
+  }
 
   constructor(
     @Inject(DatabaseService)
@@ -113,6 +124,26 @@ export class DocumentJobWorkerService implements OnModuleInit, OnModuleDestroy {
           await publish(db, job.tenant_id, documentId, requestId);
           await db.execute(
             sql`UPDATE app.document_processing_jobs SET status='completed',completed_at=now(),locked_at=NULL,locked_by=NULL WHERE tenant_id=${job.tenant_id} AND id=${job.id}`,
+          );
+        });
+      } catch (error) {
+        await this.rescheduleOrFailJob(
+          job.tenant_id,
+          job.id,
+          Number(job.attempts),
+          Number(job.max_attempts),
+          (error as Error).message,
+        );
+      }
+      return true;
+    }
+    const customHandler = this.customHandlers.get(job.job_type);
+    if (customHandler) {
+      try {
+        await customHandler(job);
+        await this.databaseService.withTenantContext(job.tenant_id, async (db) => {
+          await db.execute(
+            sql`UPDATE app.document_processing_jobs SET status='completed',completed_at=now(),locked_at=NULL,locked_by=NULL,updated_at=now() WHERE tenant_id=${job.tenant_id}::uuid AND id=${job.id}::uuid`,
           );
         });
       } catch (error) {

@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { ApprovalBell } from '@/components/approvals/approval-tasks';
+import { NotificationBell } from '@/components/notifications/notification-bell';
 import { GlobalSearch } from './global-search';
 import {
   BellOutlined,
@@ -68,6 +68,11 @@ export function AppHeader({ isDesktop, collapsed, onToggleSidebar, activeItem }:
       ),
     },
     { type: 'divider' },
+    {
+      key: 'notifications',
+      icon: <BellOutlined />,
+      label: <Link href="/notifications">Notifications</Link>,
+    },
     {
       key: 'switch-workspace',
       icon: <SwapOutlined />,
@@ -180,7 +185,7 @@ export function AppHeader({ isDesktop, collapsed, onToggleSidebar, activeItem }:
         </Popover>
 
         {!isDemoTenant ? (
-          <ApprovalBell />
+          <NotificationBell />
         ) : (
           <Popover
             placement="bottomRight"
