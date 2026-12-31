@@ -640,19 +640,39 @@ export class RecordsService {
     input: CreateLegalHoldInput,
   ): Promise<LegalHoldItem> {
     return this.scope.runInTenant(principal, async (db, auth) => {
-      let targetCompanyId: string | null = input.companyId ?? null;
-      let targetDocOwnerMembershipId: string | null = null;
-
-      if (input.scopeType === 'tenant') {
-        this.assertScopedRecordManage(auth, 'tenant', null);
-      } else if (input.scopeType === 'company') {
-        this.assertScopedRecordManage(auth, 'company', input.companyId!);
-      } else {
-        const doc = await this.loadAuthorisedDoc(db, auth, input.documentId!);
-        this.assertScopedRecordManage(auth, doc.ownership_scope, doc.company_id);
-        targetCompanyId = doc.company_id;
-        targetDocOwnerMembershipId = doc.owner_membership_id;
+      this.assertAnyRecordManage(auth);
+      // Resolve the target in this tenant before authorising it. The requester cannot
+      // substitute their own company for the company that owns a document.
+      const result = await db.execute(sql`
+        SELECT 'tenant'::text AS scope_type, NULL::uuid AS company_id, NULL::uuid AS document_id
+        WHERE ${input.scopeType}::text = 'tenant'
+          AND ${input.companyId ?? null}::uuid IS NULL AND ${input.documentId ?? null}::uuid IS NULL
+        UNION ALL
+        SELECT 'company', c.id, NULL::uuid
+        FROM app.companies c
+        WHERE c.tenant_id = ${auth.tenantId}::uuid AND c.id = ${input.companyId ?? null}::uuid
+          AND ${input.scopeType}::text = 'company' AND ${input.documentId ?? null}::uuid IS NULL
+        UNION ALL
+        SELECT 'document', d.company_id, d.id
+        FROM app.documents d
+        WHERE d.tenant_id = ${auth.tenantId}::uuid AND d.id = ${input.documentId ?? null}::uuid
+          AND ${input.scopeType}::text = 'document'
+          AND (${input.companyId ?? null}::uuid IS NULL OR d.company_id = ${input.companyId ?? null}::uuid)
+      `);
+      const target = result.rows[0] as
+        Pick<HoldDbRow, 'scope_type' | 'company_id' | 'document_id'> | undefined;
+      if (!target) {
+        throw new NotFoundException({ code: 'NOT_FOUND', message: 'Legal hold target not found.' });
       }
+      this.assertScopedRecordManage(
+        auth,
+        target.company_id ? 'company' : 'tenant',
+        target.company_id,
+      );
+      const doc = target.document_id
+        ? await this.loadAuthorisedDoc(db, auth, target.document_id)
+        : null;
+      const targetDocOwnerMembershipId = doc?.owner_membership_id;
 
       const dup = await db.execute(sql`
         SELECT 1 FROM app.legal_holds
@@ -676,23 +696,23 @@ export class RecordsService {
           ${input.title}::text,
           ${input.referenceCode}::text,
           ${input.reason}::text,
-          ${input.scopeType}::text,
-          ${input.scopeType === 'company' ? targetCompanyId : null}::uuid,
-          ${input.scopeType === 'document' ? input.documentId : null}::uuid,
+          ${target.scope_type}::text,
+          ${target.scope_type === 'company' ? target.company_id : null}::uuid,
+          ${target.document_id}::uuid,
           ${auth.actorUserId}::uuid
         )
         RETURNING id
       `);
       const id = String((ins.rows[0] as { id: string }).id);
 
-      if (input.scopeType === 'document' && input.documentId && targetDocOwnerMembershipId) {
+      if (target.document_id && targetDocOwnerMembershipId) {
         await enqueueDocumentNotification(db, {
           tenantId: auth.tenantId,
           recipientMembershipId: targetDocOwnerMembershipId,
           actorMembershipId: auth.membershipId,
           eventType: 'records.hold_applied',
-          documentId: input.documentId,
-          actionUrl: `/documents/${input.documentId}`,
+          documentId: target.document_id,
+          actionUrl: `/documents/${target.document_id}`,
           dedupeKey: `hold:apply:${id}:${targetDocOwnerMembershipId}`,
         });
       }
@@ -701,15 +721,15 @@ export class RecordsService {
         tenantId: auth.tenantId,
         actorUserId: auth.actorUserId,
         eventType: 'records.hold.applied',
-        targetEntityType: input.scopeType === 'document' ? 'document' : 'legal_hold',
-        targetEntityId: input.documentId ?? id,
+        targetEntityType: target.scope_type === 'document' ? 'document' : 'legal_hold',
+        targetEntityId: target.document_id ?? id,
         outcome: 'success',
         correlationId: auth.correlationId,
         metadata: {
           hold_id: id,
           reference_code: input.referenceCode,
-          scope_type: input.scopeType,
-          company_id: targetCompanyId,
+          scope_type: target.scope_type,
+          company_id: target.company_id,
           reason: input.reason,
         },
       });

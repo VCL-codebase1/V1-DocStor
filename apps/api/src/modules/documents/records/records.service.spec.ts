@@ -46,6 +46,57 @@ describe('RecordsService legal holds, disposal & step-up MFA', () => {
     ).toBe(true);
   });
 
+  it.each([
+    { scope_type: 'tenant', company_id: null, document_id: null },
+    { scope_type: 'company', company_id: 'other-company', document_id: null },
+    { scope_type: 'document', company_id: 'other-company', document_id: 'document-1' },
+    { scope_type: 'document', company_id: null, document_id: 'document-2' },
+  ] as const)(
+    'requires record management on the resolved target $scope_type / $company_id',
+    async (target) => {
+      const queries: string[] = [];
+      const db = {
+        execute: async (q: { queryChunks?: unknown[] }) => {
+          queries.push(sqlTextOf(q));
+          return { rows: [target] };
+        },
+      };
+      const checks: string[] = [];
+      const service = new RecordsService(
+        {
+          runInTenant: async (
+            _p: unknown,
+            fn: (c: typeof db, a: typeof auth) => Promise<unknown>,
+          ) => fn(db, auth),
+          hasTenantPermission: () => false,
+          getAuthorisedCompanyIdsFor: () => ['own-company'],
+        } as unknown as TenantScopeService,
+        {
+          hasScopedDocumentPermission: (_a: unknown, scope: string, id: string | null) => {
+            checks.push(scope + '-' + String(id));
+            return scope === 'company' && id === 'own-company';
+          },
+        } as unknown as DocumentAccessService,
+        {} as SupabaseStorageService,
+      );
+      await expect(
+        service.createLegalHold(principal, {
+          scopeType: target.scope_type,
+          companyId: target.document_id ? null : target.company_id,
+          documentId: target.document_id,
+          title: 'Audit hold',
+          referenceCode: 'TEST-01',
+          reason: 'Audit request',
+        }),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+      expect(checks).toEqual([
+        (target.company_id ? 'company' : 'tenant') + '-' + String(target.company_id),
+      ]);
+      expect(queries).toHaveLength(1);
+      expect(queries[0]).toContain('AS scope_type');
+    },
+  );
+
   it('blocks queueing and disposal when an active legal hold applies', async () => {
     const db = {
       execute: async (q: { queryChunks?: unknown[] }) => {
