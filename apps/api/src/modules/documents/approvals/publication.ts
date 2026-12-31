@@ -1,6 +1,7 @@
 import { ConflictException } from '@nestjs/common';
 import { sql, type DatabaseClient } from '@v1-docstor/database';
 import { enqueueApprovalNotification } from '../../notifications/notification-dispatch.js';
+import { cancelStaleReminders } from '../review-expiry/review-reminders.js';
 
 export async function setRevisionState(
   db: DatabaseClient,
@@ -56,6 +57,7 @@ export async function publish(
     await db.execute(
       sql`UPDATE app.approval_requests SET state='superseded' WHERE tenant_id=${t} AND version_id=${old} AND state='effective'`,
     );
+    await cancelStaleReminders(db, t, documentId, 'version_superseded');
   }
   await db.execute(
     sql`UPDATE app.document_versions SET status='effective' WHERE tenant_id=${t} AND id=${row.version_id}`,

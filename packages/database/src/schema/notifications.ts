@@ -42,6 +42,7 @@ export const notifications = appSchema.table(
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
   },
   (t) => [
+    unique('notifications_tenant_id_uq').on(t.tenantId, t.id),
     unique('notifications_tenant_recipient_dedupe_uq').on(
       t.tenantId,
       t.recipientMembershipId,
@@ -68,6 +69,10 @@ export const notifications = appSchema.table(
       foreignColumns: [approvalRequests.tenantId, approvalRequests.id],
     }).onDelete('restrict'),
     check('notifications_action_url_chk', sql`${t.actionUrl} LIKE '/%'`),
+    check(
+      'notifications_event_type_chk',
+      sql`${t.eventType} IN ('approval.assigned', 'approval.forwarded', 'approval.reassigned', 'approval.recommended', 'approval.returned', 'approval.rejected', 'approval.approved', 'approval.published', 'approval.withdrawn', 'review.assigned', 'review.reminder', 'review.overdue', 'review.escalated', 'expiry.reminder', 'expiry.expired')`,
+    ),
   ],
 );
 

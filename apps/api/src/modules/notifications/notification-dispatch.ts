@@ -68,9 +68,51 @@ const COPY: Record<
         ? `The approval request for document ${ref} was withdrawn.`
         : `The approval request for ${ref} — "${title}" was withdrawn.`,
   },
+  'review.assigned': {
+    title: 'Document review assigned',
+    body: (ref, title, s) =>
+      s
+        ? `You have been assigned to review document ${ref}.`
+        : `You have been assigned as the periodic reviewer for ${ref} — "${title}".`,
+  },
+  'review.reminder': {
+    title: 'Upcoming document review',
+    body: (ref, title, s) =>
+      s
+        ? `Document ${ref} is coming up for periodic review.`
+        : `${ref} — "${title}" is coming up for its scheduled periodic review.`,
+  },
+  'review.overdue': {
+    title: 'Document review overdue',
+    body: (ref, title, s) =>
+      s
+        ? `Periodic review for document ${ref} is overdue.`
+        : `Periodic review for ${ref} — "${title}" is overdue. Its effective status remains unchanged.`,
+  },
+  'review.escalated': {
+    title: 'Overdue review escalated',
+    body: (ref, title, s) =>
+      s
+        ? `Overdue review for document ${ref} has been escalated to you.`
+        : `Overdue review for ${ref} — "${title}" has been escalated for governance action.`,
+  },
+  'expiry.reminder': {
+    title: 'Document expiring soon',
+    body: (ref, title, s) =>
+      s
+        ? `Document ${ref} is approaching its expiry date.`
+        : `${ref} — "${title}" is approaching its expiry date. Review or renew it before expiry.`,
+  },
+  'expiry.expired': {
+    title: 'Document expired',
+    body: (ref, title, s) =>
+      s
+        ? `Document ${ref} has reached its expiry date and is now marked expired.`
+        : `${ref} — "${title}" has passed its expiry date and is now marked expired.`,
+  },
 };
 
-export async function enqueueApprovalNotification(
+export async function enqueueDocumentNotification(
   db: DatabaseClient,
   params: {
     tenantId: string;
@@ -78,7 +120,8 @@ export async function enqueueApprovalNotification(
     actorMembershipId?: string | null;
     eventType: NotificationEventType;
     documentId: string;
-    approvalRequestId: string;
+    approvalRequestId?: string | null;
+    actionUrl?: string;
     dedupeKey: string;
   },
 ): Promise<string | null> {
@@ -103,7 +146,11 @@ export async function enqueueApprovalNotification(
   const isSensitive = Number(doc.security_rank) >= 4;
   const spec = COPY[params.eventType];
   const body = spec.body(doc.reference, doc.title, isSensitive);
-  const actionUrl = `/documents/${params.documentId}?tab=approval`;
+  const defaultTab =
+    params.eventType.startsWith('review.') || params.eventType.startsWith('expiry.')
+      ? 'review'
+      : 'approval';
+  const actionUrl = params.actionUrl ?? `/documents/${params.documentId}?tab=${defaultTab}`;
 
   const inserted = await db.execute(sql`
     INSERT INTO app.notifications (
@@ -118,7 +165,7 @@ export async function enqueueApprovalNotification(
       ${body}::text,
       ${actionUrl}::text,
       ${params.documentId}::uuid,
-      ${params.approvalRequestId}::uuid,
+      ${params.approvalRequestId ?? null}::uuid,
       ${isSensitive}::boolean,
       ${params.dedupeKey}::text
     )
@@ -143,4 +190,19 @@ export async function enqueueApprovalNotification(
   `);
 
   return id;
+}
+
+export async function enqueueApprovalNotification(
+  db: DatabaseClient,
+  params: {
+    tenantId: string;
+    recipientMembershipId: string | null | undefined;
+    actorMembershipId?: string | null;
+    eventType: NotificationEventType;
+    documentId: string;
+    approvalRequestId: string;
+    dedupeKey: string;
+  },
+): Promise<string | null> {
+  return enqueueDocumentNotification(db, params);
 }

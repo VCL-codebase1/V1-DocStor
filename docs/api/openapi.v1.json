@@ -8825,6 +8825,574 @@
         "description": "Requires document access and clearance. Submission requires document:update. Approval requires scoped document:approve and explicit authority. Fresh MFA verification (AAL2) is required."
       }
     },
+    "/api/v1/review-expiry": {
+      "get": {
+        "operationId": "ReviewExpiryController_listReviewExpiry",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Workspace tenantId from GET /api/v1/me/workspaces. Required when more than one tenant is available. Omit only when you have exactly one."
+          },
+          {
+            "name": "X-Workspace-Scope",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["tenant"]
+            },
+            "description": "Optional workspace context for this operation."
+          },
+          {
+            "in": "header",
+            "name": "X-Correlation-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional request tracking UUID. Leave blank to use a server-generated ID."
+          },
+          {
+            "in": "query",
+            "name": "tab",
+            "required": false,
+            "schema": {
+              "default": "all",
+              "type": "string",
+              "enum": [
+                "all",
+                "overdue_reviews",
+                "upcoming_reviews",
+                "expiring_soon",
+                "expired",
+                "assigned_to_me"
+              ]
+            },
+            "description": "Filter by tab."
+          },
+          {
+            "in": "query",
+            "name": "companyId",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "description": "Company UUID within the selected tenant."
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 120
+            },
+            "description": "Search text. Omit to browse all authorised results."
+          },
+          {
+            "in": "query",
+            "name": "windowDays",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 180
+            },
+            "description": "Filter by window days."
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "description": "Page number, starting at 1."
+          },
+          {
+            "in": "query",
+            "name": "pageSize",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            },
+            "description": "Maximum results per page."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operation completed successfully.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewExpiryListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List authorised documents with periodic review and expiry status",
+        "tags": ["Review & Expiry Governance"],
+        "description": "Requires document:read and clearance. Updating schedules or escalating requires governance:review or document ownership. Completing a review also allows the assigned reviewer. Workspace policy and privileged permissions may require MFA."
+      }
+    },
+    "/api/v1/review-expiry/{documentId}": {
+      "get": {
+        "operationId": "ReviewExpiryController_getDocumentReview",
+        "parameters": [
+          {
+            "name": "documentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "UUID of the document."
+          },
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Workspace tenantId from GET /api/v1/me/workspaces. Required when more than one tenant is available. Omit only when you have exactly one."
+          },
+          {
+            "name": "X-Workspace-Scope",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["tenant"]
+            },
+            "description": "Optional workspace context for this operation."
+          },
+          {
+            "in": "header",
+            "name": "X-Correlation-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional request tracking UUID. Leave blank to use a server-generated ID."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operation completed successfully.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentReviewDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get review schedule, expiry status and history for a document",
+        "tags": ["Review & Expiry Governance"],
+        "description": "Requires document:read and clearance. Updating schedules or escalating requires governance:review or document ownership. Completing a review also allows the assigned reviewer. Workspace policy and privileged permissions may require MFA."
+      }
+    },
+    "/api/v1/review-expiry/{documentId}/schedule": {
+      "put": {
+        "operationId": "ReviewExpiryController_updateDocumentReviewSchedule",
+        "parameters": [
+          {
+            "name": "documentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "UUID of the document."
+          },
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Workspace tenantId from GET /api/v1/me/workspaces. Required when more than one tenant is available. Omit only when you have exactly one."
+          },
+          {
+            "name": "X-Workspace-Scope",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["tenant"]
+            },
+            "description": "Optional workspace context for this operation."
+          },
+          {
+            "in": "header",
+            "name": "X-Correlation-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional request tracking UUID. Leave blank to use a server-generated ID."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operation completed successfully.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentReviewDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Configure periodic review dates, reviewer, reminders and expiry",
+        "tags": ["Review & Expiry Governance"],
+        "requestBody": {
+          "required": true,
+          "description": "Supply the fields shown in the schema. Replace example values with your own data.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateReviewScheduleRequest"
+              },
+              "example": {
+                "reviewDate": "2027-06-30T12:00:00.000Z",
+                "expiryDate": "2028-06-30T12:00:00.000Z",
+                "reviewerMembershipId": "33333333-3333-4333-8333-333333333333",
+                "escalationMembershipId": null,
+                "reviewCycleDays": 365,
+                "reminderDaysBefore": [30, 14, 7, 1],
+                "escalationGraceDays": 7,
+                "remindersEnabled": true,
+                "notes": "Annual policy review schedule."
+              }
+            }
+          }
+        },
+        "description": "Requires document:read and clearance. Updating schedules or escalating requires governance:review or document ownership. Completing a review also allows the assigned reviewer. Workspace policy and privileged permissions may require MFA."
+      }
+    },
+    "/api/v1/review-expiry/{documentId}/complete": {
+      "post": {
+        "operationId": "ReviewExpiryController_completeDocumentReview",
+        "parameters": [
+          {
+            "name": "documentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "UUID of the document."
+          },
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Workspace tenantId from GET /api/v1/me/workspaces. Required when more than one tenant is available. Omit only when you have exactly one."
+          },
+          {
+            "name": "X-Workspace-Scope",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["tenant"]
+            },
+            "description": "Optional workspace context for this operation."
+          },
+          {
+            "in": "header",
+            "name": "X-Correlation-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional request tracking UUID. Leave blank to use a server-generated ID."
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Operation completed successfully.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentReviewDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Record completion of a periodic document review",
+        "tags": ["Review & Expiry Governance"],
+        "requestBody": {
+          "required": true,
+          "description": "Supply the fields shown in the schema. Replace example values with your own data.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompleteReviewRequest"
+              },
+              "example": {
+                "outcome": "confirmed_current",
+                "notes": "Reviewed against current operational policy and confirmed accurate.",
+                "nextReviewDate": null,
+                "useDefaultCycle": true
+              }
+            }
+          }
+        },
+        "description": "Requires document:read and clearance. Updating schedules or escalating requires governance:review or document ownership. Completing a review also allows the assigned reviewer. Workspace policy and privileged permissions may require MFA."
+      }
+    },
+    "/api/v1/review-expiry/{documentId}/escalate": {
+      "post": {
+        "operationId": "ReviewExpiryController_escalateDocumentReview",
+        "parameters": [
+          {
+            "name": "documentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "UUID of the document."
+          },
+          {
+            "in": "header",
+            "name": "X-Tenant-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Workspace tenantId from GET /api/v1/me/workspaces. Required when more than one tenant is available. Omit only when you have exactly one."
+          },
+          {
+            "name": "X-Workspace-Scope",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["tenant"]
+            },
+            "description": "Optional workspace context for this operation."
+          },
+          {
+            "in": "header",
+            "name": "X-Correlation-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional request tracking UUID. Leave blank to use a server-generated ID."
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Operation completed successfully.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentReviewDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Escalate an overdue or upcoming periodic review",
+        "tags": ["Review & Expiry Governance"],
+        "requestBody": {
+          "required": true,
+          "description": "Supply the fields shown in the schema. Replace example values with your own data.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EscalateReviewRequest"
+              },
+              "example": {
+                "targetMembershipId": "33333333-3333-4333-8333-333333333333",
+                "reason": "Periodic review is overdue beyond the configured grace period."
+              }
+            }
+          }
+        },
+        "description": "Requires document:read and clearance. Updating schedules or escalating requires governance:review or document ownership. Completing a review also allows the assigned reviewer. Workspace policy and privileged permissions may require MFA."
+      }
+    },
     "/api/v1/libraries": {
       "get": {
         "operationId": "LibrariesFoldersController_listLibraries",
@@ -15783,6 +16351,238 @@
           "updatedAt"
         ]
       },
+      "DocumentReviewDetail": {
+        "type": "object",
+        "properties": {
+          "timezone": {
+            "type": "string"
+          },
+          "todayLocalDate": {
+            "type": "string"
+          },
+          "defaultReviewCycleDays": {
+            "type": "number"
+          },
+          "documentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "lifecycleStatus": {
+            "type": "string"
+          },
+          "approvalLocked": {
+            "type": "boolean"
+          },
+          "reviewDate": {
+            "type": "string",
+            "nullable": true
+          },
+          "expiryDate": {
+            "type": "string",
+            "nullable": true
+          },
+          "reviewLocalDate": {
+            "type": "string",
+            "nullable": true
+          },
+          "expiryLocalDate": {
+            "type": "string",
+            "nullable": true
+          },
+          "reviewStatus": {
+            "type": "string",
+            "enum": ["due_soon", "none", "overdue", "scheduled"]
+          },
+          "expiryStatus": {
+            "type": "string",
+            "enum": ["expired", "expiring_soon", "none", "valid"]
+          },
+          "daysUntilReview": {
+            "type": "number",
+            "nullable": true
+          },
+          "daysUntilExpiry": {
+            "type": "number",
+            "nullable": true
+          },
+          "reviewerMembershipId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "reviewerDisplayName": {
+            "type": "string",
+            "nullable": true
+          },
+          "escalationMembershipId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "escalationDisplayName": {
+            "type": "string",
+            "nullable": true
+          },
+          "reviewCycleDays": {
+            "type": "number",
+            "nullable": true
+          },
+          "reminderDaysBefore": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "escalationGraceDays": {
+            "type": "number"
+          },
+          "remindersEnabled": {
+            "type": "boolean"
+          },
+          "scheduleGeneration": {
+            "type": "number"
+          },
+          "lastReviewedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "lastReviewedByDisplayName": {
+            "type": "string",
+            "nullable": true
+          },
+          "lastReviewOutcome": {
+            "type": "string",
+            "enum": ["confirmed_current", "marked_for_retirement", "revision_initiated", null],
+            "nullable": true
+          },
+          "lastReviewNotes": {
+            "type": "string",
+            "nullable": true
+          },
+          "lastEscalatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "canManage": {
+            "type": "boolean"
+          },
+          "canCompleteReview": {
+            "type": "boolean"
+          },
+          "canEscalate": {
+            "type": "boolean"
+          },
+          "logs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DocumentReviewLogItem"
+            }
+          }
+        },
+        "required": [
+          "timezone",
+          "todayLocalDate",
+          "defaultReviewCycleDays",
+          "documentId",
+          "reference",
+          "title",
+          "lifecycleStatus",
+          "approvalLocked",
+          "reviewDate",
+          "expiryDate",
+          "reviewLocalDate",
+          "expiryLocalDate",
+          "reviewStatus",
+          "expiryStatus",
+          "daysUntilReview",
+          "daysUntilExpiry",
+          "reviewerMembershipId",
+          "reviewerDisplayName",
+          "escalationMembershipId",
+          "escalationDisplayName",
+          "reviewCycleDays",
+          "reminderDaysBefore",
+          "escalationGraceDays",
+          "remindersEnabled",
+          "scheduleGeneration",
+          "lastReviewedAt",
+          "lastReviewedByDisplayName",
+          "lastReviewOutcome",
+          "lastReviewNotes",
+          "lastEscalatedAt",
+          "canManage",
+          "canCompleteReview",
+          "canEscalate",
+          "logs"
+        ]
+      },
+      "DocumentReviewLogItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "escalated",
+              "expired_marked",
+              "review_completed",
+              "reviewer_assigned",
+              "schedule_updated"
+            ]
+          },
+          "outcome": {
+            "type": "string",
+            "enum": ["confirmed_current", "marked_for_retirement", "revision_initiated", null],
+            "nullable": true
+          },
+          "actorDisplayName": {
+            "type": "string",
+            "nullable": true
+          },
+          "targetDisplayName": {
+            "type": "string",
+            "nullable": true
+          },
+          "previousReviewDate": {
+            "type": "string",
+            "nullable": true
+          },
+          "nextReviewDate": {
+            "type": "string",
+            "nullable": true
+          },
+          "notes": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "action",
+          "outcome",
+          "actorDisplayName",
+          "targetDisplayName",
+          "previousReviewDate",
+          "nextReviewDate",
+          "notes",
+          "createdAt"
+        ]
+      },
       "DocumentSummaryItem": {
         "type": "object",
         "properties": {
@@ -17401,7 +18201,13 @@
               "approval.recommended",
               "approval.rejected",
               "approval.returned",
-              "approval.withdrawn"
+              "approval.withdrawn",
+              "expiry.expired",
+              "expiry.reminder",
+              "review.assigned",
+              "review.escalated",
+              "review.overdue",
+              "review.reminder"
             ]
           },
           "title": {
@@ -18171,6 +18977,260 @@
           }
         },
         "required": ["tenantId", "status"]
+      },
+      "ReviewExpiryListItem": {
+        "type": "object",
+        "properties": {
+          "documentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "lifecycleStatus": {
+            "type": "string"
+          },
+          "ownershipScope": {
+            "type": "string",
+            "enum": ["company", "tenant"]
+          },
+          "companyId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "companyName": {
+            "type": "string",
+            "nullable": true
+          },
+          "categoryCode": {
+            "type": "string"
+          },
+          "categoryName": {
+            "type": "string"
+          },
+          "classificationCode": {
+            "type": "string"
+          },
+          "classificationLabel": {
+            "type": "string"
+          },
+          "ownerMembershipId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ownerDisplayName": {
+            "type": "string"
+          },
+          "reviewerMembershipId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "reviewerDisplayName": {
+            "type": "string",
+            "nullable": true
+          },
+          "escalationMembershipId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "escalationDisplayName": {
+            "type": "string",
+            "nullable": true
+          },
+          "reviewDate": {
+            "type": "string",
+            "nullable": true
+          },
+          "expiryDate": {
+            "type": "string",
+            "nullable": true
+          },
+          "reviewLocalDate": {
+            "type": "string",
+            "nullable": true
+          },
+          "expiryLocalDate": {
+            "type": "string",
+            "nullable": true
+          },
+          "reviewStatus": {
+            "type": "string",
+            "enum": ["due_soon", "none", "overdue", "scheduled"]
+          },
+          "expiryStatus": {
+            "type": "string",
+            "enum": ["expired", "expiring_soon", "none", "valid"]
+          },
+          "daysUntilReview": {
+            "type": "number",
+            "nullable": true
+          },
+          "daysUntilExpiry": {
+            "type": "number",
+            "nullable": true
+          },
+          "remindersEnabled": {
+            "type": "boolean"
+          },
+          "reminderDaysBefore": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "escalationGraceDays": {
+            "type": "number"
+          },
+          "reviewCycleDays": {
+            "type": "number",
+            "nullable": true
+          },
+          "lastReviewedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "lastReviewOutcome": {
+            "type": "string",
+            "enum": ["confirmed_current", "marked_for_retirement", "revision_initiated", null],
+            "nullable": true
+          },
+          "lastEscalatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "approvalLocked": {
+            "type": "boolean"
+          },
+          "canManage": {
+            "type": "boolean"
+          },
+          "canCompleteReview": {
+            "type": "boolean"
+          },
+          "canEscalate": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "documentId",
+          "reference",
+          "title",
+          "lifecycleStatus",
+          "ownershipScope",
+          "companyId",
+          "companyName",
+          "categoryCode",
+          "categoryName",
+          "classificationCode",
+          "classificationLabel",
+          "ownerMembershipId",
+          "ownerDisplayName",
+          "reviewerMembershipId",
+          "reviewerDisplayName",
+          "escalationMembershipId",
+          "escalationDisplayName",
+          "reviewDate",
+          "expiryDate",
+          "reviewLocalDate",
+          "expiryLocalDate",
+          "reviewStatus",
+          "expiryStatus",
+          "daysUntilReview",
+          "daysUntilExpiry",
+          "remindersEnabled",
+          "reminderDaysBefore",
+          "escalationGraceDays",
+          "reviewCycleDays",
+          "lastReviewedAt",
+          "lastReviewOutcome",
+          "lastEscalatedAt",
+          "approvalLocked",
+          "canManage",
+          "canCompleteReview",
+          "canEscalate"
+        ]
+      },
+      "ReviewExpiryListResponse": {
+        "type": "object",
+        "properties": {
+          "timezone": {
+            "type": "string"
+          },
+          "todayLocalDate": {
+            "type": "string"
+          },
+          "windowDays": {
+            "type": "number"
+          },
+          "defaultReviewCycleDays": {
+            "type": "number"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/ReviewExpirySummary"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReviewExpiryListItem"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "timezone",
+          "todayLocalDate",
+          "windowDays",
+          "defaultReviewCycleDays",
+          "summary",
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "ReviewExpirySummary": {
+        "type": "object",
+        "properties": {
+          "overdueReviews": {
+            "type": "number"
+          },
+          "upcomingReviews": {
+            "type": "number"
+          },
+          "expiringSoon": {
+            "type": "number"
+          },
+          "expiredDocuments": {
+            "type": "number"
+          },
+          "assignedToMe": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "overdueReviews",
+          "upcomingReviews",
+          "expiringSoon",
+          "expiredDocuments",
+          "assignedToMe"
+        ]
       },
       "RoleAssignmentItem": {
         "type": "object",
@@ -21135,6 +22195,111 @@
           }
         },
         "required": ["requestId", "turn", "action"],
+        "additionalProperties": false,
+        "description": "Supply the fields shown in the schema. Replace example values with your own data."
+      },
+      "UpdateReviewScheduleRequest": {
+        "type": "object",
+        "properties": {
+          "reviewDate": {
+            "nullable": true,
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "expiryDate": {
+            "nullable": true,
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "reviewerMembershipId": {
+            "nullable": true,
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "escalationMembershipId": {
+            "nullable": true,
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "reviewCycleDays": {
+            "nullable": true,
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3650
+          },
+          "reminderDaysBefore": {
+            "maxItems": 10,
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 365
+            }
+          },
+          "escalationGraceDays": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 365
+          },
+          "remindersEnabled": {
+            "type": "boolean"
+          },
+          "notes": {
+            "nullable": true,
+            "type": "string",
+            "maxLength": 1000
+          }
+        },
+        "additionalProperties": false,
+        "description": "Supply the fields shown in the schema. Replace example values with your own data."
+      },
+      "CompleteReviewRequest": {
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "enum": ["confirmed_current", "revision_initiated", "marked_for_retirement"]
+          },
+          "notes": {
+            "type": "string",
+            "minLength": 4,
+            "maxLength": 1000
+          },
+          "nextReviewDate": {
+            "nullable": true,
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "useDefaultCycle": {
+            "default": true,
+            "type": "boolean"
+          }
+        },
+        "required": ["outcome", "notes"],
+        "additionalProperties": false,
+        "description": "Supply the fields shown in the schema. Replace example values with your own data."
+      },
+      "EscalateReviewRequest": {
+        "type": "object",
+        "properties": {
+          "targetMembershipId": {
+            "nullable": true,
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 4,
+            "maxLength": 1000
+          }
+        },
+        "required": ["reason"],
         "additionalProperties": false,
         "description": "Supply the fields shown in the schema. Replace example values with your own data."
       },

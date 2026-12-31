@@ -51,6 +51,7 @@ import {
 
 import { documentActions, applyBatch } from './document-batches.js';
 import { canBrowseLocation, canMoveDocument, moveInTransaction } from './document-moves.js';
+import { cancelStaleReminders } from './review-expiry/review-reminders.js';
 @Injectable()
 export class DocumentsService {
   private readonly stepUpMaxAgeMs: number;
@@ -718,6 +719,9 @@ export class DocumentsService {
               lifecycle_status: nextLifecycleStatus ?? doc.lifecycle_status,
             },
           });
+        }
+        if (input.reviewDate !== undefined || input.expiryDate !== undefined) {
+          await cancelStaleReminders(db, auth.tenantId, documentId, 'rescheduled');
         }
         await dbRecordTenantAuditEvent(db, {
           tenantId: auth.tenantId,

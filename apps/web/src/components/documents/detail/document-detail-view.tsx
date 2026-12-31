@@ -25,6 +25,7 @@ import { DocumentPreviewPanel } from './document-preview-panel';
 import { DocumentVersionsPanel } from './document-versions-panel';
 import { EditMetadataModal } from './edit-metadata-modal';
 import { UploadRevisionModal } from './upload-revision-modal';
+import { DocumentReviewTab } from '@/components/review-expiry/document-review-tab';
 
 export function DocumentDetailView({
   documentId,
@@ -143,6 +144,11 @@ export function DocumentDetailView({
                   onDownload={(fileId) => void muts.downloadFile.mutateAsync(fileId)}
                 />
               ),
+            },
+            {
+              key: 'review',
+              label: 'Review & Expiry',
+              children: <DocumentReviewTab documentId={doc.id} />,
             },
             {
               key: 'access',

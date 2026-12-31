@@ -134,6 +134,10 @@ describe(
   'listNotifications markNotificationRead markAllNotificationsRead getNotificationPreferences updateNotificationPreferences registerPushSubscription unregisterPushSubscription',
   'Available to active workspace members for their own notifications, preferences and device push subscriptions.',
 );
+describe(
+  'listReviewExpiry getDocumentReview updateDocumentReviewSchedule completeDocumentReview escalateDocumentReview',
+  'Requires document:read and clearance. Updating schedules or escalating requires governance:review or document ownership. Completing a review also allows the assigned reviewer.',
+);
 export function scopeOf(id: string, op: Endpoint) {
   if (op.public) return 'public';
   if (op.platform) return 'platform';
