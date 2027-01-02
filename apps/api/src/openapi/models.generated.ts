@@ -517,6 +517,7 @@ export const endpoints: Record<string, Endpoint> = {
     stepUp: true,
     response: { $ref: '#/components/schemas/Memberships_revokeDepartmentResponse' },
   },
+  MyAccessController_getMyAccess: { response: { $ref: '#/components/schemas/MyAccess' } },
   OrganisationController_listCompanies: {
     query: 'companyListQuerySchema',
     response: { $ref: '#/components/schemas/CompanySummaryItemPage' },
@@ -2788,6 +2789,23 @@ export const responseModels: Record<string, Schema> = {
     properties: { id: { type: 'string', format: 'uuid' }, status: { type: 'string' } },
     required: ['id', 'status'],
   },
+  MyAccess: {
+    type: 'object',
+    properties: {
+      jobTitle: { type: 'string', nullable: true },
+      companies: { type: 'array', items: { $ref: '#/components/schemas/PersonalCompany' } },
+      groupDepartments: { type: 'array', items: { type: 'string' } },
+      roles: { type: 'array', items: { $ref: '#/components/schemas/PersonalRole' } },
+      clearances: { type: 'array', items: { $ref: '#/components/schemas/PersonalClearance' } },
+      authority: {
+        anyOf: [
+          { $ref: '#/components/schemas/PersonalAuthority' },
+          { type: 'string', nullable: true, enum: [null] },
+        ],
+      },
+    },
+    required: ['jobTitle', 'companies', 'groupDepartments', 'roles', 'clearances', 'authority'],
+  },
   NotificationItem: {
     type: 'object',
     properties: {
@@ -2934,6 +2952,69 @@ export const responseModels: Record<string, Schema> = {
       'heldInScope',
       'heldAtTenant',
       'canDelegate',
+    ],
+  },
+  PersonalAuthority: {
+    type: 'object',
+    properties: {
+      category: { type: 'string', nullable: true },
+      level: { type: 'number' },
+      canPublish: { type: 'boolean' },
+      oversight: { type: 'boolean' },
+      company: { type: 'string', nullable: true },
+      department: { type: 'string', nullable: true },
+    },
+    required: ['category', 'level', 'canPublish', 'oversight', 'company', 'department'],
+  },
+  PersonalClearance: {
+    type: 'object',
+    properties: {
+      label: { type: 'string' },
+      rank: { type: 'number' },
+      expiresAt: { type: 'string', format: 'date-time', nullable: true },
+      company: { type: 'string', nullable: true },
+      department: { type: 'string', nullable: true },
+    },
+    required: ['label', 'rank', 'expiresAt', 'company', 'department'],
+  },
+  PersonalCompany: {
+    type: 'object',
+    properties: {
+      name: { type: 'string' },
+      jobTitle: { type: 'string', nullable: true },
+      primary: { type: 'boolean' },
+      departments: { type: 'array', items: { type: 'string' } },
+    },
+    required: ['name', 'jobTitle', 'primary', 'departments'],
+  },
+  PersonalPermission: {
+    type: 'object',
+    properties: {
+      code: { type: 'string' },
+      description: { type: 'string' },
+      available: { type: 'boolean' },
+    },
+    required: ['code', 'description', 'available'],
+  },
+  PersonalRole: {
+    type: 'object',
+    properties: {
+      assignmentId: { type: 'string', format: 'uuid' },
+      name: { type: 'string' },
+      scope: { type: 'string', enum: ['company', 'department', 'tenant'] },
+      expiresAt: { type: 'string', format: 'date-time', nullable: true },
+      permissions: { type: 'array', items: { $ref: '#/components/schemas/PersonalPermission' } },
+      company: { type: 'string', nullable: true },
+      department: { type: 'string', nullable: true },
+    },
+    required: [
+      'assignmentId',
+      'name',
+      'scope',
+      'expiresAt',
+      'permissions',
+      'company',
+      'department',
     ],
   },
   PlatformAdminItem: {

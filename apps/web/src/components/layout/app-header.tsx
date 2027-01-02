@@ -7,6 +7,7 @@ import { GlobalSearch } from './global-search';
 import {
   BellOutlined,
   HomeOutlined,
+  IdcardOutlined,
   LogoutOutlined,
   MenuFoldOutlined,
   MenuUnfoldOutlined,
@@ -67,6 +68,15 @@ export function AppHeader({ isDesktop, collapsed, onToggleSidebar, activeItem }:
       ),
     },
     { type: 'divider' },
+    ...(userContext?.activeWorkspace?.workspaceType === 'tenant'
+      ? [
+          {
+            key: 'my-access',
+            icon: <IdcardOutlined />,
+            label: <Link href="/my-access">My Access</Link>,
+          },
+        ]
+      : []),
     {
       key: 'notifications',
       icon: <BellOutlined />,

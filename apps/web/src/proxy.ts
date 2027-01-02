@@ -11,6 +11,7 @@ const PROTECTED_PREFIXES = [
   '/settings',
   '/tasks',
   '/notifications',
+  '/my-access',
   '/favourites',
   '/platform',
   '/auth/select-workspace',
